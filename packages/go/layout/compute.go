@@ -381,48 +381,47 @@ func (n *Node) items() []*Node {
 	return []*Node{n.text}
 }
 
+// leaf gives the size of a box without children: the one of its text, or of its padding and border.
 func (n *Node) leaf(in input) output {
 	f, size := n.outer(in)
 	size = n.fill(&f, size)
-	if n.Measure != nil && n.Style.Ratio > 0 && known(size[X]) && !known(in.known[Y]) && !known(f.size[Y]) {
-		size[Y] = unknown // the content may need more than the ratio gives
+	tied := n.Style.Ratio > 0 && !known(in.known[Y]) && !known(f.size[Y]) // the ratio gives the height
+	if n.Measure != nil {
+		return n.measured(in, &f, size, tied)
 	}
-	if known(size[X]) && known(size[Y]) && n.Measure == nil {
-		return output{size: size, baseline: unknown}
-	}
-	if n.Measure == nil {
-		for a := range size {
-			if !known(size[a]) {
-				size[a] = f.limit(a, f.inset[a])
-			}
+	for a := range size {
+		if !known(size[a]) {
+			size[a] = f.limit(a, f.inset[a])
 		}
-		if n.Style.Ratio > 0 && !known(in.known[Y]) && !known(f.size[Y]) {
-			size[Y] = clamp(n.ratio(&f, X, size[X]), f.min[Y], f.max[Y])
-		}
-		return output{size: size, baseline: unknown}
 	}
+	if tied {
+		size[Y] = clamp(n.ratio(&f, X, size[X]), f.min[Y], f.max[Y])
+	}
+	return output{size: size, baseline: unknown}
+}
+
+func (n *Node) measured(in input, f *frame, size pair, tied bool) output {
 	if !known(size[X]) {
 		// Text that breaks is as wide as its room, and not as its longest line; but never narrower than its longest word.
-		width, _, _ := n.Measure(maxContent)
-		if room := in.room[X] - f.inset[X]; width > room {
-			least, _, _ := n.Measure(0)
-			width = math.Max(least, room)
-		}
-		size[X] = f.limit(X, width+f.inset[X])
+		size[X] = f.limit(X, f.inset[X]+fit(in.room[X]-f.inset[X], func(room float64) float64 {
+			if room == minContent {
+				room = 0
+			}
+			width, _, _ := n.Measure(room)
+			return width
+		}))
 	}
-	_, h, first := n.Measure(math.Max(0, size[X]-f.inset[X]))
-	if !known(size[Y]) {
-		size[Y] = f.limit(Y, h+f.inset[Y])
+	_, h, first := n.Measure(positive(size[X] - f.inset[X]))
+	content := h + f.inset[Y]
+	switch {
+	case tied && cuts(n.Style.Overflow[Y]):
+		size[Y] = clamp(n.ratio(f, X, size[X]), f.min[Y], f.max[Y])
+	case tied: // a box is never lower than its text, unless its own limits say so
+		own := plain(n, in.parent)
+		size[Y] = clamp(math.Max(clamp(n.ratio(f, X, size[X]), f.min[Y], f.max[Y]), content), own.min[Y], own.max[Y])
+	case !known(size[Y]):
+		size[Y] = f.limit(Y, content)
 	}
-	if n.Style.Ratio > 0 && !known(in.known[Y]) && !known(f.size[Y]) {
-		tied := n.ratio(&f, X, size[X])
-		if !cuts(n.Style.Overflow[Y]) {
-			own := plain(n, in.parent)
-			tied = math.Max(clamp(tied, f.min[Y], f.max[Y]), h+f.inset[Y]) // a block is never lower than its content
-			size[Y] = clamp(tied, own.min[Y], own.max[Y])
-		} else {
-			size[Y] = clamp(tied, f.min[Y], f.max[Y])
-		}
-	}
-	return output{size: size, baseline: first + f.border[Y][0] + f.padding[Y][0] + direction{vertical: true}.resolve(n.Style.AlignContent).offset(size[Y]-f.inset[Y]-h, false)}
+	shift := direction{vertical: true}.resolve(n.Style.AlignContent).offset(size[Y]-content, false)
+	return output{size: size, baseline: first + f.border[Y][0] + f.padding[Y][0] + shift}
 }

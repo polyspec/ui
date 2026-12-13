@@ -429,30 +429,40 @@ func (g *gridder) place(axis int) {
 // item gives the size of an item in its area.
 func (g *gridder) item(c *cell, area pair, baseline bool) (pair, frame) {
 	f := box(c.Node, area, area)
-	margin := f.margin.sum()
-	size := f.size
+	margin, size := f.margin.sum(), f.size
 	for a := range size {
-		other := 1 - a
-		if !known(size[a]) && c.stretches(a) && known(area[a]) && !(c.Style.Ratio > 0 && (known(f.size[other]) || a == Y && c.stretches(X) && c.align[Y].place == normal || a == X && c.align[X].place == normal && c.align[Y].place == stretch)) {
-			size[a] = math.Max(0, area[a]-margin[a])
+		if !known(size[a]) && known(area[a]) && c.fillsArea(a, &f) {
+			size[a] = positive(area[a] - margin[a])
 		}
-		size[a] = atLeast(clamp(size[a], f.min[a], f.max[a]), f.edge[a])
+		size[a] = f.limit(a, size[a])
 	}
 	size = c.fill(&f, size)
 	for a := range size {
-		size[a] = atLeast(clamp(size[a], f.min[a], f.max[a]), f.edge[a])
+		size[a] = f.limit(a, size[a])
 	}
 	if !known(size[X]) || !known(size[Y]) && !baseline {
-		room := pair{math.Max(0, area[X]-margin[X]), or(area[Y]-margin[Y], maxContent)}
-		out := c.Node.compute(input{known: size, parent: area, room: room})
-		for a := range size {
-			if !known(size[a]) && !(a == Y && baseline) {
-				size[a] = atLeast(clamp(out.size[a], f.min[a], f.max[a]), f.edge[a])
-			}
+		got := c.Node.compute(input{known: size, parent: area, room: pair{positive(area[X] - margin[X]), or(area[Y]-margin[Y], maxContent)}}).size
+		size[X] = or(size[X], f.limit(X, got[X]))
+		if !baseline {
+			size[Y] = or(size[Y], f.limit(Y, got[Y]))
 		}
 	}
 	f.margin = mirror(f.margin, g.flip)
 	return size, f
+}
+
+// fillsArea says whether an item takes the size of its area in an axis. Of one with a ratio, only one axis does.
+func (c *cell) fillsArea(a int, f *frame) bool {
+	if !c.stretches(a) || c.Style.Ratio == 0 {
+		return c.stretches(a)
+	}
+	if known(f.size[1-a]) {
+		return false
+	}
+	if a == X {
+		return c.align[X].place == stretch || c.align[Y].place != stretch
+	}
+	return c.align[Y].place == stretch || !c.stretches(X)
 }
 
 // loose says whether the height of an item is no base for percentages, since its content gives it.
