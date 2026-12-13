@@ -44,6 +44,7 @@ type flexer struct {
 	items           []*item
 	lines           []*line
 	wrap            bool
+	wide            map[*Node]float64 // the width that each item has while the columns find theirs
 	justify, spread alignment // of the items of a line, and of the lines
 }
 
@@ -53,6 +54,16 @@ func (n *Node) flex(in input) output {
 		return output{size: size, baseline: unknown}
 	}
 	room := c.room(size)
+	if !known(size[X]) && c.main == Y && c.wrap {
+		least, most := c.columnWidths(room)
+		in.known[X] = c.limit(X, fit(in.room[X]-c.inset[X], func(room float64) float64 {
+			if room == minContent {
+				return least
+			}
+			return most
+		})+c.inset[X])
+		return n.compute(in)
+	}
 	if !known(size[X]) && c.main == Y && definite(in.room[X]) {
 		in.known[X] = c.columnWidth()
 		return n.compute(in)
@@ -190,6 +201,9 @@ func (c *flexer) content(i *item, room pair) input {
 		cross = c.inner[o] - i.margin.sum()[o]
 	}
 	cross = clamp(cross, i.min[o], i.max[o])
+	if c.wide != nil {
+		cross = c.wide[i.Node]
+	}
 	ask := input{parent: c.percent, content: true}
 	ask.room[o] = i.roomIn(room[o], o)
 	if m == Y && !known(cross) {
@@ -320,6 +334,47 @@ func (c *flexer) columnWidth() float64 {
 		ask.room[X] = room
 		return c.Node.compute(ask).size[X]
 	})
+}
+
+// columnWidths gives the width of columns that break, at the least and at the most. For the most, every item is as wide as it wants,
+// and the columns stand side by side; for the least, only the widest item counts.
+func (c *flexer) columnWidths(room pair) (least, most float64) {
+	room[X] = maxContent
+	nodes := map[*Node]float64{}
+	for _, n := range c.Node.items() {
+		if !flows(n) {
+			continue
+		}
+		f := box(n, c.percent, room)
+		ask := input{known: pair{unknown, unknown}, parent: c.percent, room: room}
+		nodes[n] = n.compute(ask).size[X]
+		ask.room[X] = minContent
+		least = math.Max(least, n.compute(ask).size[X]+f.margin.sum()[X])
+	}
+	c.wide = nodes
+	c.collect(room)
+	c.breakLines(room)
+	for k, l := range c.lines {
+		if k > 0 {
+			most += c.gap[X]
+		}
+		above, below := math.Inf(-1), math.Inf(-1)
+		widest := 0.0
+		for _, i := range l.items {
+			i.cross = nodes[i.Node]
+			whole := i.cross + i.margin.sum()[X]
+			if c.aligned(i) {
+				c.stand(i, 0)
+				above = math.Max(above, i.line+i.margin[X][0])
+				below = math.Max(below, i.cross-i.line+i.margin[X][1])
+				whole = above + below
+			}
+			widest = math.Max(widest, whole)
+		}
+		most += widest
+	}
+	c.wide, c.items, c.lines = nil, nil, nil
+	return least, math.Max(most, least)
 }
 
 // rowWidth gives the width that the items of a row want.
