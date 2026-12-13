@@ -45,7 +45,7 @@ type flexer struct {
 	lines           []*line
 	wrap            bool
 	wide            map[*Node]float64 // the width that each item has while the columns find theirs
-	justify, spread alignment // of the items of a line, and of the lines
+	justify, spread alignment         // of the items of a line, and of the lines
 }
 
 func (n *Node) flex(in input) output {

@@ -127,14 +127,12 @@ func highContent(t *track) bool   { return intrinsic(t.high) || t.fit.Unit != Un
 func highMax(t *track) bool       { return t.high.Unit <= Auto || t.high.Unit == MaxContent }
 func lowMax(t *track) bool        { return t.low.Unit == MaxContent }
 func lowWords(t *track) bool      { return t.low.Unit == MinContent || t.low.Unit == MaxContent }
-func lowLimited(t *track) bool    { return t.lowAuto() && t.high.Unit != MinContent || lowMax(t) }
 
 func least(w *want) float64 { return w.least }
 func low(w *want) float64   { return w.low }
 func high(w *want) float64  { return w.high }
 
-// The steps of CSS Grid 12.5, in their order. limited stands only where the parent asks for the widest content, and
-// for items of one track.
+// The steps of CSS Grid 12.5, in their order. Browsers leave one out: under the widest content, automatic tracks do not grow to it.
 var baseSteps = []growth{{size: least, into: lowIntrinsic, beyond: highContent}, {size: low, into: lowWords, beyond: highContent}}
 var limitSteps = []growth{{size: low, into: highIntrinsic, limits: true}, {size: high, into: highMax, limits: true}}
 
@@ -148,9 +146,6 @@ func (z *sizing) group(items []*cell, flex bool) {
 	}
 	for _, s := range baseSteps {
 		z.grow(wants, s, flex)
-	}
-	if z.axis == X && z.space == maxContent && items[0].span[X] == 1 {
-		z.grow(wants, growth{size: z.limited, into: lowLimited, beyond: highMax}, flex)
 	}
 	z.grow(wants, growth{size: high, into: lowMax, beyond: highMax}, flex)
 	for i := range z.list {
@@ -171,18 +166,6 @@ func (z *sizing) group(items []*cell, flex bool) {
 	for i := range z.list {
 		z.list[i].unbounded = false
 	}
-}
-
-// limited gives the size of the content of an item, and no more than its tracks can hold.
-func (z *sizing) limited(w *want) float64 {
-	room := z.gaps(w.tracks)
-	for _, t := range w.tracks {
-		room += or(t.fit.of(z.base), t.high.of(z.base)) // not known as soon as one has no limit
-	}
-	if !known(room) {
-		return w.high
-	}
-	return math.Max(math.Min(w.high, room), w.least)
 }
 
 // grow does one step for all items of a group: each track keeps the largest growth that one of them plans for it.
