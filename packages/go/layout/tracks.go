@@ -146,8 +146,11 @@ type sizing struct {
 	least func(c *cell) float64
 }
 
-func (t *track) lowAuto() bool  { return t.low.Unit == Auto || t.low.Unit == Unset }
-func (t *track) flexible() bool { return t.high.Unit == Fraction }
+func (t *track) lowAuto() bool { return t.low.Unit == Auto || t.low.Unit == Unset }
+
+// stretches says whether the track takes a part of the room that is left.
+func (t *track) stretches() bool { return !t.empty && t.high.Unit <= Auto && t.fit.Unit == Unset }
+func (t *track) flexible() bool  { return t.high.Unit == Fraction }
 
 func intrinsic(l Length) bool { return l.Unit <= Auto || l.Unit == MinContent || l.Unit == MaxContent }
 
@@ -180,12 +183,12 @@ func (z *sizing) run() {
 	if free := z.room - z.total(); z.stretch && definite(z.room) && free > 0 {
 		n := 0.0
 		for i := range z.tracks {
-			if t := &z.tracks[i]; !t.empty && t.high.Unit <= Auto && t.fit.Unit == Unset {
+			if t := &z.tracks[i]; t.stretches() {
 				n++
 			}
 		}
 		for i := range z.tracks {
-			if t := &z.tracks[i]; !t.empty && t.high.Unit <= Auto && t.fit.Unit == Unset {
+			if t := &z.tracks[i]; t.stretches() {
 				part := unit(free / n)
 				t.base += part
 				free -= part

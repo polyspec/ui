@@ -248,7 +248,7 @@ func (n *Node) outOfFlow(f *frame, size pair, c *Node, y float64, start int) {
 	}
 	flip := [2]bool{n.Style.RTL, false}
 	border, gutter, padding := f.border.flip(flip), f.gutter.flip(flip), f.padding.flip(flip)
-	c.absolute(area, flip, n.Style.RTL, n.scrolls(), func(a int) (float64, string) {
+	c.absolute(area, [2][2]float64{{0, area[X]}, {0, area[Y]}}, flip, n.Style.RTL, n.scrolls(), func(a int) (float64, string) {
 		if a == Y {
 			return y - border[Y][0] - gutter[Y][0], "start"
 		}

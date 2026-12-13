@@ -158,9 +158,6 @@ func (n *Node) grid(in input) output {
 		total := g.sum(Y)
 		if !known(size[Y]) {
 			size[Y] = atLeast(clamp(total+g.inset[Y], g.min[Y], g.max[Y]), g.edge[Y])
-			if in.content {
-				size[Y] = atLeast(size[Y], plain(n, in.parent).min[Y]) // the rows may fill the least height
-			}
 		}
 		g.area[Y] = math.Max(0, size[Y]-g.inset[Y])
 		again := g.area[Y]-total > epsilon
@@ -172,7 +169,7 @@ func (n *Node) grid(in input) output {
 			g.size(Y, g.area[Y], g.area[Y])
 		}
 		if in.content && !known(in.known[Y]) {
-			size[Y] = g.sum(Y) + g.inset[Y]
+			size[Y] = g.filled(Y, g.sum(Y)+g.inset[Y])
 		}
 	}
 	for a := range g.tracks {
@@ -566,7 +563,26 @@ func (g *gridder) width() float64 {
 	} else {
 		content = math.Min(under(maxContent), math.Max(under(minContent), atMost(room, g.max[X])-g.inset[X]))
 	}
-	return atLeast(clamp(content+g.inset[X], g.min[X], g.max[X]), g.edge[X])
+	size := atLeast(clamp(content+g.inset[X], g.min[X], g.max[X]), g.edge[X])
+	if g.in.content {
+		size = g.filled(X, size)
+	}
+	return size
+}
+
+// filled gives the size of the content for a parent that asks for it alone: automatic tracks fill the least size of the box, so
+// that one counts too.
+func (g *gridder) filled(axis int, size float64) float64 {
+	word := []string{g.Style.JustifyContent, g.Style.AlignContent}[axis]
+	if word != "" && word != "normal" && word != "stretch" {
+		return size
+	}
+	for i := range g.tracks[axis] {
+		if g.tracks[axis][i].stretches() {
+			return atLeast(size, plain(g.Node, g.in.parent).min[axis])
+		}
+	}
+	return size
 }
 
 func (g *gridder) columns(room float64) { g.size(X, room, room) }
@@ -636,7 +652,7 @@ func (g *gridder) baselines(final bool) {
 			area[Y] = g.span(c, Y)
 		}
 		size, f := g.item(c, area, !final)
-		out := c.Node.compute(input{known: size, parent: area, room: area, baseline: true})
+		out := c.Node.compute(input{known: size, parent: area, room: area, baseline: true, loose: [2]bool{false, final && c.loose(f)}})
 		if c.bare = !known(out.baseline); !c.based() {
 			continue
 		}
@@ -713,12 +729,17 @@ func (g *gridder) item(c *cell, area pair, baseline bool) (pair, frame) {
 	return size, f
 }
 
+// loose says whether the height of an item is no base for percentages, since its content gives it.
+func (c *cell) loose(f frame) bool {
+	return !known(f.size[Y]) && !c.stretches(Y) && c.Style.Ratio == 0
+}
+
 func (g *gridder) finish(size pair) {
 	for _, c := range g.cells {
 		area := pair{g.span(c, X), g.span(c, Y)}
 		own, f := g.item(c, area, false)
 		in := input{known: own, parent: area, room: area, final: true}
-		in.loose[Y] = !known(f.size[Y]) && !c.stretches(Y) && c.Style.Ratio == 0
+		in.loose[Y] = c.loose(f)
 		c.Node.compute(in)
 		var at pair
 		for a := range at {
@@ -814,6 +835,10 @@ func (g *gridder) absolutes(size pair) {
 			to[a], _ = edge(e, whole, false)
 		}
 		area := pair{math.Max(0, to[X]-from[X]), math.Max(0, to[Y]-from[Y])}
+		beyond := [2][2]float64{}
+		for a := range beyond {
+			beyond[a] = [2]float64{-from[a], size[a] - g.border.sum()[a] - g.gutter.sum()[a] - from[a]}
+		}
 		align := [2]string{n.Style.JustifySelf, n.Style.AlignSelf}
 		for a, normal := range []string{g.Style.JustifyItems, g.Style.AlignItems} {
 			if align[a] == "" || align[a] == "auto" {
@@ -821,8 +846,8 @@ func (g *gridder) absolutes(size pair) {
 			}
 			align[a] = gridWord(align[a], a, g.Style.RTL, n.Style.RTL)
 		}
-		n.absolute(area, g.flip, g.Style.RTL, g.scrolls(), func(a int) (float64, string) {
-			return anchor(align[a], 0, area[a])
+		n.absolute(area, beyond, g.flip, g.Style.RTL, g.scrolls(), func(a int) (float64, string) {
+			return anchor(align[a], 0, area[a], false)
 		}, func(a int, at, length float64) float64 {
 			at += from[a] + g.border[a][0] + g.gutter[a][0]
 			if g.flip[a] {
@@ -856,7 +881,7 @@ func (g *gridder) firstBaseline() float64 {
 	}
 	area := pair{g.span(pick, X), g.span(pick, Y)}
 	size, f := g.item(pick, area, false)
-	out := pick.Node.compute(input{known: size, parent: area, room: area, baseline: true})
+	out := pick.Node.compute(input{known: size, parent: area, room: area, baseline: true, loose: [2]bool{false, pick.loose(f)}})
 	top := g.border[Y][0] + g.padding[Y][0] + g.gutter[Y][0] + g.tracks[Y][pick.from[Y]].at
 	if pick.based() {
 		return top + pick.shim + pick.baseline

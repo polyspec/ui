@@ -7,16 +7,21 @@ The same messages and the same data give the same tree in every language. This i
 | --- | --- |
 | `packages/go`: messages and data to a tree of nodes | works |
 | `packages/rust`: the same | not written |
-| Layout: the tree to positions and sizes, equal to CSS in a browser | not written |
+| `packages/go/layout`: CSS flex, grid and block boxes to positions and sizes | works |
+| The styles of the components, and the size of text, which join both | not written |
 
 - `contracts/a2ui`: schemas, catalogs and cases of the official project, unchanged.
 - `tests/oracle`: runs the official web core and writes its answers to `tests/cases`. Every language reads the same case files.
+- `contracts/layout`: the layout fixtures of Taffy. `tests/oracle/layout.mjs` has Chrome lay them out and writes the boxes to `tests/cases/layout`.
 
 ```sh
 (cd tests/oracle && npm ci --ignore-scripts)
 node tests/oracle/generate.mjs --check       # the cases are the answers of the official core
-(cd packages/go && CGO_ENABLED=0 go test .)  # the official and 40 random cases
+node tests/oracle/layout.mjs --check         # the boxes are the ones of the installed Chrome
+(cd packages/go && CGO_ENABLED=0 go test ./...)  # the official and 40 random cases, and all boxes
 tests/random.sh 10000 3000                   # 3,000 new random cases
+tests/layout.sh 10000 2000                   # 2,000 new random trees of boxes, against Chrome
+node tests/oracle/shrink.mjs 10000 2000      # the same, and the smallest form of each tree that differs
 ```
 
 ## Known differences from the official web core
@@ -27,3 +32,12 @@ tests/random.sh 10000 3000                   # 3,000 new random cases
 - An array written past its end holds `null` in between, and a template shows these rows; the web core skips them.
 - Properties are not checked against the schema of their component yet, so a literal of a wrong type is not rejected.
 - Functions are synchronous. Calls of functions between the agent and the renderer are not written yet.
+
+## Layout
+
+The aim is the result of Chrome, exactly: lengths are steps of 1/64 px, and every division rounds where the browser rounds.
+A box is measured from the border box of its parent. All fixtures are equal but one, `xgrid_aspect_ratio_fill_child_min_width`;
+of random trees, about one in some thousands still differs.
+
+Not supported: floats, `contain`, `flex-wrap: balance`, named grid lines and areas, vertical writing, `-webkit-` values of
+`text-align`, and an absolute box whose containing block is not its parent.
