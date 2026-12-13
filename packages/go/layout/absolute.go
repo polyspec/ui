@@ -93,17 +93,12 @@ func (b *outOfFlow) room() (room pair) {
 
 // measure gives the used size and lays out what is inside.
 func (b *outOfFlow) measure(room pair) pair {
-	for a := range b.size {
-		if !known(b.size[a]) && b.held(a) && b.self[a].place == stretch {
-			b.size[a] = positive(positive(room[a]) - b.margin.sum()[a])
-		}
-	}
-	size := b.sized(&b.frame)
+	size := b.fill(&b.frame, b.size)
 	for a := range size {
 		size[a] = clamp(size[a], b.min[a], b.max[a])
 	}
 	for a := range size {
-		ratio := a == Y && b.share() > 0 && known(size[X])
+		ratio := a == Y && b.Style.Ratio > 0 && known(size[X])
 		if known(size[a]) || !b.held(a) || !b.self[a].fills() || ratio {
 			continue
 		}
@@ -113,18 +108,11 @@ func (b *outOfFlow) measure(room pair) pair {
 	for a := range size {
 		size[a] = b.limit(a, size[a])
 	}
-	firm, filled := known(b.size[Y]), b.held(Y) && b.self[Y].fills()
-	if known(b.size[X]) && (firm || filled) && (!b.held(X) || !b.self[X].fills() || b.self[X].place == normal && (firm || b.self[Y].place == stretch)) {
-		size[X] = b.Node.held(&b.frame, size)
-	}
-	if !firm && filled && b.self[Y].place == normal && b.share() > 0 {
-		size[Y] = b.fill(&b.frame, pair{size[X], unknown})[Y] // the room gives the width, and the width gives the height
-	}
 	in := input{known: size, parent: b.area}
 	for a := range in.room {
 		in.room[a] = positive(room[a] - b.margin.sum()[a])
 	}
-	in.loose[Y] = !known(size[Y]) || b.share() > 0 && !firm
+	in.loose[Y] = !known(size[Y])
 	in.again = in.loose[Y]
 	if !known(size[X]) || !known(size[Y]) {
 		ask := in

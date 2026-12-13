@@ -47,7 +47,7 @@ func (n *Node) block(in input) output {
 	b := &stacker{Node: n, in: in, out: output{baseline: unknown}}
 	f, size := n.outer(in)
 	b.frame, size = f, n.fill(&f, size)
-	if known(size[X]) && known(size[Y]) && !in.final && !in.baseline && !in.collapse && !in.natural() {
+	if known(size[X]) && known(size[Y]) && !in.final && !in.baseline && !in.collapse {
 		return output{size: size, baseline: unknown}
 	}
 	if !known(size[X]) {
@@ -65,9 +65,7 @@ func (n *Node) block(in input) output {
 		b.stack(c)
 	}
 	b.close(size[Y])
-	if in.natural() {
-		size[Y] = b.y + b.inset[Y]
-	} else if !known(size[Y]) {
+	if !known(size[Y]) {
 		size[Y] = b.limit(Y, b.y+b.inset[Y])
 	}
 	b.out.size = size
@@ -90,12 +88,10 @@ func (b *stacker) stack(c *Node) {
 		return
 	}
 	f := box(c, b.inner, b.room)
-	f.flows = true
 	if c.Style.Size[Y].Unit == Stretch && known(b.inner[Y]) {
 		f.size[Y] = b.stretched(&f)
 	}
-	loose := !known(f.size[Y])
-	f.size = c.sized(&f)
+	f.size = c.fill(&f, f.size)
 	got := c.compute(b.ask(c, &f))
 	margins := b.pending.add(f.margin[Y][0]).join(got.above)
 	if got.through {
@@ -107,7 +103,7 @@ func (b *stacker) stack(c *Node) {
 	if b.above {
 		b.out.above, b.above = margins, false
 	}
-	b.boxes = append(b.boxes, stacked{c, f, b.y, got.size, loose})
+	b.boxes = append(b.boxes, stacked{c, f, b.y, got.size, !known(f.size[Y])})
 	if !known(b.out.baseline) && known(got.baseline) {
 		b.out.baseline = b.top + b.y + got.baseline
 	}
@@ -160,10 +156,10 @@ func (b *stacker) align(c *Node) alignment {
 
 // close decides where the last margins go: out through the top or the bottom, or into the height.
 func (b *stacker) close(height float64) {
-	firm := (known(height) && known(b.in.known[Y]) || known(b.size[Y]) || known(height) && b.share() > 0) && !b.in.natural()
+	firm := known(height) && known(b.in.known[Y]) || known(b.size[Y])
 	least := orZero(b.min[Y])
 	switch {
-	case b.above && !b.in.natural() && b.bottom == 0 && orZero(height) == 0 && least <= 0:
+	case b.above && b.bottom == 0 && orZero(height) == 0 && least <= 0:
 		b.out.through, b.out.above = true, b.pending
 	case b.above:
 		b.out.above = b.pending
