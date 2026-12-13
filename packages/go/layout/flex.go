@@ -273,7 +273,10 @@ func (c *flexer) leastSize(i *item, ask input) float64 {
 		return i.edge[m]
 	}
 	ask.room[m] = minContent
-	least := atLeast(i.Node.compute(ask).size[m], i.ratio(&i.frame, o, ask.known[o]))
+	least := i.ratio(&i.frame, o, ask.known[o])
+	if !known(least) || i.Style.Size[m].Unit != Percent || known(i.own[m]) {
+		least = atLeast(i.Node.compute(ask).size[m], least)
+	}
 	return atLeast(atMost(atMost(least, i.own[m]), i.max[m]), i.edge[m])
 }
 
@@ -285,7 +288,7 @@ func (c *flexer) breakLines(room pair) {
 	if m == Y && (!known(c.inner[Y]) || c.in.again || c.in.loose[Y] && c.wide != nil) {
 		limit = or(c.mostHeight()-c.inset[Y], maxContent)
 	}
-	if height := c.ratio(&c.frame, X, c.inner[X]+c.inset[X]); m == Y && c.Style.Size[Y].Unit <= Auto && known(height) {
+	if height := c.ratio(&c.frame, X, c.inner[X]+c.inset[X]); m == Y && c.Style.Size[Y].Unit <= Auto && known(height) && (c.in.loose[Y] || !known(c.in.known[Y])) {
 		limit = positive(c.limit(Y, height) - c.inset[Y]) // a column breaks at the height that the ratio gives, also where the content makes the box higher
 	}
 	if !c.wrap || limit == maxContent {
