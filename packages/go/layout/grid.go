@@ -458,6 +458,9 @@ func (g *gridder) item(c *cell, area pair, baseline bool) (pair, frame) {
 		}
 		size[a] = f.limit(a, size[a])
 	}
+	if width := c.ratio(&f, Y, size[Y]); known(width) && !known(size[X]) && !known(f.size[Y]) && c.align[Y].place != stretch {
+		size[X] = width // not the style has given the height, so the content does not count
+	}
 	size = c.fill(&f, size)
 	for a := range size {
 		size[a] = f.limit(a, size[a])

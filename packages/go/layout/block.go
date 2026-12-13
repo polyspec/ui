@@ -90,6 +90,7 @@ func (b *stacker) stack(c *Node) {
 		return
 	}
 	f := box(c, b.inner, b.room)
+	f.flows = true
 	if c.Style.Size[Y].Unit == Stretch && known(b.inner[Y]) {
 		f.size[Y] = b.stretched(&f)
 	}
@@ -158,10 +159,10 @@ func (b *stacker) align(c *Node) alignment {
 
 // close decides where the last margins go: out through the top or the bottom, or into the height.
 func (b *stacker) close(height float64) {
-	firm := known(height) && known(b.in.known[Y]) || known(b.size[Y])
+	firm := (known(height) && known(b.in.known[Y]) || known(b.size[Y])) && !b.in.natural()
 	least := orZero(b.min[Y])
 	switch {
-	case b.above && b.bottom == 0 && orZero(height) == 0 && least <= 0:
+	case b.above && !b.in.natural() && b.bottom == 0 && orZero(height) == 0 && least <= 0:
 		b.out.through, b.out.above = true, b.pending
 	case b.above:
 		b.out.above = b.pending

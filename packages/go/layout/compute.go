@@ -127,6 +127,7 @@ type frame struct {
 	inset                   pair  // padding, border and gutter of both sides
 	edge                    pair  // padding and border of both sides
 	parent                  pair  // what the percentages were taken of
+	flows                   bool  // the margins may join those of the block around
 	own                     pair  // the largest size that the style gives
 	free                    bool  // the parent asks for the content alone, so percentages of the height have no base
 }
@@ -309,11 +310,11 @@ func (n *Node) fill(f *frame, size pair) pair {
 		from = Y
 	}
 	to := 1 - from
-	if n.hides() || n.Style.Min[to].Unit > Auto {
+	if u := n.Style.Size[to].Unit; n.hides() || n.Style.Min[to].Unit > Auto || to == Y && (u == Percent || u == Stretch) {
 		size[to] = f.limit(to, n.ratio(f, from, size[from]))
 		return size
 	}
-	in := input{known: size, parent: f.parent, room: pair{minContent, maxContent}, content: true, raw: true}
+	in := input{known: size, parent: f.parent, room: pair{minContent, maxContent}, content: true, raw: true, collapse: f.flows}
 	if to == Y && !f.free {
 		in.known[Y] = f.limit(Y, n.ratio(f, X, size[X])) // what is inside sees this height
 	}
@@ -444,6 +445,7 @@ func (n *Node) outer(in input) (f frame, size pair) {
 		return f, size
 	}
 	f = box(n, in.parent, in.room)
+	f.flows = in.collapse
 	own := n.sized(&f)
 	for a := range size {
 		size[a] = in.known[a]

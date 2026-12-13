@@ -207,6 +207,7 @@ func (c *flexer) content(i *item, room pair) input {
 	if m == Y && !known(cross) {
 		// The height of a content needs its width.
 		fit := input{known: pair{unknown, unknown}, parent: c.percent, room: pair{ask.room[X], maxContent}}
+		fit.content, fit.raw = known(i.own[Y]), known(i.own[Y]) // without the one that the ratio gives
 		cross = clamp(i.Node.compute(fit).size[X], i.min[X], i.max[X])
 	}
 	ask.known[m], ask.known[o] = unknown, cross
@@ -280,6 +281,9 @@ func (c *flexer) breakLines(room pair) {
 	limit := room[m]
 	if m == Y && (!known(c.inner[Y]) || c.in.again || c.in.loose[Y] && c.wide != nil) {
 		limit = or(c.mostHeight()-c.inset[Y], maxContent)
+	}
+	if m == Y && c.share() > 0 && c.Style.Size[Y].Unit <= Auto && known(c.percent[Y]) {
+		limit = c.percent[Y] // a column breaks at the height that the ratio gives, also where the content makes the box higher
 	}
 	if !c.wrap || limit == maxContent {
 		c.lines = []*line{{items: c.items}}
@@ -514,7 +518,7 @@ func (c *flexer) crossSizes(room pair) {
 		}
 		c.lineSize(l)
 	}
-	if c.wrap {
+	if c.wrap || c.in.natural() {
 		return
 	}
 	l := c.lines[0]
@@ -543,7 +547,9 @@ func (c *flexer) crossSize(i *item, room pair) {
 	ask.room[m], ask.room[o] = i.target, i.roomIn(room[o], o)
 	ask.loose[m] = c.looseMain(i)
 	f := i.frame
-	if i.share() > 0 && !known(i.own[o]) {
+	if i.share() > 0 && m == Y && !known(i.own[X]) && !known(i.own[Y]) {
+		ask.known[X] = i.ratio(&i.frame, Y, i.target) // the style gives no height, so the content does not count
+	} else if i.share() > 0 && !known(i.own[o]) {
 		size := pair{unknown, unknown}
 		size[m] = i.target
 		ask.known[o] = i.fill(&f, size)[o]

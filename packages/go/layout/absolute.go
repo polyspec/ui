@@ -93,6 +93,11 @@ func (b *outOfFlow) room() (room pair) {
 
 // measure gives the used size and lays out what is inside.
 func (b *outOfFlow) measure(room pair) pair {
+	for a := range b.size {
+		if !known(b.size[a]) && b.held(a) && b.self[a].place == stretch {
+			b.size[a] = positive(positive(room[a]) - b.margin.sum()[a])
+		}
+	}
 	size := b.sized(&b.frame)
 	for a := range size {
 		size[a] = clamp(size[a], b.min[a], b.max[a])
@@ -108,8 +113,12 @@ func (b *outOfFlow) measure(room pair) pair {
 	for a := range size {
 		size[a] = b.limit(a, size[a])
 	}
-	if firm := known(b.size[Y]) || b.self[Y].place == stretch; known(b.size[X]) && (!b.held(X) || !b.self[X].fills() || b.self[X].place == normal && firm) {
+	firm, filled := known(b.size[Y]), b.held(Y) && b.self[Y].fills()
+	if known(b.size[X]) && (firm || filled) && (!b.held(X) || !b.self[X].fills() || b.self[X].place == normal && (firm || b.self[Y].place == stretch)) {
 		size[X] = b.Node.held(&b.frame, size)
+	}
+	if !firm && filled && b.self[Y].place == normal && b.share() > 0 {
+		size[Y] = b.fill(&b.frame, pair{size[X], unknown})[Y] // the room gives the width, and the width gives the height
 	}
 	in := input{known: size, parent: b.area}
 	for a := range in.room {
