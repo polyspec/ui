@@ -29,9 +29,10 @@ function collect(all, css) {
   return run();
 }
 let failed = false;
-for (const file of readdirSync(C).filter(f => f.endsWith('.json')).sort()) {
-  if (process.env.ONLY && !file.startsWith(process.env.ONLY)) continue;
-  const all = JSON.parse(readFileSync(new URL(file, C))), dir = mkdtempSync(join(tmpdir(), 'a2ui-layout-')), result = {}; let names = Object.keys(all);
+// LAYOUT_IN and LAYOUT_OUT name one file of fixtures and its answers, for random trees.
+for (const file of process.env.LAYOUT_IN ? [process.env.LAYOUT_IN] : readdirSync(C).filter(f => f.endsWith('.json')).sort()) {
+  if (!process.env.LAYOUT_IN && process.env.ONLY && !file.startsWith(process.env.ONLY)) continue;
+  const all = JSON.parse(readFileSync(process.env.LAYOUT_IN ?? new URL(file, C))), dir = mkdtempSync(join(tmpdir(), 'a2ui-layout-')), result = {}; let names = Object.keys(all);
   try {
     while (names.length) {
       const part = Object.fromEntries(names.splice(0, 100).map(n => [n, all[n]])), page = join(dir, 'page.html');
@@ -41,7 +42,7 @@ for (const file of readdirSync(C).filter(f => f.endsWith('.json')).sort()) {
       Object.assign(result, JSON.parse(Buffer.from(found[1], 'base64').toString()));
     }
   } finally { rmSync(dir, {recursive: true, force: true}); }
-  const url = new URL(file, out), text = `${JSON.stringify(result)}\n`;
+  const url = process.env.LAYOUT_OUT ?? new URL(file, out), text = `${JSON.stringify(result)}\n`;
   if (!check) writeFileSync(url, text); else if (!existsSync(url) || readFileSync(url, 'utf8') !== text) { failed = true; console.error(`${file} differs`); }
   console.log(file, Object.keys(result).length);
 }

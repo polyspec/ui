@@ -321,9 +321,6 @@ func (z *sizing) group(items []*cell, flex bool) {
 		}
 	}
 	step(func(i int) float64 {
-		if z.constrained {
-			return limited(items[i], wants[i].low)
-		}
 		return wants[i].least
 	}, func(t *track) bool { return intrinsic(t.low) }, func(t *track) bool { return intrinsic(t.high) || t.fit.Unit != Unset }, false)
 	step(func(i int) float64 { return wants[i].low }, func(t *track) bool { return t.low.Unit == MinContent || t.low.Unit == MaxContent },

@@ -106,9 +106,28 @@ func (n *Node) flex(in input) output {
 	c.percent = n.base(&c.frame, in, size)
 	c.collect(room)
 	c.breakLines(room)
+	if !known(size[X]) && c.main == Y && definite(in.room[X]) {
+		// A column fits its content into the room, and is never narrower than the least that the content needs.
+		width := func(room float64) float64 {
+			ask := in
+			ask.room[X], ask.final, ask.baseline = room, false, false
+			return n.compute(ask).size[X]
+		}
+		if most := width(maxContent); most > in.room[X] {
+			in.known[X] = math.Max(width(minContent), in.room[X])
+		} else {
+			in.known[X] = most
+		}
+		return n.compute(in)
+	}
 	if !known(size[c.main]) {
 		content := c.contentMain(room)
 		size[c.main] = atLeast(clamp(content+c.inset[c.main], c.min[c.main], c.max[c.main]), c.edge[c.main])
+		if c.main == X {
+			// With its width known, the box is laid out anew: percentages have a base now.
+			in.known[X] = size[X]
+			return n.compute(in)
+		}
 		c.inner[c.main] = math.Max(0, size[c.main]-c.inset[c.main])
 		if s.Gap[c.main].Unit == Percent && c.main == X {
 			c.gap[c.main] = s.Gap[c.main].of(c.inner[c.main])
@@ -129,6 +148,10 @@ func (n *Node) flex(in input) output {
 	// The cross size of the container.
 	total := c.gap[c.over] * float64(max(0, len(c.lines)-1))
 	for _, l := range c.lines {
+		if c.over == X && in.room[X] == minContent && !known(size[X]) {
+			total = math.Max(total, l.cross) // the columns may flow out
+			continue
+		}
 		total += l.cross
 	}
 	if !known(size[c.over]) {
@@ -141,6 +164,7 @@ func (n *Node) flex(in input) output {
 		}
 	}
 	c.stretchLines(total)
+	c.fitColumns()
 	c.usedCross()
 	if !in.final {
 		if in.baseline {
@@ -161,7 +185,7 @@ func (n *Node) flex(in input) output {
 
 func (c *flexer) collect(room pair) {
 	m, o := c.main, c.over
-	for _, n := range c.Children {
+	for _, n := range c.Node.items() {
 		if n.Style.Display == "none" || n.Style.Position == "absolute" || n.Style.Position == "fixed" {
 			continue
 		}
@@ -191,14 +215,22 @@ func (c *flexer) collect(room pair) {
 			over = c.inner[o] - i.margin.sum()[o]
 		}
 		over = clamp(over, i.min[o], i.max[o])
-		basis := s.Basis.of(c.percent[m])
-		i.firm = known(basis) || known(i.own[m]) && (s.Basis.Unit == Auto || s.Basis.Unit == Unset)
+		if m == Y && !known(over) {
+			// The height of a content needs its width.
+			fit := input{known: pair{unknown, unknown}, parent: c.percent, room: pair{c.childRoom(room[X], i, X), maxContent}}
+			over = clamp(i.Node.compute(fit).size[X], i.min[X], i.max[X])
+		}
+		basis, word := s.Basis.of(c.percent[m]), s.Basis.Unit
+		if m == X && word == Percent && !known(basis) {
+			word = Auto // of a width that the content decides
+		}
+		i.firm = known(basis) || known(i.own[m]) && word <= Auto
 		if known(basis) {
 			if s.ContentBox {
 				basis += i.edge[m]
 			}
 			basis = atLeast(basis, i.edge[m])
-		} else if s.Basis.Unit == Auto || s.Basis.Unit == Unset {
+		} else if word <= Auto {
 			if basis = i.own[m]; !known(basis) && !c.stretches(i) {
 				basis = i.size[m]
 			}
@@ -245,6 +277,8 @@ func hides(overflow string) bool {
 }
 
 // contentSize measures an item by its content: its own main size does not count, the limits of its cross size do.
+func (n *Node) scrolls() bool { return hides(n.Style.Overflow[X]) || hides(n.Style.Overflow[Y]) }
+
 func (i *item) contentSize(in input, axis int) float64 {
 	over := 1 - axis
 	in.room[over] = clamp(in.room[over], i.min[over], i.max[over])
@@ -329,7 +363,12 @@ func (c *flexer) breakLines(room pair) {
 	c.lines = nil
 	limit := room[m]
 	if m == Y && !known(c.inner[Y]) {
-		limit = or(c.max[Y]-c.inset[Y], maxContent) // the room never breaks a column, its own limit does
+		most := c.max[Y]
+		if c.in.content {
+			own := plain(c.Node, c.in.parent)
+			most = clamp(or(own.size[Y], own.max[Y]), own.min[Y], own.max[Y])
+		}
+		limit = or(most-c.inset[Y], maxContent) // the room never breaks a column, its own limit does
 	}
 	if !c.wrap || limit == maxContent {
 		c.lines = []*line{{items: c.items}}
@@ -356,52 +395,62 @@ const epsilon = 1e-6
 
 // contentMain gives the main size of a container that its content decides.
 func (c *flexer) contentMain(room pair) float64 {
-	m, o := c.main, c.over
-	longest := 0.0
-	for _, l := range c.lines {
-		sum := c.gap[m] * float64(max(0, len(l.items)-1))
-		for _, i := range l.items {
-			if definite(room[m]) && m == Y {
+	m := c.main
+	if m == Y {
+		longest := 0.0
+		for _, l := range c.lines {
+			sum := c.gap[m] * float64(max(0, len(l.items)-1))
+			for _, i := range l.items {
 				sum += i.hypothetical + i.margin.sum()[m]
-				continue
 			}
-			s := &i.Style
-			want := input{known: pair{unknown, unknown}, parent: c.percent, room: room}
-			want.room[o] = c.childRoom(room[o], i, o)
-			if c.definiteOver && !c.wrap && c.stretches(i) {
-				want.known[o] = clamp(c.inner[o]-i.margin.sum()[o], i.min[o], i.max[o])
-			}
-			if definite(room[m]) {
-				want.room[m] = maxContent
-			}
-			size := i.Node.compute(want).size[m]
-			if m == Y {
-				size = math.Max(size, i.base)
-			}
-			low, high := i.innerMin, i.max[m]
-			if s.Shrink == 0 {
-				low = math.Max(low, i.base)
-			}
-			if s.Grow == 0 {
-				high = atMost(i.base, high)
-			}
-			size = clamp(size, low, high) + i.margin.sum()[m]
-			sum += size
-			if c.wrap && m == X {
-				longest = math.Max(longest, size) // no box is narrower than its widest item
-			}
+			longest = math.Max(longest, sum)
 		}
-		longest = math.Max(longest, sum)
+		return longest
 	}
-	if definite(room[m]) {
-		if len(c.lines) > 1 {
-			return math.Max(longest, room[m])
-		}
-		if m == X {
-			return math.Min(longest, math.Max(room[m], 0))
-		}
+	if !definite(room[m]) {
+		return c.contentWidth(room)
 	}
-	return longest
+	// The box fits its content into the room, and is never narrower than the least that the content needs.
+	under := room
+	under[m] = maxContent
+	most := c.contentWidth(under)
+	if most <= room[m] {
+		return most
+	}
+	under[m] = minContent
+	return math.Max(c.contentWidth(under), room[m])
+}
+
+func (c *flexer) contentWidth(room pair) float64 {
+	o := c.over
+	sum, widest := c.gap[X]*float64(max(0, len(c.items)-1)), 0.0
+	for _, i := range c.items {
+		want := input{known: pair{unknown, unknown}, parent: c.percent, room: room}
+		want.room[o] = c.childRoom(room[o], i, o)
+		if c.definiteOver && !c.wrap && c.stretches(i) {
+			want.known[o] = clamp(c.inner[o]-i.margin.sum()[o], i.min[o], i.max[o])
+		}
+		size := i.Node.compute(want).size[X]
+		low, high := i.innerMin, i.max[X]
+		if i.Style.Shrink == 0 && (room[X] != minContent || i.firm) {
+			low = math.Max(low, i.hypothetical)
+		}
+		if i.Style.Grow == 0 && i.firm {
+			high = atMost(i.base, high) // an item that does not grow stays at its base
+		}
+		size = clamp(size, low, high) + i.margin.sum()[X]
+		sum += size
+		want.room[X] = minContent
+		least := clamp(i.Node.compute(want).size[X], i.innerMin, i.max[X]) // where lines break, the base of an item does not count
+		widest = math.Max(widest, least+i.margin.sum()[X])
+	}
+	if c.wrap {
+		if room[X] == minContent {
+			return widest
+		}
+		return math.Max(sum, widest) // no box is narrower than its widest item
+	}
+	return sum
 }
 
 // flexible gives every item of a line its main size.
@@ -484,7 +533,7 @@ func (c *flexer) flexible(l *line) {
 func (c *flexer) crossSizes(room pair) {
 	m, o := c.main, c.over
 	for _, l := range c.lines {
-		above, below := 0.0, 0.0
+		above, below := math.Inf(-1), math.Inf(-1)
 		for _, i := range l.items {
 			want := input{parent: c.percent, room: room}
 			want.known[m], want.known[o] = i.target, i.size[o]
@@ -518,7 +567,7 @@ func (c *flexer) crossSizes(room pair) {
 			}
 		}
 		l.baseline = above
-		l.cross = math.Max(l.cross, above+below)
+		l.cross = math.Max(l.cross, above+below) // a line without a baseline adds nothing
 	}
 	if !c.wrap {
 		l := c.lines[0]
@@ -547,6 +596,26 @@ func (c *flexer) stretchLines(total float64) {
 	}
 }
 
+// fitColumns lets the items of a column be as wide as their column, which its widest item has decided.
+func (c *flexer) fitColumns() {
+	if c.main != Y || !c.wrap {
+		return
+	}
+	for _, l := range c.lines {
+		for _, i := range l.items {
+			room := l.cross - i.margin.sum()[X]
+			if c.stretches(i) || known(i.size[X]) || i.cross >= room {
+				continue
+			}
+			fit := i.Node.compute(input{known: pair{unknown, i.target}, parent: c.percent, room: pair{room, i.target}})
+			i.cross = atLeast(clamp(fit.size[X], i.min[X], i.max[X]), i.edge[X])
+			if c.flip[X] {
+				i.line = i.cross
+			}
+		}
+	}
+}
+
 func (c *flexer) usedCross() {
 	o := c.over
 	for _, l := range c.lines {
@@ -557,6 +626,9 @@ func (c *flexer) usedCross() {
 		}
 	}
 }
+
+// unit cuts a length to the 64th part of a pixel, as browsers do where the same length is added many times.
+func unit(v float64) float64 { return math.Floor(v*64) / 64 }
 
 // spread gives the place of the first of n parts, and the room between two of them besides the gap.
 func spread(word string, free float64, n int) (first, between float64) {
@@ -575,14 +647,14 @@ func spread(word string, free float64, n int) (first, between float64) {
 		return free / 2, 0
 	case "space-between":
 		if n > 1 {
-			return 0, free / float64(n-1)
+			return 0, unit(free / float64(n-1))
 		}
 	case "space-around":
 		if n > 0 {
-			return free / float64(n) / 2, free / float64(n)
+			return unit(free / float64(n) / 2), unit(free / float64(n))
 		}
 	case "space-evenly":
-		return free / float64(n+1), free / float64(n+1)
+		return unit(free / float64(n+1)), unit(free / float64(n+1))
 	}
 	return 0, 0
 }
@@ -670,15 +742,22 @@ func (c *flexer) alignLines() {
 	}
 }
 
-func (c *flexer) place(size pair) {
+// used gives the input of an item that has its final size.
+func (c *flexer) used(i *item) input {
 	m, o := c.main, c.over
+	in := input{parent: c.percent, final: true}
+	in.known[m], in.known[o] = i.target, i.cross
+	in.room = in.known
+	in.loose[m] = !known(c.percent[m]) && !i.firm
+	in.loose[o] = !c.stretches(i) && !known(i.size[o])
+	return in
+}
+
+func (c *flexer) place(size pair) {
+	o := c.over
 	for _, l := range c.lines {
 		for _, i := range l.items {
-			in := input{parent: c.percent, final: true}
-			in.known[m], in.known[o] = i.target, i.cross
-			in.room = in.known
-			in.loose[m] = !known(c.percent[m]) && !i.firm
-			in.loose[o] = !c.stretches(i) && !known(i.size[o])
+			in := c.used(i)
 			i.Node.compute(in)
 			at := i.at
 			at[o] += l.at
@@ -731,17 +810,18 @@ func (c *flexer) firstBaseline(size pair) float64 {
 			break
 		}
 	}
+	// The item has its used size now, which may have moved its baseline.
+	in := c.used(pick)
+	in.final, in.baseline = false, true
+	first := or(pick.Node.compute(in).baseline, in.known[Y])
 	top := pick.at[Y] + c.border[Y][0] + c.padding[Y][0] + c.gutter[Y][0]
 	if c.main == X {
 		top += l.at
 	}
 	if c.flip[Y] {
-		if c.main == Y {
-			return size[Y] - top - pick.target + pick.baseline
-		}
-		return size[Y] - top - pick.baseline
+		top = size[Y] - top - in.known[Y]
 	}
-	return top + pick.baseline
+	return top + first
 }
 
 // absolute lays out the children that take no room.
@@ -762,28 +842,23 @@ func (c *flexer) absolute(size pair) {
 		if self == "" || self == "auto" {
 			self = c.Style.AlignItems
 		}
-		words := pair2{}
+		words := [2]string{}
 		words[c.main], words[c.over] = c.word(c.Style.JustifyContent, c.main, "start"), c.selfWord(n, self, c.over, "start")
-		n.absolute(area, c.flip, c.Style.RTL, func(a int, free float64, margin [2]float64) float64 {
+		n.absolute(area, c.flip, c.Style.RTL, c.scrolls(), func(a int) (float64, string) {
 			// Without insets the box stands where it would stand alone in the content box.
 			safe, word := safely(words[a])
-			if a == c.over && safe != "" && free-c.padding.sum()[a] < 0 {
-				word = c.word("start", a, "")
-			}
-			if word == "stretch" {
+			switch word {
+			case "stretch", "space-between":
 				word = "start"
-			} else if word == "baseline" {
+			case "baseline":
 				word = c.word("start", a, "")
+			case "space-around", "space-evenly":
+				word = "center"
 			}
-			if len(word) > 6 && word[:6] == "space-" {
-				if word == "space-between" || free-c.padding.sum()[a] < 0 {
-					word = "start"
-				} else {
-					word = "center"
-				}
+			if a == c.over && safe != "" {
+				word = safe + word
 			}
-			first, _ := spread(word, free-c.padding.sum()[a], 1)
-			return c.padding[a][0] + first
+			return anchor(word, c.padding[a][0], area[a]-c.padding[a][1])
 		}, func(a int, at, length float64) float64 {
 			at += c.border[a][0] + c.gutter[a][0]
 			if c.flip[a] {
@@ -794,11 +869,20 @@ func (c *flexer) absolute(size pair) {
 	}
 }
 
-type pair2 [2]string
+// anchor gives the point of a range that an alignment names.
+func anchor(word string, from, to float64) (float64, string) {
+	switch _, rest := safely(word); rest {
+	case "end":
+		return to, word
+	case "center":
+		return (from + to) / 2, word
+	}
+	return from, word
+}
 
-// absolute lays out a box in an area; static gives its place from the start of the area when it has no insets, and physical the
-// place in the parent.
-func (n *Node) absolute(area pair, flip [2]bool, rtl bool, static func(axis int, free float64, margin [2]float64) float64, physical func(axis int, at, length float64) float64) {
+// absolute lays out a box in an area. Without insets it stands at the static point, with its start, center or end; physical gives
+// the place in the parent.
+func (n *Node) absolute(area pair, flip [2]bool, rtl, scrolls bool, static func(axis int) (at float64, word string), physical func(axis int, at, length float64) float64) {
 	auto := autos(n.Style.Margin, flip)
 	var inset [2][2]float64
 	for a := range inset {
@@ -810,16 +894,37 @@ func (n *Node) absolute(area pair, flip [2]bool, rtl bool, static func(axis int,
 	for a := range rest {
 		rest[a] = area[a] - orZero(inset[a][0]) - orZero(inset[a][1])
 	}
+	for a := range rest {
+		if !known(inset[a][0]) && !known(inset[a][1]) {
+			// The room runs from the static point to the edge, or to both sides of it.
+			at, word := static(a)
+			switch _, word := safely(word); word {
+			case "end":
+				rest[a] = at
+			case "center":
+				rest[a] = 2 * math.Min(at, area[a]-at)
+			default:
+				rest[a] = area[a] - at
+			}
+		}
+	}
 	f := box(n, area, rest)
 	f.size = n.fill(&f, f.size)
 	margin := f.margin.flip(flip)
 	inset = edges(inset).flip(flip)
+	// A box that is aligned by itself does not stretch between its insets.
+	self := [2]string{n.Style.JustifySelf, n.Style.AlignSelf}
+	for a := range self {
+		if self[a] = gridWord(self[a], a, rtl, n.Style.RTL); self[a] == "normal" || self[a] == "stretch" {
+			self[a] = ""
+		}
+	}
 	var size pair
 	for a := range size {
 		size[a] = clamp(f.size[a], f.min[a], f.max[a])
 	}
 	for a := range size {
-		if !known(size[a]) && known(inset[a][0]) && known(inset[a][1]) {
+		if !known(size[a]) && known(inset[a][0]) && known(inset[a][1]) && self[a] == "" {
 			if a == Y && n.Style.Ratio > 0 && known(size[X]) {
 				continue
 			}
@@ -832,7 +937,7 @@ func (n *Node) absolute(area pair, flip [2]bool, rtl bool, static func(axis int,
 	}
 	in := input{known: size, parent: area}
 	for a := range in.room {
-		in.room[a] = math.Max(0, area[a]-orZero(inset[a][0])-orZero(inset[a][1])-margin[a][0]-margin[a][1])
+		in.room[a] = math.Max(0, rest[a]-margin[a][0]-margin[a][1])
 	}
 	firm := known(size[Y])
 	if !known(size[X]) || !known(size[Y]) {
@@ -852,14 +957,23 @@ func (n *Node) absolute(area pair, flip [2]bool, rtl bool, static func(axis int,
 		first, second := inset[a][0], inset[a][1]
 		switch {
 		case known(first) && known(second):
-			free -= first + second
+			if back := a == X && rtl; flip[a] != back && area[a] < first+second {
+				first = area[a] - second // insets that leave no room leave the point of the first one in the writing
+			}
+			free = math.Max(0, area[a]-first-second) - size[a] - margin[a][0] - margin[a][1]
 			switch {
+			case self[a] != "" && !auto[a][0] && !auto[a][1]:
+				word := self[a]
+				if _, w := safely(word); flip[a] != (a == X && rtl) && (w == "start" || w == "end" || w == "baseline") {
+					if w == "end" {
+						word = "start"
+					} else {
+						word = "end"
+					}
+				}
+				at[a] = inArea(word, free, [2]bool{}, 0)
 			case auto[a][0] && auto[a][1] && free > 0:
 				margin[a][0] = free / 2
-			case auto[a][0] && auto[a][1] && a == X:
-				if flip[X] != rtl {
-					margin[a][0] = free
-				}
 			case auto[a][0] && !auto[a][1]:
 				margin[a][0] = free
 			case !auto[a][0] && !auto[a][1]:
@@ -868,12 +982,30 @@ func (n *Node) absolute(area pair, flip [2]bool, rtl bool, static func(axis int,
 				}
 			}
 			at[a] += first + margin[a][0]
+			if aligned := []string{n.Style.JustifySelf, n.Style.AlignSelf}[a]; aligned != "" && aligned != "auto" && aligned != "normal" && !strings.HasPrefix(aligned, "unsafe") && free < 0 && !scrolls {
+				// What does not fit between the insets moves into the area, as far as it can.
+				length := size[a] + margin[a][0] + margin[a][1]
+				from := math.Min(at[a]-margin[a][0], math.Max(area[a], math.Max(first, area[a]-second))-length)
+				at[a] = math.Max(from, math.Min(0, first)) + margin[a][0]
+			}
 		case known(first):
 			at[a] = first + margin[a][0]
 		case known(second):
 			at[a] = area[a] - second - margin[a][1] - size[a]
 		default:
-			at[a] = static(a, free, margin[a]) + margin[a][0]
+			point, word := static(a)
+			at[a] = point + margin[a][0]
+			length := size[a] + margin[a][0] + margin[a][1]
+			safe, word := safely(word)
+			switch word {
+			case "end":
+				at[a] -= length
+			case "center":
+				at[a] -= length / 2
+			}
+			if safe != "" && at[a] < margin[a][0] {
+				at[a] = margin[a][0]
+			}
 		}
 		at[a] = physical(a, at[a], size[a])
 	}

@@ -68,7 +68,7 @@ var different = map[string]string{
 func compare(n *Node, e element, path string) (bad []string) {
 	got := [4]float64{n.X, n.Y, n.Width, n.Height}
 	for i := range got {
-		if math.Abs(got[i]-e.Box[i]) > 0.1 || got[i] != got[i] {
+		if math.Abs(got[i]-e.Box[i]) > 0.04 || got[i] != got[i] {
 			bad = append(bad, strings.TrimSpace(strings.Join([]string{path, text(got), "want", text(e.Box)}, " ")))
 			break
 		}
@@ -95,6 +95,9 @@ func text(v any) string {
 func TestFixtures(t *testing.T) {
 	only, show := os.Getenv("ONLY"), os.Getenv("SHOW")
 	files, _ := filepath.Glob("../../../tests/cases/layout/*.json")
+	if extra := os.Getenv("CASES"); extra != "" {
+		files = []string{extra}
+	}
 	for _, file := range files {
 		data, err := os.ReadFile(file)
 		if err != nil {
@@ -144,6 +147,9 @@ func TestFixtures(t *testing.T) {
 				if len(bad) == 0 {
 					good++
 				} else {
+					if out := os.Getenv("FAILED"); out != "" {
+						record(t, out, name)
+					}
 					t.Errorf("%s %s (%s): %s", group, name, variant, strings.Join(bad[:min(3, len(bad))], "; "))
 					if show != "" && strings.HasPrefix(name, show) {
 						out, _ := json.MarshalIndent(e, "", " ")
@@ -164,7 +170,7 @@ func outside(e element) bool {
 		return true
 	}
 	for k, v := range e.Style {
-		if strings.HasPrefix(k, "grid-") && k != "grid-auto-flow" && named.MatchString(v) || strings.Contains(k, "areas") {
+		if strings.HasPrefix(k, "grid-") && k != "grid-auto-flow" && v != "auto" && named.MatchString(v) || strings.Contains(k, "areas") {
 			return true
 		}
 	}
@@ -174,4 +180,16 @@ func outside(e element) bool {
 		}
 	}
 	return false
+}
+
+// record notes the name of a tree that differs, for tests/oracle/shrink.mjs.
+func record(t *testing.T, file, name string) {
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(name + "\n"); err != nil {
+		t.Fatal(err)
+	}
 }

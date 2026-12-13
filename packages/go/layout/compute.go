@@ -1,6 +1,8 @@
 package layout
 
-import "math"
+import (
+	"math"
+)
 
 // Node is one box. Compute fills X, Y (from the border box of the parent), Width and Height.
 type Node struct {
@@ -12,6 +14,7 @@ type Node struct {
 	X, Y, Width, Height float64
 
 	cache map[input]output
+	text  *Node // the box around the own text, when that is an item
 }
 
 // pair holds a value for each axis. One that is not known is NaN.
@@ -128,6 +131,9 @@ func Compute(root *Node, width, height float64) {
 
 func (n *Node) forget() {
 	n.cache = nil
+	if n.text != nil {
+		n.text.cache = nil
+	}
 	for _, c := range n.Children {
 		c.forget()
 	}
@@ -306,7 +312,7 @@ func (n *Node) compute(in input) output {
 	case n.Style.Display == "none":
 		n.hide()
 		out.baseline = unknown
-	case len(n.Children) == 0 && (n.Measure != nil || !in.collapse || !n.stacks()):
+	case len(n.Children) == 0 && (n.Measure != nil && !n.contains() || n.Measure == nil && n.Style.Display != "grid" && !(in.collapse && n.stacks())):
 		out = n.leaf(in)
 	case n.Style.Display == "flex" || n.Style.Display == "inline-flex":
 		out = n.flex(in)
@@ -323,6 +329,15 @@ func (n *Node) compute(in input) output {
 	}
 	n.cache[key] = out
 	return out
+}
+
+// contains says whether the box lays out its children as items, and not as blocks.
+func (n *Node) contains() bool {
+	switch n.Style.Display {
+	case "flex", "inline-flex", "grid", "inline-grid":
+		return true
+	}
+	return false
 }
 
 func (n *Node) hide() {
@@ -357,10 +372,22 @@ func (n *Node) outer(in input) (f frame, size pair) {
 	return f, size
 }
 
+// items gives the children of a flex or a grid box. Its own text is one item without a style, as browsers have it.
+func (n *Node) items() []*Node {
+	if n.Measure == nil {
+		return n.Children
+	}
+	if n.text == nil {
+		n.text = &Node{Style: Initial()}
+	}
+	n.text.Style.RTL, n.text.Measure = n.Style.RTL, n.Measure
+	return []*Node{n.text}
+}
+
 func (n *Node) leaf(in input) output {
 	f, size := n.outer(in)
 	size = n.fill(&f, size)
-	if n.Measure != nil && n.Style.Ratio > 0 && n.Style.Display == "block" && known(size[X]) && !known(in.known[Y]) && !known(f.size[Y]) {
+	if n.Measure != nil && n.Style.Ratio > 0 && known(size[X]) && !known(in.known[Y]) && !known(f.size[Y]) {
 		size[Y] = unknown // the content may need more than the ratio gives
 	}
 	if known(size[X]) && known(size[Y]) && n.Measure == nil {
@@ -377,29 +404,22 @@ func (n *Node) leaf(in input) output {
 		}
 		return output{size: size, baseline: unknown}
 	}
-	width := size[X]
-	if !known(width) {
-		width = atMost(in.room[X], f.max[X])
-	}
-	if width == minContent {
-		width = 0
-	}
-	width = math.Max(0, width-f.inset[X])
-	w, h, first := n.Measure(maxContent)
-	if w > width {
-		// Text that breaks is as wide as its room, and not as its longest line.
-		least, _, _ := n.Measure(0)
-		w = math.Max(least, width)
-		_, h, first = n.Measure(math.Max(w, width))
-	}
-	for a, v := range (pair{w, h}) {
-		if !known(size[a]) {
-			size[a] = atLeast(clamp(v+f.inset[a], f.min[a], f.max[a]), f.edge[a])
+	if !known(size[X]) {
+		// Text that breaks is as wide as its room, and not as its longest line; but never narrower than its longest word.
+		width, _, _ := n.Measure(maxContent)
+		if room := in.room[X] - f.inset[X]; width > room {
+			least, _, _ := n.Measure(0)
+			width = math.Max(least, room)
 		}
+		size[X] = atLeast(clamp(width+f.inset[X], f.min[X], f.max[X]), f.edge[X])
+	}
+	_, h, first := n.Measure(math.Max(0, size[X]-f.inset[X]))
+	if !known(size[Y]) {
+		size[Y] = atLeast(clamp(h+f.inset[Y], f.min[Y], f.max[Y]), f.edge[Y])
 	}
 	if n.Style.Ratio > 0 && !known(in.known[Y]) && !known(f.size[Y]) {
 		tied := n.ratio(&f, X, size[X])
-		if n.Style.Display == "block" && !hides(n.Style.Overflow[Y]) {
+		if !hides(n.Style.Overflow[Y]) {
 			own := plain(n, in.parent)
 			tied = math.Max(clamp(tied, f.min[Y], f.max[Y]), h+f.inset[Y]) // a block is never lower than its content
 			size[Y] = clamp(tied, own.min[Y], own.max[Y])
@@ -407,5 +427,5 @@ func (n *Node) leaf(in input) output {
 			size[Y] = clamp(tied, f.min[Y], f.max[Y])
 		}
 	}
-	return output{size: size, baseline: first + f.border[Y][0] + f.padding[Y][0]}
+	return output{size: size, baseline: first + f.border[Y][0] + f.padding[Y][0] + blockShift(n.Style.AlignContent, size[Y]-f.inset[Y]-h)}
 }

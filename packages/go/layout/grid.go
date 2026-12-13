@@ -15,6 +15,8 @@ type cell struct {
 	align      [2]string
 	from, span [2]int
 	placed     [2]bool
+	circular   bool    // the height is a part of a row that the content decides
+	bare       bool    // it has no baseline of its own; when it is circular too, it does not stand on the baseline
 	shim       float64 // what a box goes down to stand on the baseline of its row
 	baseline   float64
 }
@@ -103,6 +105,9 @@ func (n *Node) grid(in input) output {
 			g.area[a] = unknown
 		}
 	}
+	if in.loose[Y] && !known(g.frame.size[Y]) && n.Style.Ratio == 0 {
+		g.area[Y] = unknown // the content has decided the height, and does so again
+	}
 	g.percent = n.base(&g.frame, in, size)
 	if known(size[X]) {
 		g.percent[X] = g.area[X]
@@ -110,7 +115,15 @@ func (n *Node) grid(in input) output {
 	for a := range g.gap {
 		g.gap[a] = orZero(n.Style.Gap[a].of(orZero(g.percent[a])))
 	}
+	if in.content {
+		// The number of repeated tracks follows the limits also when the parent only asks for the content.
+		own := plain(n, in.parent)
+		g.min, g.max = own.min, own.max
+	}
 	g.explicitTracks()
+	if in.content {
+		g.min, g.max = pair{unknown, unknown}, pair{unknown, unknown}
+	}
 	g.collect()
 	g.auto()
 	g.implicit()
@@ -129,7 +142,7 @@ func (n *Node) grid(in input) output {
 	g.columns(g.area[X])
 	g.rows()
 	if g.again() {
-		if free && known(g.area[Y]) {
+		if free {
 			size[X] = g.width()
 			g.area[X] = math.Max(0, size[X]-g.inset[X])
 			g.percent[X] = g.area[X]
@@ -137,13 +150,19 @@ func (n *Node) grid(in input) output {
 		g.columns(g.area[X])
 		g.rows()
 	}
-	if !known(size[Y]) {
+	if free {
+		in.known[X] = size[X]
+		return n.compute(in) // percentages have a base now
+	}
+	if !known(g.area[Y]) {
 		total := g.sum(Y)
-		size[Y] = atLeast(clamp(total+g.inset[Y], g.min[Y], g.max[Y]), g.edge[Y])
+		if !known(size[Y]) {
+			size[Y] = atLeast(clamp(total+g.inset[Y], g.min[Y], g.max[Y]), g.edge[Y])
+		}
 		g.area[Y] = math.Max(0, size[Y]-g.inset[Y])
-		again := math.Abs(g.area[Y]-total) > epsilon
+		again := g.area[Y]-total > epsilon
 		for _, t := range g.source(Y) {
-			again = again || t.low.Unit == Percent || t.high.Unit == Percent || t.fit.Unit == Percent
+			again = again || t.flexible() || t.low.Unit == Percent || t.high.Unit == Percent || t.fit.Unit == Percent
 		}
 		if again {
 			g.gap[Y] = orZero(n.Style.Gap[Y].of(g.area[Y]))
@@ -153,6 +172,7 @@ func (n *Node) grid(in input) output {
 	for a := range g.tracks {
 		g.place(a)
 	}
+	g.baselines(true)
 	if !in.final {
 		return output{size: size, baseline: g.firstBaseline()}
 	}
@@ -217,7 +237,7 @@ func (g *gridder) explicitTracks() {
 }
 
 func (g *gridder) collect() {
-	for _, n := range g.Children {
+	for _, n := range g.Node.items() {
 		if !flows(n) {
 			continue
 		}
@@ -496,7 +516,7 @@ func (g *gridder) size(axis int, room, percent float64) {
 				return f.edge[axis] + margin[axis] + shim
 			}
 			size := atMost(c.content(f, size, parent, axis, minContent), f.max[axis]) + margin[axis] + shim
-			if known(fixed) && c.Style.Size[axis].Unit <= Auto {
+			if known(fixed) && (c.Style.Size[axis].Unit <= Auto || c.Style.Size[axis].Unit == Percent) {
 				size = math.Min(size, fixed+g.gap[axis]*float64(c.span[axis]-1))
 			}
 			return math.Max(size, f.edge[axis]+margin[axis]+shim)
@@ -546,7 +566,7 @@ func (g *gridder) width() float64 {
 func (g *gridder) columns(room float64) { g.size(X, room, room) }
 
 func (g *gridder) rows() {
-	g.baselines()
+	g.baselines(false)
 	room := g.area[Y]
 	if !known(room) {
 		room = maxContent
@@ -555,6 +575,14 @@ func (g *gridder) rows() {
 	if room == maxContent {
 		// A least or greatest height is the room when the content does not fit it.
 		total := g.sum(Y)
+		flexible := false
+		for i := range g.tracks[Y] {
+			flexible = flexible || g.tracks[Y][i].flexible()
+		}
+		if !flexible {
+			g.sized = true
+			return
+		}
 		if least := g.min[Y] - g.inset[Y]; known(least) && total < least {
 			g.size(Y, least, g.percent[Y])
 		} else if most := g.max[Y] - g.inset[Y]; known(most) && total > most {
@@ -582,19 +610,30 @@ func (g *gridder) again() bool {
 	return false
 }
 
-func (c *cell) based() bool { return c.align[Y] == "baseline" && !c.auto[Y][0] && !c.auto[Y][1] }
+func (c *cell) based() bool {
+	return c.align[Y] == "baseline" && !c.auto[Y][0] && !c.auto[Y][1] && !(c.circular && c.bare)
+}
 
 // baselines moves the boxes of a row that stand on one line.
-func (g *gridder) baselines() {
+func (g *gridder) baselines(final bool) {
 	rows := map[int]float64{}
 	for _, c := range g.cells {
-		c.shim = 0
+		c.shim, c.circular, c.bare = 0, false, false
+		for _, t := range g.tracks[Y][c.from[Y] : c.from[Y]+c.span[Y]] {
+			c.circular = c.circular || c.Style.Size[Y].Unit == Percent && (intrinsic(t.low) || intrinsic(t.high) || t.flexible())
+		}
 		if !c.based() {
 			continue
 		}
 		area := pair{g.span(c, X), unknown}
-		size, f := g.item(c, area, true)
+		if final {
+			area[Y] = g.span(c, Y)
+		}
+		size, f := g.item(c, area, !final)
 		out := c.Node.compute(input{known: size, parent: area, room: area, baseline: true})
+		if c.bare = !known(out.baseline); !c.based() {
+			continue
+		}
 		c.baseline = or(out.baseline, out.size[Y]) + f.margin[Y][0]
 		rows[c.from[Y]] = math.Max(rows[c.from[Y]], c.baseline)
 	}
@@ -741,6 +780,8 @@ func (g *gridder) absolutes(size pair) {
 				i += g.origin[a]
 				list := g.tracks[a]
 				switch {
+				case i == 0 && len(list) == 0:
+					return g.padding[a][0], true
 				case i < 0 || i > len(list):
 					return normal, false
 				case i == len(list) || !start && i > 0:
@@ -772,8 +813,8 @@ func (g *gridder) absolutes(size pair) {
 			}
 			align[a] = gridWord(align[a], a, g.Style.RTL, n.Style.RTL)
 		}
-		n.absolute(area, g.flip, g.Style.RTL, func(a int, free float64, margin [2]float64) float64 {
-			return inArea(align[a], free, [2]bool{}, 0)
+		n.absolute(area, g.flip, g.Style.RTL, g.scrolls(), func(a int) (float64, string) {
+			return anchor(align[a], 0, area[a])
 		}, func(a int, at, length float64) float64 {
 			at += from[a] + g.border[a][0] + g.gutter[a][0]
 			if g.flip[a] {
