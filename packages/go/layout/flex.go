@@ -55,13 +55,7 @@ func (n *Node) flex(in input) output {
 	}
 	room := c.room(size)
 	if !known(size[X]) && c.main == Y && c.wrap {
-		least, most := c.columnWidths(room)
-		in.known[X] = c.limit(X, fit(in.room[X]-c.inset[X], func(room float64) float64 {
-			if room == minContent {
-				return least
-			}
-			return most
-		})+c.inset[X])
+		in.known[X] = c.fitted(c.columnWidths(room))
 		return n.compute(in)
 	}
 	if !known(size[X]) && c.main == Y && definite(in.room[X]) {
@@ -72,7 +66,7 @@ func (n *Node) flex(in input) output {
 	c.breakLines(room)
 	if !known(size[X]) && c.main == X {
 		// With its width known, the box is laid out anew: percentages have a base now.
-		in.known[X] = c.limit(X, c.rowWidth(room)+c.inset[X])
+		in.known[X] = c.fitted(c.rowWidths(room))
 		return n.compute(in)
 	}
 	if !known(size[Y]) && c.main == Y {
@@ -336,6 +330,16 @@ func (c *flexer) columnWidth() float64 {
 	})
 }
 
+// fitted gives the width of the box from the least and the most that its content wants.
+func (c *flexer) fitted(least, most float64) float64 {
+	return c.limit(X, fit(c.in.room[X]-c.inset[X], func(room float64) float64 {
+		if room == minContent {
+			return positive(least)
+		}
+		return positive(most)
+	})+c.inset[X])
+}
+
 // columnWidths gives the width of columns that break, at the least and at the most. For the most, every item is as wide as it wants,
 // and the columns stand side by side; for the least, only the widest item counts.
 func (c *flexer) columnWidths(room pair) (least, most float64) {
@@ -377,17 +381,6 @@ func (c *flexer) columnWidths(room pair) (least, most float64) {
 	return least, math.Max(most, least)
 }
 
-// rowWidth gives the width that the items of a row want.
-func (c *flexer) rowWidth(room pair) float64 {
-	if !definite(room[X]) {
-		return c.contentWidth(room)
-	}
-	return fit(room[X], func(width float64) float64 {
-		room[X] = width
-		return c.contentWidth(room)
-	})
-}
-
 // fit gives the size of a content in a room: what it wants, if that fits, or else the room, but never less than it needs.
 func fit(room float64, width func(room float64) float64) float64 {
 	if most := width(maxContent); most <= room {
@@ -396,33 +389,36 @@ func fit(room float64, width func(room float64) float64) float64 {
 	return math.Max(width(minContent), room)
 }
 
-func (c *flexer) contentWidth(room pair) float64 {
-	sum, widest := c.gap[X]*float64(max(0, len(c.items)-1)), 0.0
+// rowWidths gives the width that the items of a row want, at the least and at the most.
+func (c *flexer) rowWidths(room pair) (least, most float64) {
+	widest := 0.0
 	for _, i := range c.items {
-		ask := input{known: pair{unknown, unknown}, parent: c.percent, room: pair{room[X], i.roomIn(room[Y], Y)}}
+		ask := input{known: pair{unknown, unknown}, parent: c.percent, room: pair{minContent, i.roomIn(room[Y], Y)}}
 		if known(c.inner[Y]) && !c.wrap && c.stretches(i) {
 			ask.known[Y] = clamp(c.inner[Y]-i.margin.sum()[Y], i.min[Y], i.max[Y])
-			ask.loose[Y] = true // it breaks no columns yet
 		}
-		low, high := i.innerMin, i.max[X]
-		if i.Style.Shrink == 0 && (room[X] != minContent || i.firm) {
-			low = math.Max(low, i.hypothetical)
-		}
-		if i.Style.Grow == 0 && i.firm {
-			high = atMost(i.base, high) // an item that does not grow stays at its base
-		}
-		sum += clamp(i.Node.compute(ask).size[X], low, high) + i.margin.sum()[X]
-		ask.room[X] = minContent
-		least := clamp(i.Node.compute(ask).size[X], i.innerMin, i.max[X]) // where lines break, the base of an item does not count
-		widest = math.Max(widest, least+i.margin.sum()[X])
+		low := i.Node.compute(ask).size[X]
+		ask.room[X] = maxContent
+		high, margin := i.Node.compute(ask).size[X], i.margin.sum()[X]
+		least += c.wanted(i, low) + margin
+		most += c.wanted(i, high) + margin
+		widest = math.Max(widest, low+margin)
 	}
-	switch {
-	case !c.wrap:
-		return sum
-	case room[X] == minContent:
-		return widest
+	gaps := c.gap[X] * float64(max(0, len(c.items)-1))
+	least, most = least+gaps, most+gaps
+	if c.wrap {
+		least = widest // where lines break, the base of an item does not count
 	}
-	return math.Max(sum, widest) // no box is narrower than its widest item
+	return least, math.Max(most, least)
+}
+
+// wanted gives the part of an item in the width of its row: what its content wants, but an item of a firm base that cannot grow or
+// shrink to that stays as it is.
+func (c *flexer) wanted(i *item, width float64) float64 {
+	if i.firm && (width > i.base && i.Style.Grow == 0 || width < i.base && i.Style.Shrink == 0) {
+		return i.hypothetical
+	}
+	return width
 }
 
 // columnHeight gives a column the height of its longest line, and breaks the lines anew when a limit has cut it.
