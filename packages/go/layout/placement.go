@@ -210,7 +210,7 @@ func (g *gridder) reach(n *Node, a int, whole float64) (from, to float64) {
 		if first > second {
 			s, e = e, s
 		} else if first == second {
-			e = spot{}
+			e = spot{line: first + 1} // an area is never empty: it is one track then
 		}
 	}
 	return g.edge(s, a, 0, true), g.edge(e, a, whole, false)

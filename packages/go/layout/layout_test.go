@@ -30,7 +30,7 @@ func ahem(text string) func(width float64) (w, h, baseline float64) {
 		lines, at, longest := 1, 0.0, 0.0
 		for _, word := range words {
 			w := 10 * float64(len([]rune(word)))
-			if at > 0 && at+w > width {
+			if at > 0 && at+w > width+1.0/64 { // browsers let a line be one step longer than its room
 				lines, at = lines+1, 0
 			}
 			at += w

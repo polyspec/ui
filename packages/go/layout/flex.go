@@ -267,7 +267,7 @@ func (c *flexer) breakLines(room pair) {
 	m := c.main
 	c.lines = nil
 	limit := room[m]
-	if m == Y && !known(c.inner[Y]) {
+	if m == Y && (!known(c.inner[Y]) || c.gaveHeight()) {
 		limit = or(c.mostHeight()-c.inset[Y], maxContent)
 	}
 	if !c.wrap || limit == maxContent {
@@ -289,6 +289,15 @@ func (c *flexer) breakLines(room pair) {
 	if l == nil {
 		c.lines = []*line{{}}
 	}
+}
+
+// gaveHeight says whether the height of a column is just the one of its items, which then stand in one line, also where a negative
+// margin makes the whole less than its parts.
+func (c *flexer) gaveHeight() bool {
+	if !c.in.loose[Y] || c.in.content || known(c.frame.size[Y]) || known(c.max[Y]) {
+		return false
+	}
+	return c.length(&line{items: c.items}, func(i *item) float64 { return i.hypothetical }) <= c.inner[Y]
 }
 
 // mostHeight gives the height that the style allows, also when the parent asks for the content alone.
