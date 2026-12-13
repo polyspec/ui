@@ -7,23 +7,27 @@ import "math"
 
 // holder is what a parent gives to a box out of the flow.
 type holder struct {
-	area    pair  // the box that the insets count from
-	limits  edges // the start and the end of the padding box of the parent, seen from the area
-	rtl     bool
-	scrolls bool
-	static  func(axis int) (point float64, a alignment) // where the box stands without insets
-	origin  pair                                        // the start of the area, from the start of the border box of the parent
-	whole   pair                                        // the size of that border box
+	area   pair  // the box that the insets count from
+	limits edges // the start and the end of the padding box of the parent, seen from the area
+	rtl    bool
+	static func(axis int) (point float64, a alignment) // where the box stands without insets
+	origin pair                                        // the start of the area, from the start of the border box of the parent
+	whole  pair                                        // the size of that border box
 }
 
 // holder gives the facts that do not depend on the box. The edges of the frame are mirrored on the axes that run backwards.
 func (n *Node) holder(f *frame, size pair, flip [2]bool) holder {
-	h := holder{rtl: n.Style.RTL, scrolls: n.hides(), whole: size}
+	h := holder{rtl: n.Style.RTL, whole: size}
 	back := [2]bool{flip[X] != h.rtl, flip[Y]}
 	border, gutter := mirror(f.border, back), mirror(f.gutter, back)
 	for a := range size {
 		h.area[a] = size[a] - border.sum()[a] - gutter.sum()[a]
 		h.limits[a][1] = h.area[a]
+		if n.hides() && back[a] {
+			h.limits[a][0] = math.Inf(-1) // what scrolls has no end on the side where its content flows out
+		} else if n.hides() {
+			h.limits[a][1] = math.Inf(1)
+		}
 		h.origin[a] = border[a][0] + gutter[a][0]
 	}
 	return h
@@ -166,8 +170,6 @@ func (b *outOfFlow) between(a int) float64 {
 		return at
 	}
 	// What is aligned and does not fit moves into the box of the parent, as far as it can.
-	if !b.scrolls { // what scrolls has no end
-		at = math.Min(at, math.Max(b.limits[a][1], math.Max(low, high))-b.outer[a])
-	}
+	at = math.Min(at, math.Max(b.limits[a][1], math.Max(low, high))-b.outer[a])
 	return math.Max(at, math.Min(b.limits[a][0], low))
 }

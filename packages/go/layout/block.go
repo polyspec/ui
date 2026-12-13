@@ -165,7 +165,7 @@ func (b *stacker) close(height float64) {
 		b.out.above = b.pending
 	case !b.collapse || b.bottom > 0 || firm:
 		b.y += b.pending.value()
-	case least <= b.y && !(b.max[Y] < b.y): // else a limit stands between the margins
+	case least <= b.y+b.inset[Y] && !(b.max[Y] < b.y+b.inset[Y]): // else a limit stands between the margins
 		b.out.below = b.pending
 	}
 }
