@@ -2,7 +2,7 @@ package layout
 
 import (
 	"math"
-	"sort"
+	"slices"
 )
 
 // A container lays its items out from the start of each axis. When the axis runs the other way (right to left, row-reverse,
@@ -131,12 +131,16 @@ func (c *flexer) room(size pair) (room pair) {
 }
 
 func (c *flexer) collect(room pair) {
-	for _, n := range c.Node.items() {
+	nodes := c.Node.items()
+	all := make([]item, 0, len(nodes))
+	c.items = make([]*item, 0, len(nodes))
+	for _, n := range nodes {
 		if flows(n) {
-			c.items = append(c.items, c.newItem(n, room))
+			all = append(all, c.newItem(n, room))
+			c.items = append(c.items, &all[len(all)-1])
 		}
 	}
-	sort.SliceStable(c.items, func(a, b int) bool { return c.items[a].Style.Order < c.items[b].Style.Order })
+	slices.SortStableFunc(c.items, func(a, b *item) int { return a.Style.Order - b.Style.Order })
 	for _, i := range c.items {
 		ask := c.content(i, room)
 		i.base = c.baseSize(i, ask, room)
@@ -145,13 +149,13 @@ func (c *flexer) collect(room pair) {
 	}
 }
 
-func (c *flexer) newItem(n *Node, room pair) *item {
-	i := &item{Node: n, frame: box(n, c.percent, room), auto: mirror(autos(n.Style.Margin), c.flip)}
+func (c *flexer) newItem(n *Node, room pair) item {
+	i := item{Node: n, frame: box(n, c.percent, room), auto: mirror(autos(n.Style.Margin), c.flip)}
 	i.own = i.size
 	i.size = n.fill(&i.frame, i.size)
 	i.margin, i.padding, i.border = mirror(i.margin, c.flip), mirror(i.padding, c.flip), mirror(i.border, c.flip)
 	i.align = c.along(c.over, n.Style.RTL).resolve(own(n.Style.AlignSelf, c.Style.AlignItems)).or(stretch)
-	if n.Style.Ratio > 0 && c.stretches(i) {
+	if n.Style.Ratio > 0 && c.stretches(&i) {
 		// The size of the line gives the cross size, so the ratio does not bring the limits over.
 		plain := plain(n, c.percent)
 		i.min[c.over], i.max[c.over] = plain.min[c.over], plain.max[c.over]

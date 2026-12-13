@@ -13,8 +13,8 @@ type Node struct {
 	Measure             func(width float64) (w, h, baseline float64)
 	X, Y, Width, Height float64
 
-	cache map[input]output
-	text  *Node // the box around the own text, when that is an item
+	known []answer // what was computed since the last change
+	text  *Node    // the box around the own text, when that is an item
 }
 
 // Scrollbar is the width that a scrolling axis takes from its box.
@@ -27,6 +27,12 @@ type input struct {
 	content             bool    // the sizes of the style do not count: the parent asks for the content
 	baseline            bool    // the first baseline counts, not only the size
 	final               bool    // the children get their places too
+}
+
+// answer is an output with the input that gave it. A node gets few different inputs, so a list is faster than a map.
+type answer struct {
+	in  input
+	out output
 }
 
 type output struct {
@@ -95,9 +101,9 @@ func Compute(root *Node, width, height float64) {
 }
 
 func (n *Node) forget() {
-	n.cache = nil
+	n.known = n.known[:0]
 	if n.text != nil {
-		n.text.cache = nil
+		n.text.forget()
 	}
 	for _, c := range n.Children {
 		c.forget()
@@ -272,9 +278,9 @@ func (in input) key() input {
 
 func (n *Node) compute(in input) output {
 	key := in.key()
-	if out, ok := n.cache[key]; ok {
-		if !in.final {
-			return out
+	for i := range n.known {
+		if !in.final && n.known[i].in == key {
+			return n.known[i].out
 		}
 	}
 	var out output
@@ -294,10 +300,9 @@ func (n *Node) compute(in input) output {
 	if known(out.baseline) && n.hides() {
 		out.baseline = math.Min(out.baseline, out.size[Y])
 	}
-	if n.cache == nil {
-		n.cache = map[input]output{}
+	if !in.final {
+		n.known = append(n.known, answer{key, out})
 	}
-	n.cache[key] = out
 	return out
 }
 
