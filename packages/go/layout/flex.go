@@ -1,0 +1,873 @@
+package layout
+
+import (
+	"math"
+	"sort"
+	"strings"
+)
+
+// A container lays its items out from the start of each axis. When the axis runs the other way (right to left, row-reverse,
+// wrap-reverse), the edges of all boxes are swapped before and the places are mirrored at the end. So no step below knows of it.
+
+func (e edges) flip(f [2]bool) edges {
+	for a := range e {
+		if f[a] {
+			e[a][0], e[a][1] = e[a][1], e[a][0]
+		}
+	}
+	return e
+}
+
+type item struct {
+	*Node
+	frame
+	auto           [2][2]bool // the margins that take free room
+	base, innerMin float64    // the flex base size, and the least main size
+	hypothetical   float64
+	target         float64
+	frozen         bool
+	violation      float64
+	firm           bool // the style alone gives the flex base size
+	align          string
+	own            pair    // the sizes of the style, without the ratio
+	cross          float64 // the used cross size
+	baseline       float64
+	at             pair
+}
+
+type line struct {
+	items    []*item
+	cross    float64
+	baseline float64
+	at       float64
+}
+
+type flexer struct {
+	*Node
+	in                 input
+	frame              // of the container
+	main, over         int
+	flip, reversed     [2]bool // mirrored at all, and mirrored by a "reverse" word
+	inner              pair    // the content box, as far as it is known
+	percent            pair    // the base of the percentages of the items
+	gap                pair
+	items              []*item
+	lines              []*line
+	wrap, definiteOver bool
+}
+
+func autos(e Edges, f [2]bool) (out [2][2]bool) {
+	for a := range e {
+		for s := range e[a] {
+			out[a][s] = e[a][s].Unit == Auto
+		}
+		if f[a] {
+			out[a][0], out[a][1] = out[a][1], out[a][0]
+		}
+	}
+	return out
+}
+
+func (n *Node) flex(in input) output {
+	c := &flexer{Node: n, in: in}
+	var size pair
+	c.frame, size = n.outer(in)
+	size = n.fill(&c.frame, size)
+	if known(size[X]) && known(size[Y]) && !in.final && !in.baseline {
+		return output{size: size, baseline: unknown}
+	}
+	s := &n.Style
+	if s.Direction == "column" || s.Direction == "column-reverse" {
+		c.main = Y
+	}
+	c.over = 1 - c.main
+	c.reversed[c.main] = s.Direction == "row-reverse" || s.Direction == "column-reverse"
+	c.reversed[c.over] = s.Wrap == "wrap-reverse"
+	c.wrap = s.Wrap == "wrap" || s.Wrap == "wrap-reverse"
+	c.flip = c.reversed
+	if s.RTL {
+		c.flip[X] = !c.flip[X]
+	}
+	c.padding, c.border, c.gutter = c.padding.flip(c.flip), c.border.flip(c.flip), c.gutter.flip(c.flip)
+	room := pair{}
+	for a := range size {
+		c.inner[a] = atLeast(size[a]-c.inset[a], 0)
+		if room[a] = c.inner[a]; !known(room[a]) {
+			if room[a] = in.room[a]; definite(room[a]) {
+				room[a] = math.Max(0, atMost(room[a], c.max[a])-c.inset[a])
+			} else if room[a] == maxContent && known(c.max[a]) {
+				room[a] = maxContent
+			}
+		}
+		c.gap[a] = orZero(s.Gap[a].of(orZero(n.base(&c.frame, in, size)[a])))
+	}
+	c.definiteOver = known(c.inner[c.over])
+	c.percent = n.base(&c.frame, in, size)
+	c.collect(room)
+	c.breakLines(room)
+	if !known(size[c.main]) {
+		content := c.contentMain(room)
+		size[c.main] = atLeast(clamp(content+c.inset[c.main], c.min[c.main], c.max[c.main]), c.edge[c.main])
+		c.inner[c.main] = math.Max(0, size[c.main]-c.inset[c.main])
+		if s.Gap[c.main].Unit == Percent && c.main == X {
+			c.gap[c.main] = s.Gap[c.main].of(c.inner[c.main])
+		}
+		if c.wrap && room[c.main] != c.inner[c.main] {
+			room[c.main] = c.inner[c.main]
+			c.breakLines(room)
+		}
+		if !known(size[c.over]) && s.Ratio > 0 && !in.content {
+			size = n.fill(&c.frame, size)
+			c.inner[c.over] = size[c.over] - c.inset[c.over]
+		}
+	}
+	for _, l := range c.lines {
+		c.flexible(l)
+	}
+	c.crossSizes(room)
+	// The cross size of the container.
+	total := c.gap[c.over] * float64(max(0, len(c.lines)-1))
+	for _, l := range c.lines {
+		total += l.cross
+	}
+	if !known(size[c.over]) {
+		size[c.over] = atLeast(clamp(total+c.inset[c.over], c.min[c.over], c.max[c.over]), c.edge[c.over])
+		c.inner[c.over] = math.Max(0, size[c.over]-c.inset[c.over])
+		if s.Gap[c.over].Unit == Percent && c.over == X {
+			old := c.gap[c.over]
+			c.gap[c.over] = s.Gap[c.over].of(c.inner[c.over])
+			total += (c.gap[c.over] - old) * float64(max(0, len(c.lines)-1))
+		}
+	}
+	c.stretchLines(total)
+	c.usedCross()
+	if !in.final {
+		if in.baseline {
+			c.justify()
+			c.alignItems()
+			c.alignLines()
+		}
+		return output{size: size, baseline: c.firstBaseline(size)}
+	}
+	c.percent = n.base(&c.frame, in, size)
+	c.justify()
+	c.alignItems()
+	c.alignLines()
+	c.place(size)
+	c.absolute(size)
+	return output{size: size, baseline: c.firstBaseline(size)}
+}
+
+func (c *flexer) collect(room pair) {
+	m, o := c.main, c.over
+	for _, n := range c.Children {
+		if n.Style.Display == "none" || n.Style.Position == "absolute" || n.Style.Position == "fixed" {
+			continue
+		}
+		i := &item{Node: n, frame: box(n, c.percent, room), auto: autos(n.Style.Margin, c.flip), align: n.Style.AlignSelf}
+		i.own = i.size
+		i.size = n.fill(&i.frame, i.size)
+		i.margin, i.padding, i.border = i.margin.flip(c.flip), i.padding.flip(c.flip), i.border.flip(c.flip)
+		if i.align == "" || i.align == "auto" {
+			i.align = c.Style.AlignItems
+		}
+		if c.main == Y && i.align == "baseline" {
+			i.align = "left" // a column has no common baseline, and Chrome puts the boxes at the left
+		}
+		i.align = c.selfWord(n, i.align, o, "stretch")
+		if n.Style.Ratio > 0 && c.stretches(i) {
+			plain := plain(n, c.percent)
+			i.min[o], i.max[o] = plain.min[o], plain.max[o]
+			if c.definiteOver {
+				i.min, i.max = plain.min, plain.max
+			}
+		}
+		c.items = append(c.items, i)
+	}
+	sort.SliceStable(c.items, func(a, b int) bool { return c.items[a].Style.Order < c.items[b].Style.Order })
+	for _, i := range c.items {
+		s := &i.Style
+		// An item that stretches over a definite container has a definite cross size.
+		over := i.size[o]
+		if c.definiteOver && !c.wrap && c.stretches(i) {
+			over = c.inner[o] - i.margin.sum()[o]
+		}
+		over = clamp(over, i.min[o], i.max[o])
+		basis := s.Basis.of(c.percent[m])
+		i.firm = known(basis) || known(i.own[m]) && (s.Basis.Unit == Auto || s.Basis.Unit == Unset)
+		if known(basis) {
+			if s.ContentBox {
+				basis += i.edge[m]
+			}
+			basis = atLeast(basis, i.edge[m])
+		} else if s.Basis.Unit == Auto || s.Basis.Unit == Unset {
+			if basis = i.own[m]; !known(basis) && !c.stretches(i) {
+				basis = i.size[m]
+			}
+		}
+		if u := s.Basis.Unit; u >= MinContent && u <= Stretch && (m == X || u == Stretch) {
+			basis = atLeast(i.word(u, m, roomOr(room[m], c.percent[m])-i.margin.sum()[m]), i.edge[m])
+		}
+		if !known(basis) && s.Ratio > 0 {
+			basis = i.ratio(&i.frame, o, over)
+		}
+		want := input{parent: c.percent, content: true}
+		want.known[m], want.known[o] = unknown, over
+		want.room[o] = c.childRoom(room[o], i, o)
+		if !known(basis) {
+			want.room[m] = maxContent
+			if room[m] == minContent {
+				want.room[m] = minContent
+			}
+			basis = i.contentSize(want, m)
+		}
+		i.base = basis
+		// The automatic least size is the one of the content, and no more than the size that the style gives.
+		i.innerMin = i.min[m]
+		if !known(i.innerMin) {
+			if hides(s.Overflow[m]) || hides(s.Overflow[o]) {
+				i.innerMin = 0
+			} else {
+				want.room[m] = minContent
+				least := i.contentSize(want, m)
+				if s.Ratio > 0 && !known(i.size[m]) && known(over) {
+					least = math.Max(least, i.ratio(&i.frame, o, over))
+				}
+				least = atMost(atMost(least, i.size[m]), i.max[m])
+				i.innerMin = least
+			}
+		}
+		i.innerMin = atLeast(i.innerMin, i.edge[m])
+		i.hypothetical = clamp(i.base, i.innerMin, i.max[m])
+	}
+}
+
+func hides(overflow string) bool {
+	return overflow == "hidden" || overflow == "scroll" || overflow == "auto"
+}
+
+// contentSize measures an item by its content: its own main size does not count, the limits of its cross size do.
+func (i *item) contentSize(in input, axis int) float64 {
+	over := 1 - axis
+	in.room[over] = clamp(in.room[over], i.min[over], i.max[over])
+	return i.Node.compute(in).size[axis]
+}
+
+func (c *flexer) childRoom(room float64, i *item, axis int) float64 {
+	if !definite(room) {
+		return room
+	}
+	return math.Max(0, room-i.margin.sum()[axis])
+}
+
+func (c *flexer) stretches(i *item) bool {
+	o := c.over
+	return i.align == "stretch" && !i.auto[o][0] && !i.auto[o][1] && !known(i.own[o])
+}
+
+// selfWord is word for an item, whose own writing may run the other way.
+func (c *flexer) selfWord(n *Node, w string, axis int, normal string) string {
+	if axis == X && n.Style.RTL != c.Style.RTL {
+		safe, rest := safely(w)
+		switch rest {
+		case "self-start":
+			rest = "end"
+		case "self-end":
+			rest = "start"
+		}
+		w = safe + rest
+	}
+	return c.word(w, axis, normal)
+}
+
+func safely(w string) (prefix, word string) {
+	if rest, ok := strings.CutPrefix(w, "safe "); ok {
+		return "safe ", rest
+	}
+	return "", strings.TrimPrefix(w, "unsafe ")
+}
+
+// word gives the place along an axis: "start" and "end" are those of the axis as the steps below see it.
+func (c *flexer) word(w string, axis int, normal string) string {
+	start, end := "start", "end"
+	if c.reversed[axis] {
+		start, end = end, start
+	}
+	left, right := "start", "end"
+	if c.flip[X] {
+		left, right = right, left
+	}
+	safe, w := safely(w)
+	if safe != "" {
+		return safe + c.word(w, axis, normal)
+	}
+	switch w {
+	case "", "normal", "auto":
+		return normal
+	case "flex-start":
+		return "start"
+	case "flex-end":
+		return "end"
+	case "start", "self-start":
+		return start
+	case "end", "self-end":
+		return end
+	case "left":
+		if axis == X {
+			return left
+		}
+		return start
+	case "right":
+		if axis == X {
+			return right
+		}
+		return start
+	}
+	return w
+}
+
+func (c *flexer) breakLines(room pair) {
+	m := c.main
+	c.lines = nil
+	limit := room[m]
+	if m == Y && !known(c.inner[Y]) {
+		limit = or(c.max[Y]-c.inset[Y], maxContent) // the room never breaks a column, its own limit does
+	}
+	if !c.wrap || limit == maxContent {
+		c.lines = []*line{{items: c.items}}
+		return
+	}
+	var l *line
+	used := 0.0
+	for _, i := range c.items {
+		size := i.hypothetical + i.margin.sum()[m]
+		if l == nil || limit == minContent || used+c.gap[m]+size > limit+epsilon {
+			l, used = &line{}, size
+			c.lines = append(c.lines, l)
+		} else {
+			used += c.gap[m] + size
+		}
+		l.items = append(l.items, i)
+	}
+	if l == nil {
+		c.lines = []*line{{}}
+	}
+}
+
+const epsilon = 1e-6
+
+// contentMain gives the main size of a container that its content decides.
+func (c *flexer) contentMain(room pair) float64 {
+	m, o := c.main, c.over
+	longest := 0.0
+	for _, l := range c.lines {
+		sum := c.gap[m] * float64(max(0, len(l.items)-1))
+		for _, i := range l.items {
+			if definite(room[m]) && m == Y {
+				sum += i.hypothetical + i.margin.sum()[m]
+				continue
+			}
+			s := &i.Style
+			want := input{known: pair{unknown, unknown}, parent: c.percent, room: room}
+			want.room[o] = c.childRoom(room[o], i, o)
+			if c.definiteOver && !c.wrap && c.stretches(i) {
+				want.known[o] = clamp(c.inner[o]-i.margin.sum()[o], i.min[o], i.max[o])
+			}
+			if definite(room[m]) {
+				want.room[m] = maxContent
+			}
+			size := i.Node.compute(want).size[m]
+			if m == Y {
+				size = math.Max(size, i.base)
+			}
+			low, high := i.innerMin, i.max[m]
+			if s.Shrink == 0 {
+				low = math.Max(low, i.base)
+			}
+			if s.Grow == 0 {
+				high = atMost(i.base, high)
+			}
+			sum += clamp(size, low, high) + i.margin.sum()[m]
+		}
+		longest = math.Max(longest, sum)
+	}
+	if definite(room[m]) {
+		if len(c.lines) > 1 {
+			return math.Max(longest, room[m])
+		}
+		if m == X {
+			return math.Min(longest, math.Max(room[m], 0))
+		}
+	}
+	return longest
+}
+
+// flexible gives every item of a line its main size.
+func (c *flexer) flexible(l *line) {
+	m := c.main
+	gaps := c.gap[m] * float64(max(0, len(l.items)-1))
+	sum := gaps
+	for _, i := range l.items {
+		sum += i.hypothetical + i.margin.sum()[m]
+	}
+	grow := sum < c.inner[m]
+	for _, i := range l.items {
+		factor := i.Style.Shrink
+		if grow {
+			factor = i.Style.Grow
+		}
+		i.target = i.base
+		i.frozen = false
+		if factor == 0 || (grow && i.base > i.hypothetical) || (!grow && i.base < i.hypothetical) {
+			i.frozen, i.target = true, i.hypothetical
+		}
+	}
+	free := func() float64 {
+		left := c.inner[m] - gaps
+		for _, i := range l.items {
+			left -= i.margin.sum()[m]
+			if i.frozen {
+				left -= i.target
+			} else {
+				left -= i.base
+			}
+		}
+		return left
+	}
+	initial := free()
+	for {
+		factors, scaled, open := 0.0, 0.0, 0
+		for _, i := range l.items {
+			if !i.frozen {
+				open++
+				if grow {
+					factors += i.Style.Grow
+				} else {
+					factors += i.Style.Shrink
+					scaled += i.Style.Shrink * (i.base - i.edge[m])
+				}
+			}
+		}
+		if open == 0 {
+			return
+		}
+		left := free()
+		if factors < 1 && math.Abs(initial*factors) < math.Abs(left) {
+			left = initial * factors
+		}
+		total := 0.0
+		for _, i := range l.items {
+			if i.frozen {
+				continue
+			}
+			i.target = i.base
+			if grow && factors > 0 {
+				i.target += left * i.Style.Grow / factors
+			} else if !grow && scaled > 0 {
+				i.target += left * i.Style.Shrink * (i.base - i.edge[m]) / scaled
+			}
+			size := math.Max(clamp(i.target, i.innerMin, i.max[m]), i.edge[m])
+			i.violation = size - i.target
+			i.target = size
+			total += i.violation
+		}
+		for _, i := range l.items {
+			if !i.frozen && (total == 0 || (total > 0 && i.violation > 0) || (total < 0 && i.violation < 0)) {
+				i.frozen = true
+			}
+		}
+	}
+}
+
+func (c *flexer) crossSizes(room pair) {
+	m, o := c.main, c.over
+	for _, l := range c.lines {
+		above, below := 0.0, 0.0
+		for _, i := range l.items {
+			want := input{parent: c.percent, room: room}
+			want.known[m], want.known[o] = i.target, i.size[o]
+			want.room[m], want.room[o] = i.target, c.childRoom(room[o], i, o)
+			if i.Style.Ratio > 0 && !known(i.own[o]) {
+				want.known[o] = i.ratio(&i.frame, m, i.target)
+			}
+			if c.definiteOver && !c.wrap && c.stretches(i) {
+				want.known[o] = c.inner[o] - i.margin.sum()[o]
+			}
+			want.known[o] = clamp(want.known[o], i.min[o], i.max[o])
+			want.known[o] = atLeast(want.known[o], i.edge[o])
+			want.baseline = c.in.baseline || c.in.final || c.aligned(i)
+			out := i.Node.compute(want)
+			i.cross = atLeast(clamp(out.size[o], i.min[o], i.max[o]), i.edge[o])
+			i.baseline = or(out.baseline, out.size[Y])
+			if o == Y && c.flip[Y] {
+				i.baseline = i.cross - i.baseline // from the start of the axis, as every place here
+			}
+			if c.aligned(i) {
+				above = math.Max(above, i.baseline+i.margin[o][0])
+				below = math.Max(below, i.cross-i.baseline+i.margin[o][1])
+			} else {
+				l.cross = math.Max(l.cross, i.cross+i.margin.sum()[o])
+			}
+		}
+		l.baseline = above
+		l.cross = math.Max(l.cross, above+below)
+	}
+	if !c.wrap {
+		l := c.lines[0]
+		if c.definiteOver {
+			l.cross = c.inner[o]
+		} else {
+			l.cross = math.Max(0, clamp(l.cross, c.min[o]-c.inset[o], c.max[o]-c.inset[o]))
+		}
+	}
+}
+
+// aligned says whether an item stands on the baseline of its line.
+func (c *flexer) aligned(i *item) bool {
+	return i.align == "baseline" && c.main == X && !i.auto[Y][0] && !i.auto[Y][1]
+}
+
+func (c *flexer) stretchLines(total float64) {
+	o := c.over
+	if !c.wrap || c.word(c.Style.AlignContent, o, "stretch") != "stretch" || len(c.lines) == 0 {
+		return
+	}
+	if left := c.inner[o] - total; left > 0 {
+		for _, l := range c.lines {
+			l.cross += left / float64(len(c.lines))
+		}
+	}
+}
+
+func (c *flexer) usedCross() {
+	o := c.over
+	for _, l := range c.lines {
+		for _, i := range l.items {
+			if c.stretches(i) {
+				i.cross = atLeast(clamp(l.cross-i.margin.sum()[o], i.min[o], i.max[o]), i.edge[o])
+			}
+		}
+	}
+}
+
+// spread gives the place of the first of n parts, and the room between two of them besides the gap.
+func spread(word string, free float64, n int) (first, between float64) {
+	if free < 0 {
+		switch word {
+		case "space-between", "stretch":
+			word = "start"
+		case "space-around", "space-evenly":
+			word = "start"
+		}
+	}
+	switch word {
+	case "end":
+		return free, 0
+	case "center":
+		return free / 2, 0
+	case "space-between":
+		if n > 1 {
+			return 0, free / float64(n-1)
+		}
+	case "space-around":
+		if n > 0 {
+			return free / float64(n) / 2, free / float64(n)
+		}
+	case "space-evenly":
+		return free / float64(n+1), free / float64(n+1)
+	}
+	return 0, 0
+}
+
+// spread is the one of a container: what does not fit stays at the start of the writing when the word is a safe one.
+func (c *flexer) spread(word string, axis int, free float64, n int) (first, between float64) {
+	safe, word := safely(word)
+	if free < 0 && (safe != "" || word == "space-around" || word == "space-evenly") {
+		if c.reversed[axis] {
+			return free, 0
+		}
+		return 0, 0
+	}
+	return spread(word, free, n)
+}
+
+func (c *flexer) justify() {
+	m := c.main
+	for _, l := range c.lines {
+		free, count := c.inner[m]-c.gap[m]*float64(max(0, len(l.items)-1)), 0
+		for _, i := range l.items {
+			free -= i.target + i.margin.sum()[m]
+			for _, auto := range i.auto[m] {
+				if auto {
+					count++
+				}
+			}
+		}
+		if free > 0 && count > 0 {
+			for _, i := range l.items {
+				for s, auto := range i.auto[m] {
+					if auto {
+						i.margin[m][s] = free / float64(count)
+					}
+				}
+			}
+			free = 0
+		}
+		word := c.word(c.Style.JustifyContent, m, "start")
+		at, between := c.spread(word, m, free, len(l.items))
+		for _, i := range l.items {
+			i.at[m] = at + i.margin[m][0]
+			at += i.target + i.margin.sum()[m] + c.gap[m] + between
+		}
+	}
+}
+
+func (c *flexer) alignItems() {
+	o := c.over
+	for _, l := range c.lines {
+		for _, i := range l.items {
+			free := l.cross - i.cross - i.margin.sum()[o]
+			a, b := i.auto[o][0], i.auto[o][1]
+			at := i.margin[o][0]
+			switch {
+			case a && b && free > 0:
+				at += free / 2
+			case a && free > 0:
+				at += free
+			case a || b:
+			case c.aligned(i):
+				at = l.baseline - i.baseline
+			default:
+				first, _ := c.spread(i.align, o, free, 1)
+				at += first
+			}
+			i.at[o] = at
+		}
+	}
+}
+
+func (c *flexer) alignLines() {
+	o := c.over
+	if !c.wrap {
+		return
+	}
+	free := c.inner[o] - c.gap[o]*float64(max(0, len(c.lines)-1))
+	for _, l := range c.lines {
+		free -= l.cross
+	}
+	at, between := c.spread(c.word(c.Style.AlignContent, o, "stretch"), o, free, len(c.lines))
+	for _, l := range c.lines {
+		l.at = at
+		at += l.cross + c.gap[o] + between
+	}
+}
+
+func (c *flexer) place(size pair) {
+	m, o := c.main, c.over
+	for _, l := range c.lines {
+		for _, i := range l.items {
+			in := input{parent: c.percent, final: true}
+			in.known[m], in.known[o] = i.target, i.cross
+			in.room = in.known
+			in.loose[m] = !known(c.percent[m]) && !i.firm
+			in.loose[o] = !c.stretches(i) && !known(i.size[o])
+			i.Node.compute(in)
+			at := i.at
+			at[o] += l.at
+			for a := range at {
+				at[a] += c.border[a][0] + c.padding[a][0] + c.gutter[a][0]
+				if c.flip[a] {
+					at[a] = size[a] - at[a] - in.known[a]
+				}
+			}
+			i.set(at, in.known)
+			i.shift(c.percent, c.Style.RTL)
+		}
+	}
+}
+
+func (n *Node) set(at, size pair) { n.X, n.Y, n.Width, n.Height = at[X], at[Y], size[X], size[Y] }
+
+// shift moves a relative box by its insets.
+func (n *Node) shift(parent pair, rtl bool) {
+	if n.Style.Position != "relative" {
+		return
+	}
+	move := func(axis int, backwards bool) float64 {
+		first, second := n.Style.Inset[axis][0].of(parent[axis]), n.Style.Inset[axis][1].of(parent[axis])
+		if known(first) && !(backwards && known(second)) {
+			return first
+		}
+		return -orZero(second)
+	}
+	n.X += move(X, rtl)
+	n.Y += move(Y, false)
+}
+
+func (c *flexer) firstBaseline(size pair) float64 {
+	if len(c.lines) == 0 || len(c.lines[0].items) == 0 {
+		return unknown
+	}
+	// The line and the item that stand first in the box, which a reversed axis puts last.
+	l := c.lines[0]
+	if c.reversed[c.over] {
+		l = c.lines[len(c.lines)-1]
+	}
+	pick := l.items[0]
+	if c.reversed[c.main] {
+		pick = l.items[len(l.items)-1]
+	}
+	for _, i := range l.items {
+		if c.aligned(i) {
+			pick = i
+			break
+		}
+	}
+	top := pick.at[Y] + c.border[Y][0] + c.padding[Y][0] + c.gutter[Y][0]
+	if c.main == X {
+		top += l.at
+	}
+	if c.flip[Y] {
+		if c.main == Y {
+			return size[Y] - top - pick.target + pick.baseline
+		}
+		return size[Y] - top - pick.baseline
+	}
+	return top + pick.baseline
+}
+
+// absolute lays out the children that take no room.
+func (c *flexer) absolute(size pair) {
+	area := pair{}
+	for a := range area {
+		area[a] = size[a] - c.border.sum()[a] - c.gutter.sum()[a]
+	}
+	for _, n := range c.Children {
+		if n.Style.Display == "none" {
+			n.hide()
+			continue
+		}
+		if n.Style.Position != "absolute" && n.Style.Position != "fixed" {
+			continue
+		}
+		self := n.Style.AlignSelf
+		if self == "" || self == "auto" {
+			self = c.Style.AlignItems
+		}
+		words := pair2{}
+		words[c.main], words[c.over] = c.word(c.Style.JustifyContent, c.main, "start"), c.selfWord(n, self, c.over, "start")
+		n.absolute(area, c.flip, c.Style.RTL, func(a int, free float64, margin [2]float64) float64 {
+			// Without insets the box stands where it would stand alone in the content box.
+			safe, word := safely(words[a])
+			if a == c.over && safe != "" && free-c.padding.sum()[a] < 0 {
+				word = c.word("start", a, "")
+			}
+			if word == "stretch" {
+				word = "start"
+			} else if word == "baseline" {
+				word = c.word("start", a, "")
+			}
+			if len(word) > 6 && word[:6] == "space-" {
+				if word == "space-between" || free-c.padding.sum()[a] < 0 {
+					word = "start"
+				} else {
+					word = "center"
+				}
+			}
+			first, _ := spread(word, free-c.padding.sum()[a], 1)
+			return c.padding[a][0] + first
+		}, func(a int, at, length float64) float64 {
+			at += c.border[a][0] + c.gutter[a][0]
+			if c.flip[a] {
+				return size[a] - at - length
+			}
+			return at
+		})
+	}
+}
+
+type pair2 [2]string
+
+// absolute lays out a box in an area; static gives its place from the start of the area when it has no insets, and physical the
+// place in the parent.
+func (n *Node) absolute(area pair, flip [2]bool, rtl bool, static func(axis int, free float64, margin [2]float64) float64, physical func(axis int, at, length float64) float64) {
+	auto := autos(n.Style.Margin, flip)
+	var inset [2][2]float64
+	for a := range inset {
+		for s := range inset[a] {
+			inset[a][s] = n.Style.Inset[a][s].of(area[a])
+		}
+	}
+	rest := pair{}
+	for a := range rest {
+		rest[a] = area[a] - orZero(inset[a][0]) - orZero(inset[a][1])
+	}
+	f := box(n, area, rest)
+	f.size = n.fill(&f, f.size)
+	margin := f.margin.flip(flip)
+	inset = edges(inset).flip(flip)
+	var size pair
+	for a := range size {
+		size[a] = clamp(f.size[a], f.min[a], f.max[a])
+	}
+	for a := range size {
+		if !known(size[a]) && known(inset[a][0]) && known(inset[a][1]) {
+			if a == Y && n.Style.Ratio > 0 && known(size[X]) {
+				continue
+			}
+			size[a] = clamp(math.Max(0, area[a]-inset[a][0]-inset[a][1]-margin[a][0]-margin[a][1]), f.min[a], f.max[a])
+			size = n.fill(&f, size)
+		}
+	}
+	for a := range size {
+		size[a] = atLeast(clamp(size[a], f.min[a], f.max[a]), f.edge[a])
+	}
+	in := input{known: size, parent: area}
+	for a := range in.room {
+		in.room[a] = math.Max(0, area[a]-orZero(inset[a][0])-orZero(inset[a][1])-margin[a][0]-margin[a][1])
+	}
+	firm := known(size[Y])
+	if !known(size[X]) || !known(size[Y]) {
+		out := n.compute(in)
+		for a := range size {
+			if !known(size[a]) {
+				size[a] = atLeast(clamp(out.size[a], f.min[a], f.max[a]), f.edge[a])
+			}
+		}
+	}
+	in.known, in.final = size, true
+	in.loose[Y] = !firm
+	n.compute(in)
+	var at pair
+	for a := range at {
+		free := area[a] - size[a] - margin[a][0] - margin[a][1]
+		first, second := inset[a][0], inset[a][1]
+		switch {
+		case known(first) && known(second):
+			free -= first + second
+			switch {
+			case auto[a][0] && auto[a][1] && free > 0:
+				margin[a][0] = free / 2
+			case auto[a][0] && auto[a][1] && a == X:
+				if flip[X] != rtl {
+					margin[a][0] = free
+				}
+			case auto[a][0] && !auto[a][1]:
+				margin[a][0] = free
+			case !auto[a][0] && !auto[a][1]:
+				if a == X && flip[X] != rtl || a == Y && flip[Y] {
+					at[a] = free // too many values: the end of the axis gives way, which is the start of the writing
+				}
+			}
+			at[a] += first + margin[a][0]
+		case known(first):
+			at[a] = first + margin[a][0]
+		case known(second):
+			at[a] = area[a] - second - margin[a][1] - size[a]
+		default:
+			at[a] = static(a, free, margin[a]) + margin[a][0]
+		}
+		at[a] = physical(a, at[a], size[a])
+	}
+	n.set(at, size)
+}

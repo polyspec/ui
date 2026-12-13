@@ -1,0 +1,405 @@
+package layout
+
+import "math"
+
+// Node is one box. Compute fills X, Y (from the border box of the parent), Width and Height.
+type Node struct {
+	Style    Style
+	Children []*Node
+	// Measure gives the size of the content of a node without children, such as text, for a width. The width is infinite when the
+	// content may take all that it wants, and 0 when it must be as narrow as it can.
+	Measure             func(width float64) (w, h, baseline float64)
+	X, Y, Width, Height float64
+
+	cache map[input]output
+}
+
+// pair holds a value for each axis. One that is not known is NaN.
+type pair [2]float64
+
+var unknown = math.NaN()
+
+func known(v float64) bool { return v == v }
+
+// The room of an axis is a number, or one of these.
+var (
+	maxContent = math.Inf(1)
+	minContent = math.Inf(-1)
+)
+
+func definite(room float64) bool { return !math.IsInf(room, 0) }
+
+// Scrollbar is the width that a scrolling axis takes from its box.
+const Scrollbar = 15
+
+type input struct {
+	known, parent, room pair
+	loose               [2]bool // known, but no base for the percentages of the children
+	collapse            bool    // the parent stacks blocks: margins collapse with those of the children
+	content             bool    // the sizes of the style do not count: the parent asks for the content
+	baseline            bool    // the first baseline counts, not only the size
+	final               bool    // the children get their places too
+}
+
+type output struct {
+	size         pair
+	baseline     float64 // from the top of the border box to the first line; NaN without one
+	above, below strut   // the margins of the children that collapse through the edges of the box
+	through      bool    // the box has no height, so all its margins are one
+}
+
+func (l Length) of(base float64) float64 {
+	switch l.Unit {
+	case Px:
+		return l.Value
+	case Percent:
+		return l.Value * base
+	}
+	return unknown
+}
+
+func orZero(v float64) float64 {
+	if known(v) {
+		return v
+	}
+	return 0
+}
+
+func or(a, b float64) float64 {
+	if known(a) {
+		return a
+	}
+	return b
+}
+
+// atMost and atLeast leave a value alone when the limit is not known.
+func atMost(v, limit float64) float64 {
+	if limit < v {
+		return limit
+	}
+	return v
+}
+
+func atLeast(v, limit float64) float64 {
+	if limit > v {
+		return limit
+	}
+	return v
+}
+
+func clamp(v, low, high float64) float64 { return atLeast(atMost(v, high), low) }
+
+type edges [2][2]float64
+
+func (e edges) sum() pair { return pair{e[X][0] + e[X][1], e[Y][0] + e[Y][1]} }
+
+// resolve gives the edges in px; a percentage is one of the width, in both axes.
+func (e Edges) resolve(width float64) (out edges) {
+	for a := range e {
+		for s := range e[a] {
+			out[a][s] = orZero(e[a][s].of(width))
+		}
+	}
+	return out
+}
+
+// Compute lays out a tree in a room of the given size; an infinite size leaves the axis to the content.
+func Compute(root *Node, width, height float64) {
+	room := pair{width, height}
+	parent := room
+	for a := range parent {
+		if !definite(parent[a]) {
+			parent[a] = unknown
+		}
+	}
+	root.forget()
+	b := box(root, parent, room)
+	in := input{known: pair{unknown, unknown}, parent: parent, room: room, final: true}
+	if !known(b.size[X]) && definite(width) && root.Style.Position != "absolute" && root.Style.Display != "inline-block" {
+		in.known[X] = clamp(width-b.margin.sum()[X], b.min[X], b.max[X])
+	}
+	for a := range room {
+		in.room[a] -= b.margin.sum()[a]
+	}
+	out := root.compute(in)
+	root.Width, root.Height = out.size[X], out.size[Y]
+	root.X, root.Y = b.margin[X][0], b.margin[Y][0]
+}
+
+func (n *Node) forget() {
+	n.cache = nil
+	for _, c := range n.Children {
+		c.forget()
+	}
+}
+
+// frame holds the sizes of one node, all of the border box.
+type frame struct {
+	size, min, max          pair
+	margin, padding, border edges
+	gutter                  edges // the room of the scrollbars
+	inset                   pair  // padding, border and gutter of both sides
+	edge                    pair  // padding and border of both sides
+}
+
+// box gives the frame with the sizes that the content or the room decides.
+func box(n *Node, parent, room pair) frame {
+	f := plain(n, parent)
+	n.words(&f, parent, room)
+	n.transfer(&f)
+	return f
+}
+
+func plain(n *Node, parent pair) (f frame) {
+	s := &n.Style
+	f.margin, f.padding, f.border = s.Margin.resolve(parent[X]), s.Padding.resolve(parent[X]), s.Border.resolve(parent[X])
+	if s.Overflow[Y] == "scroll" {
+		side := 1
+		if s.RTL {
+			side = 0
+		}
+		f.gutter[X][side] = Scrollbar
+	}
+	if s.Overflow[X] == "scroll" {
+		f.gutter[Y][1] = Scrollbar
+	}
+	p, b, g := f.padding.sum(), f.border.sum(), f.gutter.sum()
+	for a := range f.edge {
+		f.edge[a] = p[a] + b[a]
+		f.inset[a] = f.edge[a] + g[a]
+	}
+	sizes := func(l [2]Length) (out pair) {
+		for a := range l {
+			out[a] = l[a].of(parent[a])
+			if s.ContentBox {
+				out[a] += f.edge[a]
+			}
+			out[a] = atLeast(out[a], f.edge[a])
+		}
+		return out
+	}
+	f.size, f.min, f.max = sizes(s.Size), sizes(s.Min), sizes(s.Max)
+	return f
+}
+
+// transfer brings the limits of one axis to the other when the ratio decides both sizes.
+func (n *Node) transfer(f *frame) {
+	if n.Style.Ratio == 0 || known(f.size[X]) || known(f.size[Y]) {
+		return
+	}
+	low, high := f.min, f.max
+	for a := range low {
+		if most := n.ratio(f, 1-a, high[1-a]); known(most) {
+			f.max[a] = atLeast(atMost(most, high[a]), low[a])
+		}
+		if least := n.ratio(f, 1-a, low[1-a]); known(least) {
+			f.min[a] = atLeast(atMost(least, high[a]), low[a])
+		}
+	}
+}
+
+// words resolves the sizes that the content or the room decides.
+func (n *Node) words(f *frame, parent, room pair) {
+	margin := f.margin.sum()
+	for a := range room {
+		for k, l := range []Length{n.Style.Size[a], n.Style.Min[a], n.Style.Max[a]} {
+			if l.Unit < MinContent || l.Unit > Stretch {
+				continue
+			}
+			to := []*float64{&f.size[a], &f.min[a], &f.max[a]}[k]
+			*to = n.word(l.Unit, a, roomOr(room[a], parent[a])-margin[a])
+		}
+	}
+}
+
+func roomOr(room, parent float64) float64 {
+	if definite(room) && known(room) || !known(parent) {
+		return room
+	}
+	return parent
+}
+
+func (n *Node) word(u Unit, axis int, room float64) float64 {
+	if u == Stretch {
+		if definite(room) {
+			return math.Max(0, room)
+		}
+		return unknown
+	}
+	if axis == Y {
+		return unknown // the height of the content is the automatic one
+	}
+	measure := func(width float64) float64 {
+		return n.compute(input{known: pair{unknown, unknown}, parent: pair{unknown, unknown}, room: pair{width, maxContent}, content: true}).size[X]
+	}
+	switch u {
+	case MinContent:
+		return measure(minContent)
+	case FitContent:
+		if !definite(room) {
+			return measure(room)
+		}
+		return math.Min(measure(maxContent), math.Max(measure(minContent), room))
+	}
+	return measure(maxContent)
+}
+
+// base gives the content box as the base of percentages.
+func (n *Node) base(f *frame, in input, size pair) (out pair) {
+	for a := range out {
+		out[a] = math.Max(0, size[a]-f.inset[a])
+	}
+	// A height that the content gave is none to take a percentage of.
+	if (in.loose[Y] || !known(f.size[Y]) && !known(in.known[Y])) && n.Style.Ratio == 0 {
+		out[Y] = unknown
+	}
+	return out
+}
+
+// ratio gives the size of one axis from the one of the other.
+func (n *Node) ratio(f *frame, from int, size float64) float64 {
+	r := n.Style.Ratio
+	if r == 0 || !known(size) {
+		return unknown
+	}
+	edge := pair{}
+	if n.Style.ContentBox {
+		edge = f.edge
+	}
+	size -= edge[from]
+	if from == X {
+		return atLeast(size/r+edge[Y], f.edge[Y])
+	}
+	return atLeast(size*r+edge[X], f.edge[X])
+}
+
+func (n *Node) fill(f *frame, size pair) pair {
+	if known(size[X]) && !known(size[Y]) {
+		size[Y] = n.ratio(f, X, size[X])
+	} else if known(size[Y]) && !known(size[X]) {
+		size[X] = n.ratio(f, Y, size[Y])
+	}
+	return size
+}
+
+// key makes an input comparable: NaN is not equal to itself.
+func (in input) key() input {
+	for _, p := range []*pair{&in.known, &in.parent, &in.room} {
+		for a := range p {
+			if !known(p[a]) {
+				p[a] = -math.MaxFloat64
+			}
+		}
+	}
+	return in
+}
+
+func (n *Node) compute(in input) output {
+	key := in.key()
+	if out, ok := n.cache[key]; ok {
+		if !in.final {
+			return out
+		}
+	}
+	var out output
+	switch {
+	case n.Style.Display == "none":
+		n.hide()
+		out.baseline = unknown
+	case len(n.Children) == 0 && (n.Measure != nil || !in.collapse || !n.stacks()):
+		out = n.leaf(in)
+	case n.Style.Display == "flex" || n.Style.Display == "inline-flex":
+		out = n.flex(in)
+	case n.Style.Display == "grid" || n.Style.Display == "inline-grid":
+		out = n.grid(in)
+	default:
+		out = n.block(in)
+	}
+	if known(out.baseline) && (hides(n.Style.Overflow[X]) || hides(n.Style.Overflow[Y])) {
+		out.baseline = math.Min(out.baseline, out.size[Y])
+	}
+	if n.cache == nil {
+		n.cache = map[input]output{}
+	}
+	n.cache[key] = out
+	return out
+}
+
+func (n *Node) hide() {
+	n.X, n.Y, n.Width, n.Height = 0, 0, 0, 0
+	for _, c := range n.Children {
+		c.hide()
+	}
+}
+
+// outer gives the known sizes of a node from its style and its parent, and its limits.
+func (n *Node) outer(in input) (f frame, size pair) {
+	if in.content {
+		f = plain(n, in.parent)
+		f.size, f.min, f.max = pair{unknown, unknown}, pair{unknown, unknown}, pair{unknown, unknown}
+		size = n.fill(&f, in.known)
+		return f, size
+	}
+	f = box(n, in.parent, in.room)
+	own := n.fill(&f, f.size)
+	for a := range size {
+		size[a] = in.known[a]
+		if !known(size[a]) {
+			size[a] = clamp(own[a], f.min[a], f.max[a])
+		}
+		if !known(size[a]) && known(f.min[a]) && known(f.max[a]) && f.max[a] <= f.min[a] {
+			size[a] = f.min[a]
+		}
+		if known(size[a]) {
+			size[a] = atLeast(size[a], f.edge[a])
+		}
+	}
+	return f, size
+}
+
+func (n *Node) leaf(in input) output {
+	f, size := n.outer(in)
+	size = n.fill(&f, size)
+	if known(size[X]) && known(size[Y]) && n.Measure == nil {
+		return output{size: size, baseline: unknown}
+	}
+	if n.Measure == nil {
+		for a := range size {
+			if !known(size[a]) {
+				size[a] = atLeast(clamp(f.inset[a], f.min[a], f.max[a]), f.edge[a])
+			}
+		}
+		if n.Style.Ratio > 0 && !known(in.known[Y]) && !known(f.size[Y]) {
+			size[Y] = clamp(n.ratio(&f, X, size[X]), f.min[Y], f.max[Y])
+		}
+		return output{size: size, baseline: unknown}
+	}
+	width := size[X]
+	if !known(width) {
+		width = atMost(in.room[X], f.max[X])
+	}
+	if width == minContent {
+		width = 0
+	}
+	width = math.Max(0, width-f.inset[X])
+	w, h, first := n.Measure(maxContent)
+	if w > width {
+		// Text that breaks is as wide as its room, and not as its longest line.
+		least, _, _ := n.Measure(0)
+		w = math.Max(least, width)
+		_, h, first = n.Measure(math.Max(w, width))
+	}
+	for a, v := range (pair{w, h}) {
+		if !known(size[a]) {
+			size[a] = atLeast(clamp(v+f.inset[a], f.min[a], f.max[a]), f.edge[a])
+		}
+	}
+	if n.Style.Ratio > 0 && !known(in.known[Y]) && !known(f.size[Y]) {
+		tied := n.ratio(&f, X, size[X])
+		if n.Style.Display == "block" && !hides(n.Style.Overflow[Y]) {
+			tied = math.Max(tied, size[Y]) // a block is never lower than its content
+		}
+		size[Y] = clamp(tied, f.min[Y], f.max[Y])
+	}
+	return output{size: size, baseline: first + f.border[Y][0] + f.padding[Y][0]}
+}

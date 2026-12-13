@@ -1,0 +1,17 @@
+{
+ "leaf_overflow_scrollbars_affect_available_space_x_axis": "<head>\n  \n  \n  <title>\n    Test description\n  </title>\n<head/>\n\n\n<div id=\"test-root\" style=\"width: 45px; height: 45px; overflow-x: scroll;\">HHHHHHHHHHHHHHHHHHHHH</div>",
+ "leaf_overflow_scrollbars_affect_available_space_y_axis": "<head>\n  \n  \n  <title>\n    Test description\n  </title>\n<head/>\n\n\n<div id=\"test-root\" style=\"width: 45px; height: 45px; overflow-y: scroll;\">HHHHHHHHHHHHHHHHHHHHH</div>",
+ "leaf_overflow_scrollbars_overridden_by_available_space": "<head>\n  \n  \n  <title>\n    Test description\n  </title>\n<head/>\n\n\n<div id=\"test-root\" style=\"width: 2px; height: 4px;\">\n  <div style=\"flex-grow: 1; overflow: scroll;\"></div>\n</div>",
+ "leaf_overflow_scrollbars_overridden_by_max_size": "<head>\n  \n  \n  <title>\n    Test description\n  </title>\n<head/>\n\n\n<div id=\"test-root\" style=\"overflow: scroll; max-width: 2px; max-height: 4px;\"></div>",
+ "leaf_overflow_scrollbars_overridden_by_size": "<head>\n  \n  \n  <title>\n    Test description\n  </title>\n<head/>\n\n\n<div id=\"test-root\" style=\"overflow: scroll; width: 2px; height: 4px;\"></div>",
+ "leaf_overflow_scrollbars_take_up_space_both_axis": "<head>\n  \n  \n  <title>\n    Test description\n  </title>\n<head/>\n\n\n<div id=\"test-root\" style=\"overflow: scroll;\">HH</div>",
+ "leaf_overflow_scrollbars_take_up_space_x_axis": "<head>\n  \n  \n  <title>\n    Test description\n  </title>\n<head/>\n\n\n<div id=\"test-root\" style=\"overflow-x: scroll;\">HH</div>",
+ "leaf_overflow_scrollbars_take_up_space_y_axis": "<head>\n  \n  \n  <title>\n    Test description\n  </title>\n<head/>\n\n\n<div id=\"test-root\" style=\"overflow-y: scroll;\">HH</div>",
+ "leaf_padding_border_overrides_max_size": "<div id=\"test-root\" style=\"max-width: 12px; max-height: 12px; padding: 2px 4px 6px 8px; border-width: 1px 3px 5px 7px; border-style: solid; border-color: red;\"></div>",
+ "leaf_padding_border_overrides_min_size": "<div id=\"test-root\" style=\"min-width: 0px; min-height: 0px; padding: 2px 4px 6px 8px; border-width: 1px 3px 5px 7px; border-style: solid; border-color: red;\"></div>",
+ "leaf_padding_border_overrides_size": "<div id=\"test-root\" style=\"width: 12px; height: 12px; padding: 2px 4px 6px 8px; border-width: 1px 3px 5px 7px; border-style: solid; border-color: red;\"></div>",
+ "leaf_root_shrink_to_fit_excludes_margin": "<!-- A leaf root with a 20px margin and 200px of wrappable content, laid out into 100px of available space:\n     the space available to the root excludes its margin, so it is 80px wide -->\n<div class=\"viewport\" style=\"width: 100px;\">\n  <div id=\"test-root\" style=\"margin-left: 20px;\">HH&ZeroWidthSpace;HH&ZeroWidthSpace;HH&ZeroWidthSpace;HH&ZeroWidthSpace;HH&ZeroWidthSpace;HH&ZeroWidthSpace;HH&ZeroWidthSpace;HH&ZeroWidthSpace;HH&ZeroWidthSpace;HH</div>\n</div>",
+ "leaf_with_content_and_border": "<div id=\"test-root\" style=\"border-width: 2px 4px 6px 8px;\">HHHH</div>",
+ "leaf_with_content_and_padding": "<div id=\"test-root\" style=\"padding: 2px 4px 6px 8px;\">HHHH</div>",
+ "leaf_with_content_and_padding_border": "<div id=\"test-root\" style=\"padding: 2px 4px 6px 8px; border-width: 1px 3px 5px 7px;\">HHHH</div>"
+}
