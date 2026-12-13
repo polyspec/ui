@@ -402,7 +402,7 @@ impl<'a> Flexer<'a> {
         for i in &self.items {
             let (f, margin) = (&i.frame, i.margin(X));
             let mut ask = Input { parent: self.percent, room: [MIN_CONTENT, i.room_in(room[Y], Y)], ..Input::default() };
-            if known(self.inner[Y]) && !self.wrap && self.stretches(i) {
+            if self.firm_cross() && !self.wrap && self.stretches(i) {
                 ask.known[Y] = f.clamp(Y, self.inner[Y] - i.margin(Y));
             }
             let low = i.node.compute(ask).size[X];
