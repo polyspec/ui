@@ -8,7 +8,8 @@ import (
 // sizing finds the sizes of the tracks of one axis, by the steps that CSS gives for it.
 type sizing struct {
 	*gridder
-	list       []track
+	list       []track // each stands for all tracks of one kind between two edges of items, as browsers size them
+	of         []int   // which one stands for a track
 	axis, over int
 	between    float64 // the gap
 	space      float64 // the size of the content box, or what it is sized under: maxContent or minContent
@@ -22,6 +23,32 @@ func (z *sizing) resolve(l Length) Length {
 	return l
 }
 
+// join makes one track of those that the same word of a repeat() gives, or the same word of the automatic tracks, as far as no item
+// begins or ends between them.
+func (z *sizing) join(tracks []track) {
+	edge := make([]bool, len(tracks)+1)
+	for _, c := range z.cells {
+		edge[c.from[z.axis]], edge[c.from[z.axis]+c.span[z.axis]] = true, true
+	}
+	z.of = make([]int, len(tracks))
+	first := 0 // of the tracks since the last edge
+	for i, t := range tracks {
+		if edge[i] || i == 0 || t.list != tracks[i-1].list || t.empty != tracks[i-1].empty {
+			first = len(z.list)
+		}
+		n := first
+		for n < len(z.list) && z.list[n].place != t.place {
+			n++
+		}
+		if n == len(z.list) {
+			t.count = 0
+			z.list = append(z.list, t)
+		}
+		z.list[n].count++
+		z.of[i] = n
+	}
+}
+
 func (z *sizing) run() {
 	for i := range z.list {
 		t := &z.list[i]
@@ -31,8 +58,9 @@ func (z *sizing) run() {
 			t.limit = 0
 			continue
 		}
-		t.base = orZero(t.low.of(z.base))
-		if v := t.high.of(z.base); known(v) {
+		count := float64(t.count)
+		t.base, t.most = orZero(t.low.of(z.base))*count, t.fit.of(z.base)*count
+		if v := t.high.of(z.base) * count; known(v) {
 			t.limit = math.Max(v, t.base)
 		}
 	}
@@ -44,16 +72,23 @@ func (z *sizing) run() {
 
 // tracksOf gives the tracks of an item that have room, and gaps the room between some tracks.
 func (z *sizing) tracksOf(c *cell) []*track {
-	out := make([]*track, 0, c.span[z.axis])
-	for i := c.from[z.axis]; i < c.from[z.axis]+c.span[z.axis]; i++ {
-		if !z.list[i].empty {
-			out = append(out, &z.list[i])
+	out, last := make([]*track, 0, c.span[z.axis]), -1
+	for _, n := range z.of[c.from[z.axis] : c.from[z.axis]+c.span[z.axis]] {
+		if n > last && !z.list[n].empty {
+			out = append(out, &z.list[n])
 		}
+		last = max(last, n)
 	}
 	return out
 }
 
-func (z *sizing) gaps(tracks []*track) float64 { return z.between * float64(max(0, len(tracks)-1)) }
+func (z *sizing) gaps(tracks []*track) float64 {
+	count := 0
+	for _, t := range tracks {
+		count += t.count
+	}
+	return z.between * float64(max(0, count-1))
+}
 
 // open gives all tracks that have room.
 func (z *sizing) open() (out []*track) {
@@ -210,7 +245,7 @@ func (z *sizing) distribute(space float64, into []*track, s growth, flex bool) [
 	for i, t := range into {
 		rooms[i], all[i] = z.roomOf(t, s.limits), i
 	}
-	extra, left := equally(space, rooms, all)
+	extra, left, order := equally(space, into, rooms, all)
 	if left <= epsilon {
 		return extra
 	}
@@ -221,19 +256,19 @@ func (z *sizing) distribute(space float64, into []*track, s growth, flex bool) [
 		}
 	}
 	if len(beyond) == 0 {
-		beyond = all
+		beyond = order
 	}
 	for i, t := range into {
 		rooms[i] = maxContent
-		if most := t.fit.of(z.base); s.limits && known(most) {
+		if s.limits && known(t.most) {
 			now := t.limit
 			if now == maxContent {
 				now = t.base
 			}
-			rooms[i] = positive(most - now - extra[i]) // fit-content() holds here too
+			rooms[i] = positive(t.most - now - extra[i]) // fit-content() holds here too
 		}
 	}
-	more, _ := equally(left, rooms, beyond)
+	more, _, _ := equally(left, into, rooms, beyond)
 	for i := range extra {
 		extra[i] += more[i]
 	}
@@ -242,49 +277,61 @@ func (z *sizing) distribute(space float64, into []*track, s growth, flex bool) [
 
 // roomOf gives how far a track may grow.
 func (z *sizing) roomOf(t *track, limits bool) float64 {
-	most := t.fit.of(z.base)
 	switch {
 	case !limits:
 		return positive(t.limit - t.base)
 	case t.limit != maxContent && !t.unbounded:
 		return 0
-	case !known(most):
+	case !known(t.most):
 		return maxContent
 	case t.limit == maxContent:
-		return positive(most - t.base)
+		return positive(t.most - t.base)
 	}
-	return positive(math.Max(most, t.base) - t.limit)
+	return positive(math.Max(t.most, t.base) - t.limit)
 }
 
-// byFactor gives each track its part of what the ones before it have left.
+// byFactor gives each track its part of what the ones before it have left, in numbers of 32 bits as in fraction.
 func byFactor(space float64, tracks []*track) []float64 {
-	extra, sum := make([]float64, len(tracks)), 0.0
-	for _, t := range tracks {
-		sum += t.high.Value
+	extra, sum, all := make([]float64, len(tracks)), float32(0), make([]int, len(tracks))
+	for i, t := range tracks {
+		sum, all[i] = float32(sum+t.factor()), i
+	}
+	if sum == 0 {
+		rooms := make([]float64, len(tracks))
+		for i := range rooms {
+			rooms[i] = maxContent
+		}
+		extra, _, _ = equally(space, tracks, rooms, all)
+		return extra
 	}
 	for i, t := range tracks {
-		if sum > 0 {
-			extra[i] = unit(space * t.high.Value / sum)
-			sum -= t.high.Value
+		extra[i] = space
+		if f := t.factor(); f < sum {
+			extra[i] = math.Trunc(float64(float32(float32(float32(space*64)*f)/sum))) / 64
+			sum = float32(sum - f)
 		} else {
-			extra[i] = unit(space / float64(len(tracks)-i))
+			sum = 0
 		}
 		space -= extra[i]
 	}
 	return extra
 }
 
-// equally shares a space among some of the rooms. The smallest come first, and each takes its part of what the ones before it have
-// left, so that the rounded parts add up to the whole.
-func equally(space float64, rooms []float64, among []int) (extra []float64, left float64) {
-	extra = make([]float64, len(rooms))
-	order := append([]int{}, among...)
+// equally shares a space among some tracks with the given rooms. The smallest rooms come first, and each takes its part of what the
+// ones before it have left, so that the rounded parts add up to the whole.
+func equally(space float64, tracks []*track, rooms []float64, among []int) (extra []float64, left float64, order []int) {
+	extra, order = make([]float64, len(rooms)), append([]int{}, among...)
 	sort.SliceStable(order, func(a, b int) bool { return rooms[order[a]] < rooms[order[b]] })
-	for k, i := range order {
-		extra[i] = math.Min(unit(space/float64(len(order)-k)), rooms[i])
+	count := 0
+	for _, i := range order {
+		count += tracks[i].count
+	}
+	for _, i := range order {
+		extra[i] = math.Min(unit(space*float64(tracks[i].count)/float64(count)), rooms[i])
+		count -= tracks[i].count
 		space -= extra[i]
 	}
-	return extra, space
+	return extra, space, order
 }
 
 // maximize gives the tracks the room that is left, up to their limits.
@@ -304,7 +351,7 @@ func (z *sizing) maximize() {
 	if space <= epsilon {
 		return
 	}
-	extra, _ := equally(space, rooms, all)
+	extra, _, _ := equally(space, tracks, rooms, all)
 	for i, t := range tracks {
 		t.base += extra[i]
 	}
@@ -315,17 +362,19 @@ func (z *sizing) stretch() {
 	if !z.spread(z.axis).fills() || !definite(z.space) {
 		return
 	}
-	var tracks []*track
+	free, count := positive(z.left(z.open())), 0
 	for _, t := range z.open() {
 		if t.stretches() {
-			tracks = append(tracks, t)
+			count += t.count
 		}
 	}
-	free := positive(z.left(z.open()))
-	for i, t := range tracks {
-		part := unit(free / float64(len(tracks)-i))
-		t.base += part
-		free -= part
+	for _, t := range z.open() {
+		if t.stretches() {
+			part := unit(free * float64(t.count) / float64(count))
+			t.base += part
+			free -= part
+			count -= t.count
+		}
 	}
 }
 
@@ -345,7 +394,7 @@ func (z *sizing) flex() {
 		if !t.flexible() {
 			continue
 		}
-		share := float32(float32(fr*float32(t.high.Value)) + left)
+		share := float32(float32(fr*t.factor()) + left)
 		if size := math.Floor(float64(share) + tiny); size >= t.base*64 {
 			t.base, left = size/64, max(0, float32(share-float32(size)))
 		}
@@ -366,7 +415,7 @@ func crosses(tracks []*track) bool {
 func (z *sizing) freeFraction(all []*track) (fr float32) {
 	for _, t := range all {
 		if t.flexible() {
-			fr = max(fr, float32(float32(t.base*64)/max(1, float32(t.high.Value))))
+			fr = max(fr, float32(float32(t.base*64)/max(float32(t.count), t.factor())))
 		}
 	}
 	for _, c := range z.cells {
@@ -389,7 +438,7 @@ func fraction(tracks []*track, room float64) float32 {
 		left, sum := room, float32(0)
 		for _, t := range tracks {
 			if t.flexible() && !fixed[t] {
-				sum = float32(sum + float32(t.high.Value))
+				sum = float32(sum + t.factor())
 			} else {
 				left -= t.base
 			}
@@ -397,7 +446,7 @@ func fraction(tracks []*track, room float64) float32 {
 		fr := float32(float32(positive(left)*64) / max(sum, 1))
 		before := len(fixed)
 		for _, t := range tracks {
-			if t.flexible() && float64(float32(fr*float32(t.high.Value))) < t.base*64-epsilon {
+			if t.flexible() && float64(float32(fr*t.factor())) < t.base*64-epsilon {
 				fixed[t] = true
 			}
 		}
@@ -481,8 +530,8 @@ func (z *sizing) least(c *cell) float64 {
 	size := atMost(z.inside(c, &q, minContent), q.max[a]) + q.around
 	if word := c.Style.Size[a].Unit; word <= Auto || word == Percent {
 		fixed := z.between * float64(c.span[a]-1)
-		for i := range c.span[a] {
-			fixed += z.list[c.from[a]+i].high.of(z.base) // not known as soon as one is not fixed
+		for _, t := range z.tracksOf(c) {
+			fixed += t.high.of(z.base) * float64(t.count) // not known as soon as one is not fixed
 		}
 		size = atMost(size, fixed)
 	}
@@ -492,8 +541,7 @@ func (z *sizing) least(c *cell) float64 {
 // automatic says whether the tracks of an item give it an automatic least size.
 func (z *sizing) automatic(c *cell) bool {
 	some, flexible := false, false
-	for i := range c.span[z.axis] {
-		t := &z.list[c.from[z.axis]+i]
+	for _, t := range z.tracksOf(c) {
 		some, flexible = some || t.lowAuto(), flexible || t.flexible()
 	}
 	return some && !(flexible && c.span[z.axis] > 1)

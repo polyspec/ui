@@ -13,7 +13,10 @@ type track struct {
 	base, limit float64
 	unbounded   bool // its limit may grow with the next items although it is known now
 	at          float64
-	empty       bool // an auto-fit track without items: it and its gap take no room
+	empty       bool    // an auto-fit track without items: it and its gap take no room
+	list, place int     // the repeat() that wrote it, and its place there
+	count       int     // how many tracks this one stands for while they are sized
+	most        float64 // the argument of fit-content() in px
 }
 
 type trackList struct {
@@ -29,7 +32,13 @@ func parseTracks(s string) (l trackList, err error) {
 	if s == "" || s == "none" {
 		return l, nil
 	}
-	into := &l.before
+	into, lists := &l.before, 0
+	write := func(to *[]track, part []track) {
+		for i, t := range part {
+			t.list, t.place = lists, i
+			*to = append(*to, t)
+		}
+	}
 	for _, word := range split(s, ' ') {
 		if inner, ok := call(word, "repeat"); ok {
 			count, list, ok := strings.Cut(inner, ",")
@@ -41,11 +50,14 @@ func parseTracks(s string) (l trackList, err error) {
 				return l, err
 			}
 			count = strings.TrimSpace(count)
+			lists++
 			if count == "auto-fill" || count == "auto-fit" {
 				if l.repeat != nil {
 					return l, fmt.Errorf("layout: '%s' repeats twice by the room", s)
 				}
-				l.repeat, l.fit, into = part.before, count == "auto-fit", &l.after
+				write(&l.repeat, part.before)
+				l.fit, into = count == "auto-fit", &l.after
+				lists++
 				continue
 			}
 			n, err := strconv.Atoi(count)
@@ -53,15 +65,17 @@ func parseTracks(s string) (l trackList, err error) {
 				return l, fmt.Errorf("layout: '%s' is no number of tracks", count)
 			}
 			for range n {
-				*into = append(*into, part.before...)
+				write(into, part.before)
 			}
+			lists++
 			continue
 		}
 		t, err := parseTrack(word)
 		if err != nil {
 			return l, err
 		}
-		*into = append(*into, t)
+		write(into, []track{t})
+		lists++
 	}
 	if len(l.before)+len(l.after) > maxTracks {
 		return l, fmt.Errorf("layout: more than %d tracks", maxTracks)
@@ -131,6 +145,9 @@ func (t *track) lowAuto() bool { return t.low.Unit == Auto || t.low.Unit == Unse
 // stretches says whether the track takes a part of the room that is left.
 func (t *track) stretches() bool { return !t.empty && t.high.Unit <= Auto && t.fit.Unit == Unset }
 func (t *track) flexible() bool  { return t.high.Unit == Fraction }
+
+// factor gives the flex factor of all tracks that this one stands for.
+func (t *track) factor() float32 { return float32(t.high.Value) * float32(t.count) }
 
 // intrinsic says whether the content decides the length, and for a track one of its two.
 func intrinsic(l Length) bool { return l.Unit <= Auto || l.Unit == MinContent || l.Unit == MaxContent }

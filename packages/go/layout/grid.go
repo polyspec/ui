@@ -176,13 +176,18 @@ func (g *gridder) implicit() {
 		if len(pattern) == 0 {
 			pattern = []track{{low: Length{Unit: Auto}, high: Length{Unit: Auto}}}
 		}
+		for i := range pattern {
+			pattern[i].place = i
+		}
 		all := make([]track, 0, high-low)
 		for i := low; i < 0; i++ {
 			all = append(all, pattern[((i%len(pattern))+len(pattern))%len(pattern)])
+			all[len(all)-1].list = -1
 		}
 		all = append(all, g.tracks[a]...)
 		for i := g.explicit[a]; i < high; i++ {
 			all = append(all, pattern[(i-g.explicit[a])%len(pattern)])
+			all[len(all)-1].list = -2
 		}
 		g.tracks[a], g.origin[a] = all, -low
 		for _, c := range g.cells {
@@ -231,11 +236,17 @@ func (c *cell) stretches(axis int) bool {
 // size sizes the tracks of an axis in a room.
 func (g *gridder) size(axis int, room, percent float64) {
 	list := g.tracks[axis]
-	z := &sizing{gridder: g, list: append([]track{}, list...), axis: axis, over: 1 - axis, between: g.gap[axis], space: room, base: percent}
+	z := &sizing{gridder: g, axis: axis, over: 1 - axis, between: g.gap[axis], space: room, base: percent}
+	z.join(list)
 	z.run()
+	done := make([]int, len(z.list))
 	for i := range list {
-		// The sizes of this run, and the words of the style for the next one.
-		list[i].base, list[i].limit = z.list[i].base, z.list[i].limit
+		// Only the sum counts of the tracks that were sized as one: no item ends between them.
+		n := z.of[i]
+		t := &z.list[n]
+		part := func(k int) float64 { return unit(t.base * float64(k) / float64(t.count)) }
+		list[i].base = part(done[n]+1) - part(done[n])
+		done[n]++
 	}
 	g.positions(axis)
 }
