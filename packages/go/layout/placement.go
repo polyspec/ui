@@ -187,7 +187,7 @@ func (g *gridder) outOfFlow(size pair) {
 		h, align := g.holder(&g.frame, size, g.flip), g.aligns(n)
 		for a := range h.area {
 			from, to := g.reach(n, a, h.area[a])
-			h.limits[a] = [2]float64{-from, h.area[a] - from}
+			h.limits[a] = [2]float64{h.limits[a][0] - from, h.limits[a][1] - from}
 			h.origin[a] += from
 			h.area[a] = positive(to - from)
 		}

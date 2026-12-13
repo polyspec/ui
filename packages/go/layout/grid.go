@@ -2,6 +2,7 @@ package layout
 
 import (
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -54,7 +55,7 @@ func (n *Node) grid(in input) output {
 	free := !known(g.used[X])
 	g.columns(free)
 	g.rows()
-	if g.again() {
+	if g.again(free) {
 		if !known(g.area[Y]) {
 			g.close() // the height stays, whatever the rows take then
 		}
@@ -179,18 +180,18 @@ func (g *gridder) implicit() {
 		if len(pattern) == 0 {
 			pattern = []track{{low: Length{Unit: Auto}, high: Length{Unit: Auto}}}
 		}
-		for i := range pattern {
-			pattern[i].place = i
-		}
 		all := make([]track, 0, high-low)
+		add := func(list, i int) {
+			place := ((i % len(pattern)) + len(pattern)) % len(pattern)
+			all = append(all, pattern[place])
+			all[len(all)-1].list, all[len(all)-1].place = list, place
+		}
 		for i := low; i < 0; i++ {
-			all = append(all, pattern[((i%len(pattern))+len(pattern))%len(pattern)])
-			all[len(all)-1].list = -1
+			add(-1, i)
 		}
 		all = append(all, g.tracks[a]...)
 		for i := g.explicit[a]; i < high; i++ {
-			all = append(all, pattern[(i-g.explicit[a])%len(pattern)])
-			all[len(all)-1].list = -2
+			add(-2, i-g.explicit[a])
 		}
 		g.tracks[a], g.origin[a] = all, -low
 		for _, c := range g.cells {
@@ -336,55 +337,52 @@ func (g *gridder) rows() {
 		room = maxContent
 	}
 	g.size(Y, room, g.percent[Y])
-	if room == maxContent {
-		// A least or greatest height is the room when the content does not fit it.
-		total := g.sum(Y)
-		flexible := false
-		for i := range g.tracks[Y] {
-			flexible = flexible || g.tracks[Y][i].flexible()
-		}
-		if !flexible {
-			g.sized = true
-			return
-		}
-		if least := g.min[Y] - g.inset[Y]; known(least) && total < least {
-			g.size(Y, least, g.percent[Y])
-		} else if most := g.max[Y] - g.inset[Y]; known(most) && total > most {
-			g.size(Y, math.Max(0, most), g.percent[Y])
-		}
-	}
 	g.sized = true
 }
 
-// tied says whether the width of the box may follow from its height: by a ratio, or by columns that break.
-func (n *Node) tied() bool {
-	if n.Style.Ratio > 0 || n.Style.column() && n.Style.wraps() {
-		return true
-	}
-	for _, c := range n.Children {
-		if c.tied() {
-			return true
-		}
-	}
-	return false
-}
-
-// again says whether the height of an area can change the width that an item wants.
-func (g *gridder) again() bool {
-	free := false
-	for i := range g.tracks[X] {
-		t := &g.tracks[X][i]
-		free = free || intrinsic(t.low) || intrinsic(t.high) || t.flexible()
-	}
-	if !free {
+// tied says whether the width that a box wants may follow from the height that its parent gives: the box takes its own height from
+// there, by a part of it or since the parent stretches it, and has a ratio or something inside that follows from the height.
+func (n *Node) tied(stretched bool) bool {
+	s := &n.Style
+	part := s.Size[Y].Unit == Percent || s.Min[Y].Unit == Percent || s.Max[Y].Unit == Percent
+	if s.Size[X].Unit == Px || !part && !(stretched && s.Size[Y].Unit <= Auto) {
 		return false
 	}
-	for _, c := range g.cells {
-		if c.Node.tied() {
-			return true
-		}
+	switch {
+	case s.Ratio > 0:
+		return true
+	case s.flexes() && s.column() && s.wraps():
+		return n.Measure != nil || slices.ContainsFunc(n.Children, flows) // columns that break
+	case !s.grids():
+		return slices.ContainsFunc(n.Children, func(c *Node) bool {
+			word := own(c.Style.AlignSelf, s.AlignItems)
+			return flows(c) && c.tied(s.flexes() && !s.column() && !s.wraps() && (word == "" || word == "normal" || word == "stretch"))
+		})
+	case !slices.ContainsFunc(n.Children, func(c *Node) bool { return flows(c) && c.tied(true) }):
+		return false
 	}
-	return false
+	g := n.gridder(input{known: pair{unknown, unknown}, parent: pair{unknown, unknown}, room: pair{maxContent, maxContent}})
+	g.explicitTracks()
+	g.collect()
+	g.autoPlace()
+	g.implicit()
+	return slices.ContainsFunc(g.cells, func(c *cell) bool { return g.asked(c, true) && c.Node.tied(c.stretches(Y)) })
+}
+
+// asked says whether the columns ask an item for its width. Flexible ones without a least width do so where the width is free.
+func (g *gridder) asked(c *cell, free bool) bool {
+	return slices.ContainsFunc(g.tracks[X][c.from[X]:c.from[X]+c.span[X]], func(t track) bool {
+		return t.intrinsic() || free && t.flexible() || t.low.Unit == Percent && !known(g.percent[X])
+	})
+}
+
+// again says whether the rows have given an item another height than it had while the columns were sized, where that can change the
+// width that it wants.
+func (g *gridder) again(free bool) bool {
+	grows := func(t track) bool { v := t.high.of(g.percent[Y]); return !(v == t.low.of(g.percent[Y])) }
+	return slices.ContainsFunc(g.cells, func(c *cell) bool {
+		return g.asked(c, free) && slices.ContainsFunc(g.tracks[Y][c.from[Y]:c.from[Y]+c.span[Y]], grows) && c.Node.tied(c.stretches(Y))
+	})
 }
 
 func (c *cell) based() bool {

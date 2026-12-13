@@ -289,11 +289,11 @@ func (n *Node) compute(in input) output {
 	case n.Style.Display == "none":
 		n.hide()
 		out.baseline = unknown
-	case len(n.Children) == 0 && (n.Measure != nil && !n.contains() || n.Measure == nil && n.Style.Display != "grid" && n.Style.Display != "inline-grid" && !(in.collapse && n.stacks())):
+	case len(n.Children) == 0 && (n.Measure != nil && !n.contains() || n.Measure == nil && !n.Style.grids() && !(in.collapse && n.stacks())):
 		out = n.leaf(in)
-	case n.Style.Display == "flex" || n.Style.Display == "inline-flex":
+	case n.Style.flexes():
 		out = n.flex(in)
-	case n.Style.Display == "grid" || n.Style.Display == "inline-grid":
+	case n.Style.grids():
 		out = n.grid(in)
 	default:
 		out = n.block(in)
@@ -324,6 +324,9 @@ func cuts(overflow string) bool {
 func flows(n *Node) bool {
 	return n.Style.Display != "none" && n.Style.Position != "absolute" && n.Style.Position != "fixed"
 }
+
+func (s *Style) flexes() bool { return s.Display == "flex" || s.Display == "inline-flex" }
+func (s *Style) grids() bool  { return s.Display == "grid" || s.Display == "inline-grid" }
 
 // hides says whether what leaves the box is cut or scrolls.
 func (n *Node) hides() bool { return cuts(n.Style.Overflow[X]) || cuts(n.Style.Overflow[Y]) }
