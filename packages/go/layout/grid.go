@@ -12,7 +12,7 @@ import (
 type cell struct {
 	*Node
 	auto       [2][2]bool
-	align      [2]string
+	align      [2]alignment
 	from, span [2]int
 	placed     [2]bool
 	circular   bool    // the height is a part of a row that the content decides
@@ -98,7 +98,7 @@ func (n *Node) grid(in input) output {
 		return output{size: size, baseline: unknown}
 	}
 	g.flip[X] = n.Style.RTL
-	g.padding, g.border, g.gutter = g.padding.flip(g.flip), g.border.flip(g.flip), g.gutter.flip(g.flip)
+	g.padding, g.border, g.gutter = mirror(g.padding, g.flip), mirror(g.border, g.flip), mirror(g.gutter, g.flip)
 	for a := range size {
 		g.area[a] = math.Max(0, size[a]-g.inset[a])
 		if !known(size[a]) {
@@ -244,48 +244,25 @@ func (g *gridder) collect() {
 		if !flows(n) {
 			continue
 		}
-		c := &cell{Node: n, auto: autos(n.Style.Margin, g.flip)}
-		c.align[X], c.align[Y] = n.Style.JustifySelf, n.Style.AlignSelf
-		for a, normal := range []string{g.Style.JustifyItems, g.Style.AlignItems} {
-			if w := c.align[a]; w == "" || w == "auto" {
-				c.align[a] = normal
-			}
-			c.align[a] = gridWord(c.align[a], a, g.Style.RTL, n.Style.RTL)
-		}
+		c := &cell{Node: n, auto: mirror(autos(n.Style.Margin), g.flip), align: g.aligns(n)}
 		g.cells = append(g.cells, c)
 	}
 	sort.SliceStable(g.cells, func(i, j int) bool { return g.cells[i].Style.Order < g.cells[j].Style.Order })
 }
 
-// gridWord gives an alignment along the writing of the container.
-func gridWord(w string, axis int, rtl, own bool) string {
-	safe, w := safely(w)
-	turned := axis == X && rtl != own
-	switch w {
-	case "", "normal", "auto":
-		return "normal"
-	case "flex-start":
-		w = "start"
-	case "flex-end":
-		w = "end"
-	case "self-start":
-		if w = "start"; turned {
-			w = "end"
-		}
-	case "self-end":
-		if w = "end"; turned {
-			w = "start"
-		}
-	case "left":
-		if w = "start"; axis == X && rtl {
-			w = "end"
-		}
-	case "right":
-		if w = "end"; axis == Y || rtl {
-			w = "start"
-		}
+// aligns gives the alignments of a child along the writing of the grid.
+func (g *gridder) aligns(n *Node) (out [2]alignment) {
+	words := [2][2]string{{n.Style.JustifySelf, g.Style.JustifyItems}, {n.Style.AlignSelf, g.Style.AlignItems}}
+	for a, w := range words {
+		out[a] = direction{vertical: a == Y, rtl: g.Style.RTL, own: n.Style.RTL}.resolve(own(w[0], w[1]))
 	}
-	return safe + w
+	return out
+}
+
+// spread gives the alignment of the tracks.
+func (g *gridder) spread(axis int) alignment {
+	word := []string{g.Style.JustifyContent, g.Style.AlignContent}[axis]
+	return direction{vertical: axis == Y, rtl: g.Style.RTL, own: g.Style.RTL}.resolve(word)
 }
 
 // auto gives a place to every item.
@@ -450,16 +427,12 @@ func (g *gridder) sum(axis int) float64 {
 }
 
 func (c *cell) stretches(axis int) bool {
-	return c.Style.Size[axis].Unit <= Auto && (c.align[axis] == "stretch" || c.align[axis] == "normal") && !c.auto[axis][0] && !c.auto[axis][1]
+	return c.Style.Size[axis].Unit <= Auto && c.align[axis].fills() && !c.auto[axis][0] && !c.auto[axis][1]
 }
 
 // size sizes the tracks of an axis.
 func (g *gridder) size(axis int, room, percent float64) {
 	over := 1 - axis
-	word := g.Style.JustifyContent
-	if axis == Y {
-		word = g.Style.AlignContent
-	}
 	list := g.tracks[axis]
 	run := append([]track{}, list...)
 	cross := func(c *cell) float64 {
@@ -505,7 +478,7 @@ func (g *gridder) size(axis int, room, percent float64) {
 			if known(f.min[axis]) {
 				return math.Max(f.min[axis], f.edge[axis]) + margin[axis] + shim
 			}
-			if hides(c.Style.Overflow[X]) || hides(c.Style.Overflow[Y]) {
+			if c.hides() {
 				return f.edge[axis] + margin[axis] + shim
 			}
 			automatic, flexible, fixed := false, false, 0.0
@@ -530,7 +503,7 @@ func (g *gridder) size(axis int, room, percent float64) {
 		return math.Max(clamp(c.content(f, size, parent, axis, mode), f.min[axis], f.max[axis]), f.edge[axis]) + margin[axis] + shim
 	}
 	z := &sizing{constrained: axis == X && !definite(room), tracks: run, items: g.cells, axis: axis, gap: g.gap[axis], room: room, percent: percent,
-		stretch: word == "" || word == "normal" || word == "stretch",
+		stretch: g.spread(axis).fills(),
 		size:    func(c *cell, mode float64) float64 { return measure(c, mode, false) },
 		least:   func(c *cell) float64 { return measure(c, minContent, true) }}
 	z.run()
@@ -573,8 +546,7 @@ func (g *gridder) width() float64 {
 // filled gives the size of the content for a parent that asks for it alone: automatic tracks fill the least size of the box, so
 // that one counts too.
 func (g *gridder) filled(axis int, size float64) float64 {
-	word := []string{g.Style.JustifyContent, g.Style.AlignContent}[axis]
-	if word != "" && word != "normal" && word != "stretch" {
+	if !g.spread(axis).fills() {
 		return size
 	}
 	for i := range g.tracks[axis] {
@@ -646,7 +618,7 @@ func (g *gridder) again() bool {
 }
 
 func (c *cell) based() bool {
-	return c.align[Y] == "baseline" && !c.auto[Y][0] && !c.auto[Y][1] && !(c.circular && c.bare)
+	return c.align[Y].place == baseline && !c.auto[Y][0] && !c.auto[Y][1] && !(c.circular && c.bare)
 }
 
 // baselines moves the boxes of a row that stand on one line.
@@ -683,11 +655,6 @@ func (g *gridder) baselines(final bool) {
 
 // place sets the places of the tracks in the content box.
 func (g *gridder) place(axis int) {
-	word := g.Style.JustifyContent
-	if axis == Y {
-		word = g.Style.AlignContent
-	}
-	word = gridWord(word, axis, g.Style.RTL, g.Style.RTL)
 	n := 0
 	for i := range g.tracks[axis] {
 		if !g.tracks[axis][i].empty {
@@ -696,11 +663,7 @@ func (g *gridder) place(axis int) {
 	}
 	g.positions(axis)
 	free := g.area[axis] - g.sum(axis)
-	safe, word := safely(word)
-	if free < 0 && (safe != "" || word == "space-around" || word == "space-evenly") {
-		word = "start"
-	}
-	at, between := spread(word, free, n)
+	at, between := g.spread(axis).fitting(free, false).spread(free, n)
 	k := 0
 	for i := range g.tracks[axis] {
 		t := &g.tracks[axis][i]
@@ -720,7 +683,7 @@ func (g *gridder) item(c *cell, area pair, baseline bool) (pair, frame) {
 	size := f.size
 	for a := range size {
 		other := 1 - a
-		if !known(size[a]) && c.stretches(a) && known(area[a]) && !(c.Style.Ratio > 0 && (known(f.size[other]) || a == Y && c.stretches(X) && c.align[Y] == "normal" || a == X && c.align[X] == "normal" && c.align[Y] == "stretch")) {
+		if !known(size[a]) && c.stretches(a) && known(area[a]) && !(c.Style.Ratio > 0 && (known(f.size[other]) || a == Y && c.stretches(X) && c.align[Y].place == normal || a == X && c.align[X].place == normal && c.align[Y].place == stretch)) {
 			size[a] = math.Max(0, area[a]-margin[a])
 		}
 		size[a] = atLeast(clamp(size[a], f.min[a], f.max[a]), f.edge[a])
@@ -738,7 +701,7 @@ func (g *gridder) item(c *cell, area pair, baseline bool) (pair, frame) {
 			}
 		}
 	}
-	f.margin = f.margin.flip(g.flip)
+	f.margin = mirror(f.margin, g.flip)
 	return size, f
 }
 
@@ -756,7 +719,7 @@ func (g *gridder) finish(size pair) {
 		c.Node.compute(in)
 		var at pair
 		for a := range at {
-			at[a] = g.tracks[a][c.from[a]].at + inArea(c.align[a], area[a]-own[a]-f.margin.sum()[a], c.auto[a], f.margin[a][0])
+			at[a] = g.tracks[a][c.from[a]].at + f.margin[a][0] + c.align[a].within(area[a]-own[a]-f.margin.sum()[a], c.auto[a], false)
 			if a == Y && c.based() {
 				at[a] += c.shim
 			}
@@ -769,29 +732,6 @@ func (g *gridder) finish(size pair) {
 		c.shift(area, g.Style.RTL)
 	}
 	g.absolutes(size)
-}
-
-// inArea gives the place of a box from the start of its area.
-func inArea(word string, free float64, auto [2]bool, margin float64) float64 {
-	switch {
-	case auto[0] && auto[1] && free > 0:
-		return margin + unit(free/2)
-	case auto[0] && free > 0:
-		return margin + free
-	case auto[0] || auto[1]:
-		return margin
-	}
-	safe, word := safely(word)
-	if safe != "" && free < 0 {
-		return margin
-	}
-	switch word {
-	case "end":
-		return margin + free
-	case "center":
-		return margin + unit(free/2)
-	}
-	return margin
 }
 
 func (g *gridder) absolutes(size pair) {
@@ -852,22 +792,14 @@ func (g *gridder) absolutes(size pair) {
 		for a := range beyond {
 			beyond[a] = [2]float64{-from[a], size[a] - g.border.sum()[a] - g.gutter.sum()[a] - from[a]}
 		}
-		align := [2]string{n.Style.JustifySelf, n.Style.AlignSelf}
-		for a, normal := range []string{g.Style.JustifyItems, g.Style.AlignItems} {
-			if align[a] == "" || align[a] == "auto" {
-				align[a] = normal
-			}
-			align[a] = gridWord(align[a], a, g.Style.RTL, n.Style.RTL)
+		h := g.holder(&g.frame, size, g.flip)
+		h.area, h.limits = area, beyond
+		for a := range from {
+			h.origin[a] += from[a]
 		}
-		n.absolute(area, beyond, g.flip, g.Style.RTL, g.scrolls(), func(a int) (float64, string) {
-			return anchor(align[a], 0, area[a], false)
-		}, func(a int, at, length float64) float64 {
-			at += from[a] + g.border[a][0] + g.gutter[a][0]
-			if g.flip[a] {
-				return size[a] - at - length
-			}
-			return at
-		})
+		align := g.aligns(n)
+		h.static = func(a int) (float64, alignment) { return align[a].point(0, area[a]), align[a] }
+		n.absolute(h)
 	}
 }
 
@@ -899,5 +831,5 @@ func (g *gridder) firstBaseline() float64 {
 	if pick.based() {
 		return top + pick.shim + pick.baseline
 	}
-	return top + inArea(pick.align[Y], area[Y]-size[Y]-f.margin.sum()[Y], pick.auto[Y], f.margin[Y][0]) + or(out.baseline, size[Y])
+	return top + f.margin[Y][0] + pick.align[Y].within(area[Y]-size[Y]-f.margin.sum()[Y], pick.auto[Y], false) + or(out.baseline, size[Y])
 }

@@ -17,21 +17,6 @@ type Node struct {
 	text  *Node // the box around the own text, when that is an item
 }
 
-// pair holds a value for each axis. One that is not known is NaN.
-type pair [2]float64
-
-var unknown = math.NaN()
-
-func known(v float64) bool { return v == v }
-
-// The room of an axis is a number, or one of these.
-var (
-	maxContent = math.Inf(1)
-	minContent = math.Inf(-1)
-)
-
-func definite(room float64) bool { return !math.IsInf(room, 0) }
-
 // Scrollbar is the width that a scrolling axis takes from its box.
 const Scrollbar = 15
 
@@ -61,47 +46,27 @@ func (l Length) of(base float64) float64 {
 	return unknown
 }
 
-func orZero(v float64) float64 {
-	if known(v) {
-		return v
-	}
-	return 0
-}
-
-func or(a, b float64) float64 {
-	if known(a) {
-		return a
-	}
-	return b
-}
-
-// atMost and atLeast leave a value alone when the limit is not known.
-func atMost(v, limit float64) float64 {
-	if limit < v {
-		return limit
-	}
-	return v
-}
-
-func atLeast(v, limit float64) float64 {
-	if limit > v {
-		return limit
-	}
-	return v
-}
-
-func clamp(v, low, high float64) float64 { return atLeast(atMost(v, high), low) }
-
-type edges [2][2]float64
-
-func (e edges) sum() pair { return pair{e[X][0] + e[X][1], e[Y][0] + e[Y][1]} }
-
 // resolve gives the edges in px; a percentage is one of the width, in both axes.
 func (e Edges) resolve(width float64) (out edges) {
+	out = e.lengths(pair{width, width})
+	for a := range out {
+		out[a] = [2]float64{orZero(out[a][0]), orZero(out[a][1])}
+	}
+	return out
+}
+
+// lengths gives the edges as they are, unknown where the style gives none.
+func (e Edges) lengths(base pair) (out edges) {
 	for a := range e {
-		for s := range e[a] {
-			out[a][s] = orZero(e[a][s].of(width))
-		}
+		out[a] = [2]float64{e[a][0].of(base[a]), e[a][1].of(base[a])}
+	}
+	return out
+}
+
+// autos says which margins are automatic.
+func autos(e Edges) (out [2][2]bool) {
+	for a := range e {
+		out[a] = [2]bool{e[a][0].Unit == Auto, e[a][1].Unit == Auto}
 	}
 	return out
 }
@@ -146,6 +111,11 @@ type frame struct {
 	gutter                  edges // the room of the scrollbars
 	inset                   pair  // padding, border and gutter of both sides
 	edge                    pair  // padding and border of both sides
+}
+
+// limit holds a size between the limits, and never below the padding and the border.
+func (f *frame) limit(axis int, size float64) float64 {
+	return atLeast(clamp(size, f.min[axis], f.max[axis]), f.edge[axis])
 }
 
 // box gives the frame with the sizes that the content or the room decides.
@@ -321,7 +291,7 @@ func (n *Node) compute(in input) output {
 	default:
 		out = n.block(in)
 	}
-	if known(out.baseline) && (hides(n.Style.Overflow[X]) || hides(n.Style.Overflow[Y])) {
+	if known(out.baseline) && n.hides() {
 		out.baseline = math.Min(out.baseline, out.size[Y])
 	}
 	if n.cache == nil {
@@ -338,6 +308,33 @@ func (n *Node) contains() bool {
 		return true
 	}
 	return false
+}
+
+func cuts(overflow string) bool {
+	return overflow == "hidden" || overflow == "scroll" || overflow == "auto"
+}
+
+// flows says whether a box takes room in its parent.
+func flows(n *Node) bool {
+	return n.Style.Display != "none" && n.Style.Position != "absolute" && n.Style.Position != "fixed"
+}
+
+// hides says whether what leaves the box is cut or scrolls.
+func (n *Node) hides() bool { return cuts(n.Style.Overflow[X]) || cuts(n.Style.Overflow[Y]) }
+
+func (n *Node) set(at, size pair) { n.X, n.Y, n.Width, n.Height = at[X], at[Y], size[X], size[Y] }
+
+// shift moves a relative box by its insets.
+func (n *Node) shift(parent pair, rtl bool) {
+	if n.Style.Position != "relative" {
+		return
+	}
+	inset := n.Style.Inset.lengths(parent)
+	if rtl && known(inset[X][1]) {
+		inset[X][0] = unknown // the start of the writing counts when both are given
+	}
+	n.X += or(inset[X][0], -orZero(inset[X][1]))
+	n.Y += or(inset[Y][0], -orZero(inset[Y][1]))
 }
 
 func (n *Node) hide() {
@@ -396,7 +393,7 @@ func (n *Node) leaf(in input) output {
 	if n.Measure == nil {
 		for a := range size {
 			if !known(size[a]) {
-				size[a] = atLeast(clamp(f.inset[a], f.min[a], f.max[a]), f.edge[a])
+				size[a] = f.limit(a, f.inset[a])
 			}
 		}
 		if n.Style.Ratio > 0 && !known(in.known[Y]) && !known(f.size[Y]) {
@@ -411,15 +408,15 @@ func (n *Node) leaf(in input) output {
 			least, _, _ := n.Measure(0)
 			width = math.Max(least, room)
 		}
-		size[X] = atLeast(clamp(width+f.inset[X], f.min[X], f.max[X]), f.edge[X])
+		size[X] = f.limit(X, width+f.inset[X])
 	}
 	_, h, first := n.Measure(math.Max(0, size[X]-f.inset[X]))
 	if !known(size[Y]) {
-		size[Y] = atLeast(clamp(h+f.inset[Y], f.min[Y], f.max[Y]), f.edge[Y])
+		size[Y] = f.limit(Y, h+f.inset[Y])
 	}
 	if n.Style.Ratio > 0 && !known(in.known[Y]) && !known(f.size[Y]) {
 		tied := n.ratio(&f, X, size[X])
-		if !hides(n.Style.Overflow[Y]) {
+		if !cuts(n.Style.Overflow[Y]) {
 			own := plain(n, in.parent)
 			tied = math.Max(clamp(tied, f.min[Y], f.max[Y]), h+f.inset[Y]) // a block is never lower than its content
 			size[Y] = clamp(tied, own.min[Y], own.max[Y])
@@ -427,5 +424,5 @@ func (n *Node) leaf(in input) output {
 			size[Y] = clamp(tied, f.min[Y], f.max[Y])
 		}
 	}
-	return output{size: size, baseline: first + f.border[Y][0] + f.padding[Y][0] + blockShift(n.Style.AlignContent, size[Y]-f.inset[Y]-h)}
+	return output{size: size, baseline: first + f.border[Y][0] + f.padding[Y][0] + direction{vertical: true}.resolve(n.Style.AlignContent).offset(size[Y]-f.inset[Y]-h, false)}
 }
