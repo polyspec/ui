@@ -615,6 +615,19 @@ func (g *gridder) rows() {
 }
 
 // again says whether the height of an area can change the width that an item wants.
+// tied says whether the width of the box may follow from its height: by a ratio, or by columns that break.
+func (n *Node) tied() bool {
+	if n.Style.Ratio > 0 || len(n.Children) > 1 && strings.HasPrefix(n.Style.Direction, "column") && strings.HasPrefix(n.Style.Wrap, "wrap") {
+		return true
+	}
+	for _, c := range n.Children {
+		if c.tied() {
+			return true
+		}
+	}
+	return false
+}
+
 func (g *gridder) again() bool {
 	free := false
 	for i := range g.tracks[X] {
@@ -625,7 +638,7 @@ func (g *gridder) again() bool {
 		return false
 	}
 	for _, c := range g.cells {
-		if c.Style.Ratio > 0 || len(c.Children) > 0 {
+		if c.Node.tied() {
 			return true
 		}
 	}

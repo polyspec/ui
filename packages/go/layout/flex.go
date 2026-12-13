@@ -433,6 +433,7 @@ func (c *flexer) contentWidth(room pair) float64 {
 		want.room[o] = c.childRoom(room[o], i, o)
 		if c.definiteOver && !c.wrap && c.stretches(i) {
 			want.known[o] = clamp(c.inner[o]-i.margin.sum()[o], i.min[o], i.max[o])
+			want.loose[o] = true // it breaks no columns yet
 		}
 		size := i.Node.compute(want).size[X]
 		low, high := i.innerMin, i.max[X]
