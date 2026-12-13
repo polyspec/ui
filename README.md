@@ -16,7 +16,7 @@ The same messages and the same data give the same tree in every language. This i
 
 ```sh
 (cd tests/oracle && npm ci --ignore-scripts)
-node --stack-size=30000 tests/oracle/generate.mjs --check  # the cases are the answers of the official core
+node tests/oracle/generate.mjs --check  # the cases are the answers of the official core
 node tests/oracle/layout.mjs --check         # the boxes are the ones of the installed Chrome
 (cd packages/go && CGO_ENABLED=0 go test ./...)  # the official cases, 40 random ones, the limits, and all boxes
 (cd packages/rust && cargo test --release)        # the same, in Rust

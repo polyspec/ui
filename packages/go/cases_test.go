@@ -22,13 +22,23 @@ type runner struct {
 	log   strings.Builder // every change, error and event in the order that the core gives them
 }
 
-func newRunner(catalog []byte) *runner {
+func newRunner(catalogs ...[]byte) *runner {
 	r := &runner{core: New(), ids: map[*Node]int{}}
-	c, err := ParseCatalog(catalog)
-	if err != nil {
-		panic(err)
+	for _, catalog := range catalogs {
+		c, err := ParseCatalog(catalog)
+		if err != nil {
+			panic(err)
+		}
+		r.core.AddCatalog(c)
 	}
-	r.core.AddCatalog(c)
+	for _, name := range []string{"strict", "group", "loose", "none", "agent"} {
+		r.core.SetFunction(name, func(map[string]any) (any, error) { return nil, nil })
+	}
+	r.core.SetFunction("typed", func(a map[string]any) (any, error) { return a, nil })
+	r.core.SetFunction("click", func(a map[string]any) (any, error) {
+		r.calls = append(r.calls, map[string]any{"name": "click", "args": a})
+		return nil, nil
+	})
 	word := func(v any) string {
 		if v == nil {
 			return ""
@@ -236,6 +246,7 @@ func TestCases(t *testing.T) {
 			Catalogs map[string]json.RawMessage
 			Cases    []struct {
 				Name, Catalog string
+				Others        []string
 				Steps         []struct{ Op, Expect map[string]any }
 			}
 		}
@@ -244,7 +255,11 @@ func TestCases(t *testing.T) {
 		}
 		steps, why, logs := 0, map[string]int{}, strings.Builder{}
 		for _, c := range f.Cases {
-			r, again := newRunner(f.Catalogs[c.Catalog]), newRunner(f.Catalogs[c.Catalog])
+			catalogs := [][]byte{f.Catalogs[c.Catalog]}
+			for _, other := range c.Others {
+				catalogs = append(catalogs, f.Catalogs[other])
+			}
+			r, again := newRunner(catalogs...), newRunner(catalogs...)
 			for i, s := range c.Steps {
 				got := r.apply(s.Op)
 				if second := again.apply(s.Op); r.log.String() != again.log.String() || string(Canonical(got)) != string(Canonical(second)) {

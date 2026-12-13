@@ -6,3 +6,4 @@ export const {NodeResolver} = await imp('@a2ui/web_core/src/resolution/node-reso
 export const {isComponentNode} = await imp('@a2ui/web_core/src/resolution/component-node.js');
 export const {ResolvedBinding} = await imp('@a2ui/web_core/src/resolution/resolved-binding.js');
 export const sig = await imp('@a2ui/web_core/src/reactivity/signals.js');
+export const {mapErrorToRendererMessage} = await imp('@a2ui/web_core/src/processing/message-error-mapper.js');

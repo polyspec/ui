@@ -21,6 +21,7 @@ export const limits = () => [
   {name: 'an index ends at 10000', ops: [label({'@path': '/v'}), data('/l', []), data('/l/10001', 1), data('/l/99999999999999999999999', 1), data('/l/x', 1)]},
   {name: 'a wrong argument stops the call before its other arguments run', ops: [label(not({extra: url}))]},
   {name: 'index takes only an offset', ops: [create([{id: 'root', component: 'Box', children: {componentId: 'a', path: '/l'}}, {id: 'a', component: 'Label', text: {'@call': '@index', args: {offset: 1, other: url}}}], {l: [1, 2]})]},
+  ...['2', ' 1.5 ', '', null, true, [], ['3'], 'x', [1, 2], {a: 1}, {'@path': '/o'}].flatMap((offset, i) => ({name: `an offset of the index ${i}`, ops: [create([{id: 'root', component: 'Box', children: {componentId: 'a', path: '/l'}}, {id: 'a', component: 'Label', text: {'@call': '@index', args: {offset}}}], {l: [1], o: '4'}), data('/o', 'x')]})),
   {name: 'a plain part is taken as it is', ops: [box({a: {'@path': '/v'}, b: times(1500, x => [x], 1)}), ]},
   {name: 'a part of an argument that fails', ops: [label({'@call': 'empty', args: {value: [{'@call': 'fail', args: {}}, 1]}})]},
   {name: 'an escaped key inside a list', ops: [box(['a', {'@@yes': 1}])]},

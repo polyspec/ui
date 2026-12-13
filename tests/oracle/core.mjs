@@ -10,7 +10,8 @@ const text = v => v == null ? '' : typeof v === 'string' ? v : canonical(clean(v
 const eq = (a, b) => canonical(clean(a) ?? null) === canonical(clean(b) ?? null);
 export const canonical = v => Array.isArray(v) ? `[${Array.from(v, canonical).join()}]` : isObject(v) ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canonical(v[k])}`).join()}}` : JSON.stringify(v ?? null);
 // The functions that every runner gives to its implementation.
-const own = calls => [
+const own = (calls, declared = new Map()) => [...declared.values()].filter(f => !NAMES.includes(f.name)).map(f => fn(f, a => { if (f.name === 'click') calls.push({name: f.name, args: clean(a)}); return f.name === 'typed' ? a : null; })).concat(OWN(calls).map(f => (declared.has(f.name) ? fn(declared.get(f.name), f.execute) : f)));
+const NAMES = ['not', 'empty', 'eq', 'format', 'fail', 'openUrl'], OWN = calls => [
   fn({name: 'not', returnType: 'boolean', schema: W.z.object({value: any})}, a => a.value !== true),
   fn({name: 'empty', returnType: 'boolean', schema: W.z.object({value: any})}, a => a.value == null || a.value === '' || (typeof a.value === 'object' && Object.keys(a.value).length === 0)),
   fn({name: 'eq', returnType: 'boolean', schema: W.z.object({a: any, b: any})}, a => eq(a.a, a.b)),
@@ -22,10 +23,10 @@ const settle = () => new Promise(r => setTimeout(r, 0));
 
 export class Official {
   events = []; calls = []; errors = []; ids = new Map(); seen = new Map(); dead = [];
-  constructor(catalog) {
-    this.catalog = catalog; this.defs = new Map();
-    const c = Catalog.fromJson(catalog);
-    this.processor = new W.MessageProcessor([new Catalog(c.id, '1.0', [...c.components.values()], own(this.calls))], a => { this.events.push(a); }, {errorHandler: e => this.errors.push(e.code ?? e.name)});
+  constructor(catalog, others = []) {
+    this.catalog = catalog; this.others = others; this.defs = new Map();
+    const full = json => { const c = Catalog.fromJson(json); return new Catalog(c.id, '1.0', [...c.components.values()], own(this.calls, c.functions)); };
+    this.processor = new W.MessageProcessor([catalog, ...others].map(full), a => { this.events.push(a); }, {errorHandler: e => this.errors.push(e.code ?? e.name)});
     this.processor.onSurfaceCreated?.subscribe?.(s => this.attach(s));
   }
   attach(surface) { if (!surface || this.surface === surface) return; this.surface = surface; surface.onError?.subscribe?.(e => this.errors.push(e.code)); this.resolver = new W.NodeResolver(surface); }
@@ -49,14 +50,14 @@ export class Official {
   find(n) { return [...this.ids].find(([, id]) => id === n)[0]; }
   // The errors of a new surface with the components and the data of now.
   async lasting() {
-    const fresh = new Official(this.catalog), {catalogId} = this.catalog;
+    const fresh = new Official(this.catalog, this.others), {catalogId} = this.catalog;
     fresh.processor.processMessages([structuredClone({version: '1.0', createSurface: {surfaceId: 's', catalogId, components: [...this.defs.values()], dataModel: this.surface.dataModel.get('/') ?? {}}})]);
     fresh.attach(fresh.processor.getSurface('s')); await settle(); const out = fresh.errors.filter(Boolean); fresh.resolver?.dispose(); return out;
   }
   async apply(op) {
     for (const s of this.seen.values()) s.props = s.meta = 0; this.events.length = this.calls.length = this.errors.length = this.dead.length = 0;
     const known = new Set(this.ids.values());
-    if (op.messages) for (const m of structuredClone(op.messages)) { try { this.processor.processMessages([m]); } catch (e) { this.errors.push(e.code ?? e.name); } this.attach(this.processor.getSurface('s')); if (m.deleteSurface) { this.resolver?.dispose(); this.resolver = this.surface = undefined; } }
+    const taken = []; if (op.messages) for (const [i, m] of structuredClone(op.messages).entries()) { try { this.processor.processMessages([m]); taken.push(op.messages[i]); } catch (e) { this.errors.push(W.mapErrorToRendererMessage(e, {version: '1.0'}).error.code); } this.attach(this.processor.getSurface('s')); if (this.surface && !this.processor.getSurface('s')) { this.resolver?.dispose(); this.resolver = this.surface = undefined; } }
     const prop = n => op.at.reduce((v, k) => v[k], W.sig.peekValue(n.props));
     if ('write' in op) { try { prop(this.find(op.write)).set(structuredClone(op.value)); } catch (e) { this.errors.push(e.code ?? e.name); } }
     if ('invoke' in op) await prop(this.find(op.invoke))(op.metadata ? {metadata: op.metadata} : undefined);
@@ -68,12 +69,15 @@ export class Official {
     const updated = Object.fromEntries(tree.filter(n => before.has(n.n) && (before.get(n.n) !== canonical(n.props) || (emitted[n.n] && op.messages?.some(m => m.updateComponents)))).map(n => [n.n, 1]));
     for (const n of Object.keys(metadata)) if (!tree.some(x => x.n === +n)) delete metadata[n];
     // Inside a message the core passes through trees that no one sees, and tells their errors. Only the errors of the tree after the message count.
-    for (const m of op.messages ?? []) for (const l of [(m.createSurface ?? m.updateComponents)?.components ?? []]) if (new Set(l.map(c => c.id)).size === l.length) for (const c of l) this.defs.set(c.id, c);
+    for (const m of taken) for (const c of (m.createSurface ?? m.updateComponents)?.components ?? []) this.defs.set(c.id, c);
     let codes = this.errors.filter(Boolean), unsure = []; const passing = ['CYCLIC_REFERENCE', 'EXPRESSION_ERROR'];
     if (op.messages?.some(m => m.updateComponents) && codes.some(c => passing.includes(c)) && this.surface) { const real = await this.lasting(); codes = codes.filter(c => !passing.includes(c) || real.includes(c)); unsure = passing.filter(c => codes.includes(c)); }
     // An error that lasts hides one of a passing tree with the same code, so whether this step tells it anew is unsure.
     // Whether a place that stays cyclic with a new node is told again depends on the inner order of the core.
     if (!unsure.includes('CYCLIC_REFERENCE') && tree.some(n => n.state === 'cyclic' && !before.has(n.n) && cycles.has(`${n.path} ${n.id}`))) unsure.push('CYCLIC_REFERENCE');
+    // The core tells an error that lasts again when its text changes, and the text is not the same in every language.
+    const lasts = this.surface && (this.lasts || codes.includes('EXPRESSION_ERROR')) ? (await this.lasting()).includes('EXPRESSION_ERROR') : false;
+    if (lasts && this.lasts && !unsure.includes('EXPRESSION_ERROR')) unsure.push('EXPRESSION_ERROR'); this.lasts = lasts;
     return {...(unsure.length ? {unsure} : {}), tree, updated, metadata, destroyed: [...this.dead].sort((a, b) => a - b), errors: [...new Set(codes)].sort(), calls: structuredClone(this.calls),
       events: this.events.map(e => clean({name: e.name, component: e.sourceComponentId, context: e.context ?? {}, metadata: e.metadata, userMessage: e.userMessage})), data: clean(this.surface?.dataModel.get('/')) ?? null};
   }

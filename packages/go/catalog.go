@@ -36,6 +36,7 @@ type Catalog struct {
 	ID         string
 	components map[string]*shape
 	functions  map[string]map[string]bool // the argument names of each declared function
+	rules      *rulebook
 }
 
 // ordered is a JSON object that keeps the order of its keys: the protocol numbers repeated children in the order of the schema.
@@ -49,6 +50,13 @@ func (o *ordered) get(k string) any {
 		return nil
 	}
 	return o.vals[k]
+}
+func (o *ordered) has(k string) bool {
+	if o == nil {
+		return false
+	}
+	_, has := o.vals[k]
+	return has
 }
 func (o *ordered) obj(k string) *ordered { v, _ := o.get(k).(*ordered); return v }
 func (o *ordered) str(k string) string   { v, _ := o.get(k).(string); return v }
@@ -118,6 +126,10 @@ func ParseCatalog(data []byte) (*Catalog, error) {
 			args[k] = true
 		}
 		c.functions[name] = args
+	}
+	c.rules = newRulebook(root)
+	if c.rules.wrong != "" {
+		return nil, fmt.Errorf("a2ui: %s", c.rules.wrong)
 	}
 	return c, nil
 }

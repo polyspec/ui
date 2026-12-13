@@ -454,7 +454,8 @@ func (n *Node) eval(raw any, depth int) (any, bool) {
 
 func (n *Node) call(name string, call object, depth int) (any, bool) {
 	given, _ := call["args"].(object)
-	if err := n.allow(name, call, given); err != nil {
+	catalog, err := n.allow(name, call, given)
+	if err != nil {
 		n.note(err.Code, name+": "+err.Error())
 		return nil, false
 	}
@@ -469,7 +470,7 @@ func (n *Node) call(name string, call object, depth int) (any, bool) {
 	if !all {
 		return nil, false
 	}
-	v, err := n.run(name, args)
+	v, err := n.run(name, catalog.rules, args)
 	if err != nil {
 		n.note(err.Code, name+": "+err.Error())
 		return nil, false
@@ -478,13 +479,13 @@ func (n *Node) call(name string, call object, depth int) (any, bool) {
 }
 
 // allow checks a call before anything of it runs.
-func (n *Node) allow(name string, call, args object) *Error {
+func (n *Node) allow(name string, call, args object) (*Catalog, *Error) {
 	catalog := n.model.catalog
 	if id, has := call["catalogId"].(string); has {
 		catalog = n.surface.core.catalogs[id]
 	}
 	if catalog == nil {
-		return fail("CATALOG_ERROR", "its catalog is not known")
+		return nil, fail("CATALOG_ERROR", "its catalog is not known")
 	}
 	declared, has := catalog.functions[name]
 	if name == "@index" {
@@ -492,17 +493,20 @@ func (n *Node) allow(name string, call, args object) *Error {
 	}
 	for _, k := range sorted(args) {
 		if has && !declared[k] {
-			return fail("EXPRESSION_ERROR", "it has no argument '"+k+"'")
+			return nil, fail("EXPRESSION_ERROR", "it has no argument '"+k+"'")
 		}
 	}
-	return nil
+	return catalog, nil
 }
 
-func (n *Node) run(name string, args object) (any, *Error) {
+func (n *Node) run(name string, b *rulebook, args object) (any, *Error) {
 	if name == "@index" {
+		if why := b.breaks(b.common["@index"], args, "/args"); why != "" {
+			return nil, fail("EXPRESSION_ERROR", why)
+		}
 		for p := n; p != nil; p = p.parent {
 			if i, ok := index(p.Path[strings.LastIndexByte(p.Path, '/')+1:]); ok {
-				offset, _ := args["offset"].(float64)
+				offset, _ := toNumber(args["offset"])
 				return float64(i) + offset, nil
 			}
 		}
@@ -511,6 +515,15 @@ func (n *Node) run(name string, args object) (any, *Error) {
 	f := n.surface.core.functions[name]
 	if f == nil {
 		return nil, fail("EXPRESSION_ERROR", "it has no code")
+	}
+	if r, known := b.calls[name]; known {
+		if b.byHand[name] && !n.surface.acting {
+			return nil, fail("EXPRESSION_ERROR", "it runs only in an action of a person")
+		}
+		args, _ = b.ready(r, args).(object)
+		if why := b.breaks(r, args, "/args"); why != "" {
+			return nil, fail("EXPRESSION_ERROR", why)
+		}
 	}
 	v, err := f(args)
 	if err != nil {

@@ -140,11 +140,19 @@ func (c *Core) apply(m object) (string, error) {
 	}
 	body, _ := m[name].(object)
 	id, _ := body["surfaceId"].(string)
+	if name != "" {
+		if why := messages.breaks(messages.calls[name], m, ""); why != "" {
+			return id, invalid("the message: " + why)
+		}
+	}
 	if name == "" || id == "" {
 		return "", fail("VALIDATION_FAILED", "a message needs a known kind and a surfaceId")
 	}
 	s := c.surfaces[id]
 	if (s == nil) != (name == "createSurface") {
+		if name == "deleteSurface" {
+			return id, nil // gone is gone
+		}
 		if s == nil {
 			return id, fail("INTEGRITY_ERROR", "there is no surface '"+id+"'")
 		}
@@ -156,7 +164,7 @@ func (c *Core) apply(m object) (string, error) {
 		send, _ := body["sendDataModel"].(bool)
 		s = &Surface{ID: id, SendDataModel: send, core: c, catalog: c.catalogs[catalog], components: map[string]*component{}, data: object{}, errors: map[told]bool{}, cycles: map[place]int{}}
 		if catalog != "" && s.catalog == nil {
-			return id, fail("CATALOG_ERROR", "there is no catalog '"+catalog+"'")
+			return id, fail("CATALOG_NOT_FOUND", "there is no catalog '"+catalog+"'")
 		}
 		if d, has := body["dataModel"].(object); has {
 			s.data = d
@@ -171,6 +179,9 @@ func (c *Core) apply(m object) (string, error) {
 		return id, s.define(body["components"])
 	case "updateDataModel":
 		path, _ := body["path"].(string)
+		if !pointer(path) {
+			return id, invalid("'" + path + "' is no path")
+		}
 		data, err := write(s.data, path, body["value"])
 		if err != nil {
 			return id, err
@@ -197,18 +208,28 @@ func (s *Surface) define(list any) error {
 		o, _ := v.(object)
 		id, _ := o["id"].(string)
 		kind, _ := o["component"].(string)
-		if id == "" || kind == "" {
-			return fail("VALIDATION_FAILED", "a component needs an id and a component type")
-		}
 		if seen[id] {
 			return fail("INTEGRITY_ERROR", "component '"+id+"' comes twice in one message")
 		}
 		seen[id] = true
+		if id == "" {
+			return invalid("a component needs an id")
+		}
 		n := &component{id: id, kind: kind, props: make(object, len(o)), metadata: o["@metadata"], catalog: s.catalog}
 		if c, has := o["@catalogId"].(string); has {
 			if n.catalog = s.core.catalogs[c]; n.catalog == nil {
-				return fail("CATALOG_ERROR", "there is no catalog '"+c+"'")
+				return fail("CATALOG_NOT_FOUND", "there is no catalog '"+c+"'")
 			}
+		}
+		if n.catalog == nil {
+			return fail("CATALOG_NOT_FOUND", "component '"+id+"' names no catalog, and its surface has none")
+		}
+		if c, has := o["@catalogId"]; has && !isText(c) {
+			return invalid("the catalog of component '" + id + "' is no text")
+		}
+		check := checker{core: s.core, home: s.catalog, own: n.catalog}
+		if err := check.component(id, kind, o); err != nil {
+			return err
 		}
 		for k, p := range o {
 			if k != "id" && k != "component" && k != "@metadata" && k != "@catalogId" {
@@ -299,4 +320,9 @@ func (n *Node) event(e object, metadata any) *Event {
 		out.UserMessage = text
 	}
 	return out
+}
+
+func isText(v any) bool {
+	_, ok := v.(string)
+	return ok
 }
