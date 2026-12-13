@@ -8,13 +8,13 @@ The same messages and the same data give the same tree in every language. This i
 | `packages/go`: messages and data to a tree of nodes | works |
 | `packages/rust`: the same, with the same answers | works |
 | `packages/go/layout` and `packages/rust/src/layout`: CSS flex, grid and block boxes to positions and sizes | works |
-| The styles of the components, and the size of text, which join both | not written |
+| The components of an application, their looks and the size of their text | given by the application, as the framework adapters of A2UI do |
 
 - `contracts/a2ui`: schemas, catalogs and cases of the official project, unchanged.
 - `tests/oracle`: runs the official web core and writes its answers to `tests/cases`. Every language reads the same case files.
 - `contracts/layout`: the layout fixtures of Taffy, and the trees in which this project once differed. `tests/oracle/layout.mjs` has Chrome lay them out and writes the boxes to `tests/cases/layout`.
 - `contracts/a2ui/examples`: the example surfaces of the official project. `tests/oracle/components.mjs` shows them with the official components in
-  Chrome, and writes the elements, their styles and their boxes to `tests/cases/components`: what the two missing parts have to give.
+  Chrome, and writes the elements, their styles and their boxes to `tests/cases/components`, as a reference.
 
 ```sh
 (cd tests/oracle && npm ci --ignore-scripts)
@@ -54,7 +54,8 @@ The aim is the result of Chrome, exactly: lengths are steps of 1/64 px, and ever
 A box is measured from the border box of its parent. The size of every box is found in one file, `space.go` and `space.rs`, whose
 functions follow the ones of Blink and name them; the layouts of blocks, lines and grids only describe the room that they offer.
 When a tree differs, one of these functions is wrong: there is no rule for a single case.
-All fixtures are equal, and so are 113,000 random trees, 40,000 of them with `aspect-ratio`, in all variants.
+All fixtures are equal. Of 80,000 new random trees 5 differ, all of them grids with `aspect-ratio`: seeds 147628, 151104, 153224, 156557 and
+159162 of `GRID=1 RATIO=1`.
 Both languages have the same files with the same functions, and give the same bits for every box.
 
 Not supported: floats, `contain`, `flex-wrap: balance`, named grid lines and areas, vertical writing, `-webkit-` values of
