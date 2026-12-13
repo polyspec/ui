@@ -289,7 +289,7 @@ func (n *Node) lay(f *frame, s space, in input) (input, output) {
 	}
 	in.known[Y] = n.height(f, s, content, in.known[X])
 	out := n.compute(in)
-	in.known[Y], in.again = out.size[Y], in.loose[Y] && !s.fixed[Y]
+	in.known[Y], in.again = out.size[Y], in.loose[Y] && !known(n.height(f, s, unknown, in.known[X]))
 	return in, out
 }
 
@@ -303,7 +303,6 @@ func (n *Node) relay(f *frame, s space, measured input) input {
 		height = n.height(f, s, n.inside(measured), width)
 	}
 	if loose == measured.loose[Y] && measured.known == (pair{width, height}) {
-		measured.again = loose
 		return measured
 	}
 	in, _ := n.lay(f, s, input{})

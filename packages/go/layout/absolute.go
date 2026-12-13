@@ -142,6 +142,8 @@ func (b *outOfFlow) between(a int) float64 {
 	switch {
 	case auto[0] && !auto[1]:
 		return low + free // this margin may be negative
+	case auto[0] && a == Y: // they share what lacks, too
+		return low + unit(free/2)
 	case auto[0] || auto[1]:
 		return low + self.within(free, auto, false)
 	}
