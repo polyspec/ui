@@ -31,6 +31,7 @@ type input struct {
 	exact               bool    // space.go has found the sizes: known is what the box has, and seen the height for the children
 	natural             bool    // the height of the content is asked, whatever height is known
 	seen                float64
+	extent              float64 // the height at which a column breaks, unknown without one
 }
 
 // answer is an output with the input that gave it. A node gets few different inputs, so a list is faster than a map.
@@ -277,9 +278,7 @@ func (n *Node) fill(f *frame, size pair) pair {
 
 // key makes an input comparable: NaN is not equal to itself.
 func (in input) key() input {
-	if !known(in.seen) {
-		in.seen = -math.MaxFloat64
-	}
+	in.seen, in.extent = or(in.seen, -math.MaxFloat64), or(in.extent, -math.MaxFloat64)
 	for _, p := range []*pair{&in.known, &in.parent, &in.room} {
 		for a := range p {
 			if !known(p[a]) {

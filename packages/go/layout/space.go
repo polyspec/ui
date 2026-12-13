@@ -247,26 +247,45 @@ func (n *Node) contribution(f *frame, s space) span {
 
 // contentWidths asks the layout of the content for its widths, with the height that it sees.
 func (n *Node) contentWidths(f *frame, s space, height float64) span {
-	in := input{known: pair{unknown, height}, parent: s.percent, room: pair{minContent, maxContent}, content: true, exact: true, seen: height}
+	in := input{known: pair{unknown, height}, parent: s.percent, room: pair{minContent, maxContent}, content: true, exact: true, seen: height, extent: n.extent(f, s, unknown)}
 	in.parent[X] = or(in.parent[X], unknown)
 	least := n.compute(in).size[X]
 	in.room[X] = maxContent
 	return span{least, n.compute(in).size[X]}
 }
 
-// lay is BlockNode::Layout: it finds the width, lays the content out in the height that it sees, and then finds the height.
-func (n *Node) lay(f *frame, s space, in input) (input, output) {
+// extent is FlexLayoutAlgorithm::MainAxisContentExtent: the height that a column may take before its content is known.
+func (n *Node) extent(f *frame, s space, width float64) float64 {
+	_, most := n.heightLimits(f, s, false, unknown)
+	return or(n.height(f, s, unknown, width), most)
+}
+
+// enter gives the content of a box its width and the height that it sees.
+func (n *Node) enter(f *frame, s space, in input) input {
 	width := n.width(f, s)
 	in.exact, in.parent = true, s.percent
-	in.seen = n.before(f, s, width)
+	in.seen, in.extent = n.before(f, s, width), n.extent(f, s, width)
 	in.known = pair{width, in.seen}
 	in.room = pair{width, or(in.seen, maxContent)}
 	in.loose[Y], in.again = !known(in.seen), false
-	// Only a height that follows from the width may be too low for the content.
-	if word := n.Style.Size[Y].Unit; n.Style.Ratio > 0 && !s.fixed[Y] && (word <= Auto || isContent(word)) {
-		ask := in
-		ask.natural, ask.baseline, ask.final = true, false, false
-		in.known[Y] = n.height(f, s, n.compute(ask).size[Y], width)
+	return in
+}
+
+// inside gives the height that the content takes: LayoutResult::IntrinsicBlockSize.
+func (n *Node) inside(in input) float64 {
+	in.natural, in.baseline, in.final = true, false, false
+	return n.compute(in).size[Y]
+}
+
+// lay is BlockNode::Layout: it finds the width, lays the content out in the height that it sees, and then finds the height.
+func (n *Node) lay(f *frame, s space, in input) (input, output) {
+	in = n.enter(f, s, in)
+	word := n.Style.Size[Y].Unit
+	switch {
+	case s.fixed[Y]:
+		in.known[Y] = s.room[Y]
+	case n.Style.Ratio > 0 && (word <= Auto || isContent(word)): // only a height that follows from the width may be too low
+		in.known[Y] = n.height(f, s, n.inside(in), in.known[X])
 	}
 	out := n.compute(in)
 	in.known[Y] = out.size[Y]
