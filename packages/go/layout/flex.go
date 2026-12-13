@@ -454,8 +454,14 @@ func (c *flexer) flexible(l *line) {
 		if added == 0 {
 			return
 		}
+		more := false
 		for _, i := range l.items {
-			i.frozen = i.frozen || added > 0 && i.violation > 0 || added < 0 && i.violation < 0
+			if !i.frozen && (added > 0 && i.violation > 0 || added < 0 && i.violation < 0) {
+				i.frozen, more = true, true
+			}
+		}
+		if !more {
+			return // a size that is no number would go on for ever
 		}
 	}
 }
