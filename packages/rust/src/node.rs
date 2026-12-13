@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use crate::catalog::{Kind, Shape};
+use crate::catalog::{Catalog, Kind, Shape};
+use crate::check::to_number;
 use crate::core::{Change, ChangeKind, Component, Core, Error, Surface, Update, fail};
 use crate::deep;
 use crate::value::{Object, Value, index, join, read, same};
@@ -508,7 +509,7 @@ impl Scope<'_> {
             self.note(e.code, format!("{name}: {}: {}", e.code, e.message));
             Failed(Value::Null)
         };
-        self.allow(name, call, given).map_err(wrong)?;
+        let catalog = self.allow(name, call, given).map_err(wrong)?;
         let (mut args, mut good) = (Object::new(), true);
         for (k, v) in given {
             match deep(|| self.eval(v, depth + 1)) {
@@ -517,11 +518,11 @@ impl Scope<'_> {
                 Err(_) => good = false,
             }
         }
-        if good { self.run(name, &args).map_err(wrong) } else { Err(Failed(Value::Null)) }
+        if good { self.run(name, catalog, args).map_err(wrong) } else { Err(Failed(Value::Null)) }
     }
 
     /// allow checks a call before anything of it runs.
-    fn allow(&self, name: &str, call: &Value, args: &Object) -> Result<(), Error> {
+    fn allow(&self, name: &str, call: &Value, args: &Object) -> Result<&Catalog, Error> {
         let catalog = match call.get("catalogId") {
             Value::Text(id) => self.core.catalogs.get(id),
             _ => self.surface.components.get(&self.node.component).and_then(|m| m.catalog.as_ref()),
@@ -531,16 +532,18 @@ impl Scope<'_> {
         let known = |k: &str| if name == "@index" { k == "offset" } else { declared.is_none_or(|d| d.contains(k)) };
         match args.keys().find(|k| !known(k)) {
             Some(k) => Err(fail("EXPRESSION_ERROR", format!("it has no argument '{k}'"))),
-            None => Ok(()),
+            None => Ok(catalog),
         }
     }
 
-    fn run(&self, name: &str, args: &Object) -> Result<Value, Error> {
+    fn run(&self, name: &str, catalog: &Catalog, args: Object) -> Result<Value, Error> {
+        let (args, wrong) = (Value::from(args), |why: String| fail("EXPRESSION_ERROR", why));
         if name == "@index" {
+            catalog.rules.index(&args).map_err(wrong)?;
             let mut at = Some(self.node);
             while let Some(n) = at {
                 if let Some(i) = index(n.path.rsplit('/').next().unwrap_or("")) {
-                    let offset = args.get("offset").and_then(Value::as_number).unwrap_or(0.0);
+                    let offset = to_number(args.get("offset")).unwrap_or(0.0);
                     return Ok((i as f64 + offset).into());
                 }
                 at = n.parent.and_then(|p| self.surface.node(p));
@@ -548,7 +551,8 @@ impl Scope<'_> {
             return Err(self.failed("it works only inside a template".into()));
         }
         let f = self.core.functions.get(name).ok_or_else(|| fail("EXPRESSION_ERROR", "it has no code"))?;
-        f(args).map_err(|message| self.failed(message))
+        let args = catalog.rules.given(name, self.surface.acting, args).map_err(wrong)?;
+        f(args.as_object().unwrap_or(&Rc::default())).map_err(|message| self.failed(message))
     }
 
     /// failed gives the error of a function that ran and failed.

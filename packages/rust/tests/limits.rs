@@ -59,7 +59,8 @@ fn data_nests() {
         let value = Value::parse(&json).unwrap();
         assert_eq!(value.to_string(), json);
         assert!(value == Value::parse(&json).unwrap());
-        let mut c = surface(Vec::new(), [].into());
+        let root = [("id", "root".into()), ("component", "Divider".into())].into();
+        let mut c = surface(vec![root], [].into());
         for v in [value, 1.0.into(), Value::Null] {
             assert!(c.receive(&[write(&"/a".repeat(DEEP), v)]).errors.is_empty());
         }

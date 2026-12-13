@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::catalog::Catalog;
+use crate::check::{Checker, Rulebook, invalid, pointer};
 use crate::node::{Action, Binding, Node, NodeId, Place, Scope, Settling, Told};
 use crate::value::{Object, Value, read, write};
 
@@ -62,11 +63,11 @@ pub struct Update {
 }
 
 /// Core holds the catalogs, the functions and the surfaces.
-#[derive(Default)]
 pub struct Core {
     pub(crate) catalogs: HashMap<Rc<str>, Rc<Catalog>>,
     pub(crate) functions: HashMap<String, Function>,
     surfaces: HashMap<Rc<str>, Surface>,
+    messages: Rulebook,
     /// Numbers the nodes of all surfaces, so that none is ever taken for another one.
     last: u64,
 }
@@ -139,25 +140,35 @@ impl Surface {
         let list = list.as_list().ok_or_else(|| fail("VALIDATION_FAILED", "components is no list"))?;
         let (mut next, mut seen) = (Vec::with_capacity(list.len()), HashSet::with_capacity(list.len()));
         for v in list.iter() {
-            let (id, kind) = (v.word("id"), v.word("component"));
-            if id.is_empty() || kind.is_empty() {
-                return Err(fail("VALIDATION_FAILED", "a component needs an id and a component type"));
-            }
-            let id: Rc<str> = id.into();
+            let (id, kind): (Rc<str>, _) = (v.word("id").into(), v.word("component"));
             if !seen.insert(id.clone()) {
                 return Err(fail("INTEGRITY_ERROR", format!("component '{id}' comes twice in one message")));
             }
-            let catalog = match v.get("@catalogId") {
-                Value::Text(c) => {
-                    Some(catalogs.get(c).cloned().ok_or_else(|| fail("CATALOG_ERROR", format!("there is no catalog '{c}'")))?)
+            if id.is_empty() {
+                return Err(invalid("a component needs an id"));
+            }
+            let named = v.as_object().and_then(|o| o.get("@catalogId"));
+            let catalog = match named {
+                Some(Value::Text(c)) => {
+                    Some(catalogs.get(c).ok_or_else(|| fail("CATALOG_NOT_FOUND", format!("there is no catalog '{c}'")))?)
                 }
-                _ => self.catalog.clone(),
+                _ => self.catalog.as_ref(),
             };
+            let nothing = || fail("CATALOG_NOT_FOUND", format!("component '{id}' names no catalog, and its surface has none"));
+            let own = catalog.ok_or_else(nothing)?;
+            if named.is_some_and(|c| c.as_text().is_none()) {
+                return Err(invalid(format!("the catalog of component '{id}' is no text")));
+            }
+            let check = Checker { catalogs, home: self.catalog.as_ref(), own };
+            check.component(&id, kind, v.as_object().unwrap_or(&Rc::default()))?;
             let mut props = v.as_object().map(|o| Object::clone(o)).unwrap_or_default();
             for own in ["id", "component", "@metadata", "@catalogId"] {
                 props.remove(own);
             }
-            next.push((id, Component { version: 0, kind: kind.into(), props, metadata: v.get("@metadata").clone(), catalog }));
+            next.push((
+                id,
+                Component { version: 0, kind: kind.into(), props, metadata: v.get("@metadata").clone(), catalog: Some(own.clone()) },
+            ));
         }
         self.errors.retain(|e| !seen.contains(&e.error.component)); // the new properties tell their errors again
         for (id, mut component) in next {
@@ -180,10 +191,16 @@ impl Surface {
 
 const ENVELOPE: [&str; 4] = ["createSurface", "updateComponents", "updateDataModel", "deleteSurface"];
 
+impl Default for Core {
+    fn default() -> Core {
+        Core::new()
+    }
+}
+
 impl Core {
     /// new returns a core without catalogs.
     pub fn new() -> Core {
-        Core::default()
+        Core { catalogs: HashMap::new(), functions: HashMap::new(), surfaces: HashMap::new(), messages: Rulebook::messages(), last: 0 }
     }
 
     /// add_catalog makes a catalog known to the surfaces that name it.
@@ -237,12 +254,18 @@ impl Core {
             return Err(fail("VALIDATION_FAILED", format!("a message has one of {name} and {other}")));
         }
         let body = m.get(name);
-        if name.is_empty() || body.word("surfaceId").is_empty() {
+        *id = body.word("surfaceId").into();
+        if !name.is_empty() {
+            self.messages.message(name, m).map_err(|why| invalid(format!("the message: {why}")))?;
+        }
+        if name.is_empty() || id.is_empty() {
             return Err(fail("VALIDATION_FAILED", "a message needs a known kind and a surfaceId"));
         }
-        *id = body.word("surfaceId").into();
         let creates = name == "createSurface";
         if !creates && !self.surfaces.contains_key(id) {
+            if name == "deleteSurface" {
+                return Ok(()); // gone is gone
+            }
             return Err(fail("INTEGRITY_ERROR", format!("there is no surface '{id}'")));
         }
         if creates && self.surfaces.contains_key(id) {
@@ -252,7 +275,7 @@ impl Core {
             let named = body.word("catalogId");
             let catalog = self.catalogs.get(named).cloned();
             if !named.is_empty() && catalog.is_none() {
-                return Err(fail("CATALOG_ERROR", format!("there is no catalog '{named}'")));
+                return Err(fail("CATALOG_NOT_FOUND", format!("there is no catalog '{named}'")));
             }
             let data = body.get("dataModel");
             let data = if data.as_object().is_some() { data.clone() } else { Object::new().into() };
@@ -269,7 +292,11 @@ impl Core {
             if name == "updateComponents" {
                 s.define(&self.catalogs, body.get("components"))?;
             } else {
-                s.data = write(&s.data, body.word("path"), body.get("value").clone())?;
+                let path = body.word("path");
+                if !pointer(path) {
+                    return Err(invalid(format!("'{path}' is no path")));
+                }
+                s.data = write(&s.data, path, body.get("value").clone())?;
             }
         }
         Ok(())

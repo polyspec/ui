@@ -68,9 +68,20 @@ fn empty(args: &Object) -> Result<Value, String> {
 }
 
 impl Runner {
-    fn new(catalog: &str) -> Runner {
+    fn new(catalogs: &[&str]) -> Runner {
         let (mut core, calls) = (Core::new(), Rc::new(RefCell::new(Vec::new())));
-        core.add_catalog(Catalog::parse(catalog).unwrap());
+        for catalog in catalogs {
+            core.add_catalog(Catalog::parse(catalog).unwrap());
+        }
+        for name in ["strict", "group", "loose", "none", "agent"] {
+            core.set_function(name, |_| Ok(Value::Null));
+        }
+        core.set_function("typed", |a| Ok(a.clone().into()));
+        let list = calls.clone();
+        core.set_function("click", move |a| {
+            list.borrow_mut().push([("name", "click".into()), ("args", a.clone().into())].into());
+            Ok(Value::Null)
+        });
         core.set_function("not", |a| Ok((*arg(a, "value") != Value::Bool(true)).into()));
         core.set_function("empty", empty);
         core.set_function("eq", |a| Ok((clean(arg(a, "a")) == clean(arg(a, "b"))).into()));
@@ -240,7 +251,7 @@ fn cases() {
 
 fn compare() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/cases");
-    let mut files = ["official", "random", "limits"].map(|f| format!("{dir}/{f}.json")).to_vec();
+    let mut files = ["official", "random", "limits", "wrong"].map(|f| format!("{dir}/{f}.json")).to_vec();
     files.extend(std::env::var("CASES"));
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap();
@@ -250,8 +261,10 @@ fn compare() {
         let all = Value::parse(raw["cases"].get()).unwrap();
         let (mut steps, mut answers) = (0, String::new());
         for case in all.as_list().unwrap().iter() {
-            let (name, catalog) = (case.word("name"), catalogs[case.word("catalog")].get());
-            let (mut r, mut again) = (Runner::new(catalog), Runner::new(catalog));
+            let name = case.word("name");
+            let others = case.get("others").as_list().map_or(&[][..], |l| l).iter().map(|k| &**k.as_text().unwrap());
+            let used: Vec<&str> = std::iter::once(case.word("catalog")).chain(others).map(|k| catalogs[k].get()).collect();
+            let (mut r, mut again) = (Runner::new(&used), Runner::new(&used));
             for (i, step) in case.get("steps").as_list().unwrap().iter().enumerate() {
                 let (op, expect) = (step.get("op"), step.get("expect"));
                 let got = r.apply(op);

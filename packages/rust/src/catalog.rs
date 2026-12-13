@@ -2,7 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
 
-use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use crate::check::Rulebook;
+use crate::value::{Object, Value};
+use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 
 /// Kind says what the protocol does with a property.
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
@@ -61,36 +63,66 @@ pub struct Catalog {
     pub(crate) components: HashMap<String, Shape>,
     /// The argument names of each declared function.
     pub(crate) functions: HashMap<String, HashSet<String>>,
+    pub(crate) rules: Rulebook,
 }
 
 /// Schema is JSON that keeps the order of its keys: the protocol numbers repeated children in the order of the schema.
-enum Schema {
-    Other,
+#[derive(Debug)]
+pub(crate) enum Schema {
+    /// A value without parts that is no text.
+    Plain(Value),
     Text(String),
     List(Vec<Schema>),
     Object(Vec<(String, Schema)>),
 }
 
-static OTHER: Schema = Schema::Other;
+const NOTHING: &Schema = &Schema::Plain(Value::Null);
 
 impl Schema {
-    fn get(&self, key: &str) -> &Schema {
-        self.pairs().iter().find(|(k, _)| k == key).map_or(&OTHER, |(_, v)| v)
+    pub fn get(&self, key: &str) -> &Schema {
+        self.pairs().iter().find(|(k, _)| k == key).map_or(NOTHING, |(_, v)| v)
     }
 
-    fn pairs(&self) -> &[(String, Schema)] {
+    pub fn pairs(&self) -> &[(String, Schema)] {
         if let Schema::Object(pairs) = self { pairs } else { &[] }
     }
 
-    fn text(&self) -> &str {
+    pub fn text(&self) -> &str {
         if let Schema::Text(s) = self { s } else { "" }
     }
 
-    fn list(&self) -> &[Schema] {
+    pub fn list(&self) -> &[Schema] {
         if let Schema::List(l) = self { l } else { &[] }
     }
 
-    fn is_object(&self) -> bool {
+    pub fn is_text(&self) -> bool {
+        matches!(self, Schema::Text(_))
+    }
+
+    pub fn is_list(&self) -> bool {
+        matches!(self, Schema::List(_))
+    }
+
+    pub fn has(&self, key: &str) -> bool {
+        self.pairs().iter().any(|(k, _)| k == key)
+    }
+
+    /// is says whether the schema is the given boolean.
+    pub fn is(&self, b: bool) -> bool {
+        matches!(self, Schema::Plain(Value::Bool(own)) if *own == b)
+    }
+
+    /// value gives the JSON without the order of its keys.
+    pub fn value(&self) -> Value {
+        match self {
+            Schema::Plain(v) => v.clone(),
+            Schema::Text(s) => (&**s).into(),
+            Schema::List(l) => l.iter().map(Schema::value).collect::<Vec<_>>().into(),
+            Schema::Object(o) => o.iter().map(|(k, v)| (Rc::from(&**k), v.value())).collect::<Object>().into(),
+        }
+    }
+
+    pub fn is_object(&self) -> bool {
         matches!(self, Schema::Object(_))
     }
 }
@@ -105,23 +137,23 @@ impl<'de> Visitor<'de> for Reader {
     }
 
     fn visit_unit<E>(self) -> Result<Schema, E> {
-        Ok(Schema::Other)
+        Ok(Schema::Plain(Value::Null))
     }
 
-    fn visit_bool<E>(self, _: bool) -> Result<Schema, E> {
-        Ok(Schema::Other)
+    fn visit_bool<E>(self, b: bool) -> Result<Schema, E> {
+        Ok(Schema::Plain(b.into()))
     }
 
-    fn visit_f64<E>(self, _: f64) -> Result<Schema, E> {
-        Ok(Schema::Other)
+    fn visit_f64<E>(self, n: f64) -> Result<Schema, E> {
+        Ok(Schema::Plain(n.into()))
     }
 
-    fn visit_i64<E>(self, _: i64) -> Result<Schema, E> {
-        Ok(Schema::Other)
+    fn visit_i64<E>(self, n: i64) -> Result<Schema, E> {
+        Ok(Schema::Plain((n as f64).into()))
     }
 
-    fn visit_u64<E>(self, _: u64) -> Result<Schema, E> {
-        Ok(Schema::Other)
+    fn visit_u64<E>(self, n: u64) -> Result<Schema, E> {
+        Ok(Schema::Plain((n as f64).into()))
     }
 
     fn visit_str<E>(self, s: &str) -> Result<Schema, E> {
@@ -139,7 +171,7 @@ impl<'de> Visitor<'de> for Reader {
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Schema, A::Error> {
         let mut out: Vec<(String, Schema)> = Vec::new();
         while let Some(k) = map.next_key::<String>()? {
-            let v = if k == "examples" { map.next_value::<IgnoredAny>().map(|_| Schema::Other)? } else { map.next_value()? };
+            let v = map.next_value()?;
             match out.iter_mut().find(|(old, _)| *old == k) {
                 Some((_, old)) => *old = v,
                 None => out.push((k, v)),
@@ -177,6 +209,7 @@ impl Catalog {
             id: id.into(),
             components: root.get("components").pairs().iter().map(component).collect(),
             functions: root.get("functions").pairs().iter().map(function).collect(),
+            rules: Rulebook::parse(&root).map_err(|e| format!("a2ui: {e}"))?,
         })
     }
 }

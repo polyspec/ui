@@ -3,10 +3,12 @@
 
 mod canonical;
 mod catalog;
+mod check;
 mod core;
 pub mod layout;
 mod node;
 mod value;
+mod xid;
 
 /// deep runs one step down into something that nests, on more stack when little is left: no depth of the input ends the program.
 pub(crate) fn deep<T>(step: impl FnOnce() -> T) -> T {
