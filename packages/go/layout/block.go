@@ -2,8 +2,6 @@ package layout
 
 import "math"
 
-func (n *Node) grid(in input) output { return n.block(in) }
-
 // strut is a set of margins that collapse into one: the largest, less the largest negative one.
 type strut struct{ up, down float64 }
 

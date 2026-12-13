@@ -55,13 +55,7 @@ type Style struct {
 	Ratio                                     float64
 	Order                                     int
 	TextAlign                                 string
-	Grid                                      *GridStyle
-}
-
-// GridStyle holds the CSS text of the grid properties.
-type GridStyle struct {
-	Columns, Rows, Areas, AutoColumns, AutoRows, Flow string
-	ColumnStart, ColumnEnd, RowStart, RowEnd          string
+	grid                                      *gridStyle
 }
 
 // Initial is the style of an element that says nothing.
@@ -128,12 +122,14 @@ func (s *Style) Set(name, value string) error {
 			return length(&s.Border[e.axis][e.side])
 		}
 	}
-	grid := func() *GridStyle {
-		if s.Grid == nil {
-			s.Grid = &GridStyle{}
+	grid := func() *gridStyle {
+		if s.grid == nil {
+			s.grid = &gridStyle{}
 		}
-		return s.Grid
+		return s.grid
 	}
+	tracks := func(to *trackList, value string) (err error) { *to, err = parseTracks(value); return }
+	place := func(to *spot) (err error) { *to, err = parseSpot(value); return }
 	switch name {
 	case "display":
 		s.Display = value
@@ -212,25 +208,23 @@ func (s *Style) Set(name, value string) error {
 	case "text-align":
 		s.TextAlign = value
 	case "grid-template-columns":
-		grid().Columns = value
+		return tracks(&grid().template[X], value)
 	case "grid-template-rows":
-		grid().Rows = value
-	case "grid-template-areas":
-		grid().Areas = value
+		return tracks(&grid().template[Y], value)
 	case "grid-auto-columns":
-		grid().AutoColumns = value
+		return tracks(&grid().auto[X], value)
 	case "grid-auto-rows":
-		grid().AutoRows = value
+		return tracks(&grid().auto[Y], value)
 	case "grid-auto-flow":
-		grid().Flow = value
+		grid().column, grid().dense = strings.Contains(value, "column"), strings.Contains(value, "dense")
 	case "grid-column-start":
-		grid().ColumnStart = value
+		return place(&grid().start[X])
 	case "grid-column-end":
-		grid().ColumnEnd = value
+		return place(&grid().end[X])
 	case "grid-row-start":
-		grid().RowStart = value
+		return place(&grid().start[Y])
 	case "grid-row-end":
-		grid().RowEnd = value
+		return place(&grid().end[Y])
 	default:
 		return fmt.Errorf("layout: the property '%s' is not known", name)
 	}

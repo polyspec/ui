@@ -32,6 +32,7 @@ type item struct {
 	own            pair    // the sizes of the style, without the ratio
 	cross          float64 // the used cross size
 	baseline       float64
+	line           float64 // from the start of the cross axis to what the baseline alignment brings together
 	at             pair
 }
 
@@ -171,9 +172,6 @@ func (c *flexer) collect(room pair) {
 		if i.align == "" || i.align == "auto" {
 			i.align = c.Style.AlignItems
 		}
-		if c.main == Y && i.align == "baseline" {
-			i.align = "left" // a column has no common baseline, and Chrome puts the boxes at the left
-		}
 		i.align = c.selfWord(n, i.align, o, "stretch")
 		if n.Style.Ratio > 0 && c.stretches(i) {
 			plain := plain(n, c.percent)
@@ -262,7 +260,7 @@ func (c *flexer) childRoom(room float64, i *item, axis int) float64 {
 
 func (c *flexer) stretches(i *item) bool {
 	o := c.over
-	return i.align == "stretch" && !i.auto[o][0] && !i.auto[o][1] && !known(i.own[o])
+	return i.align == "stretch" && i.Style.Size[o].Unit <= Auto && !i.auto[o][0] && !i.auto[o][1] && !known(i.own[o])
 }
 
 // selfWord is word for an item, whose own writing may run the other way.
@@ -387,7 +385,11 @@ func (c *flexer) contentMain(room pair) float64 {
 			if s.Grow == 0 {
 				high = atMost(i.base, high)
 			}
-			sum += clamp(size, low, high) + i.margin.sum()[m]
+			size = clamp(size, low, high) + i.margin.sum()[m]
+			sum += size
+			if c.wrap && m == X {
+				longest = math.Max(longest, size) // no box is narrower than its widest item
+			}
 		}
 		longest = math.Max(longest, sum)
 	}
@@ -502,9 +504,15 @@ func (c *flexer) crossSizes(room pair) {
 			if o == Y && c.flip[Y] {
 				i.baseline = i.cross - i.baseline // from the start of the axis, as every place here
 			}
+			// What a column aligns is the left edge of its items.
+			if i.line = i.baseline; o == X {
+				if i.line = 0; c.flip[X] {
+					i.line = i.cross
+				}
+			}
 			if c.aligned(i) {
-				above = math.Max(above, i.baseline+i.margin[o][0])
-				below = math.Max(below, i.cross-i.baseline+i.margin[o][1])
+				above = math.Max(above, i.line+i.margin[o][0])
+				below = math.Max(below, i.cross-i.line+i.margin[o][1])
 			} else {
 				l.cross = math.Max(l.cross, i.cross+i.margin.sum()[o])
 			}
@@ -524,7 +532,7 @@ func (c *flexer) crossSizes(room pair) {
 
 // aligned says whether an item stands on the baseline of its line.
 func (c *flexer) aligned(i *item) bool {
-	return i.align == "baseline" && c.main == X && !i.auto[Y][0] && !i.auto[Y][1]
+	return i.align == "baseline" && !i.auto[c.over][0] && !i.auto[c.over][1]
 }
 
 func (c *flexer) stretchLines(total float64) {
@@ -636,7 +644,7 @@ func (c *flexer) alignItems() {
 				at += free
 			case a || b:
 			case c.aligned(i):
-				at = l.baseline - i.baseline
+				at = l.baseline - i.line
 			default:
 				first, _ := c.spread(i.align, o, free, 1)
 				at += first

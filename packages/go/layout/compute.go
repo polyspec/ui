@@ -360,6 +360,9 @@ func (n *Node) outer(in input) (f frame, size pair) {
 func (n *Node) leaf(in input) output {
 	f, size := n.outer(in)
 	size = n.fill(&f, size)
+	if n.Measure != nil && n.Style.Ratio > 0 && n.Style.Display == "block" && known(size[X]) && !known(in.known[Y]) && !known(f.size[Y]) {
+		size[Y] = unknown // the content may need more than the ratio gives
+	}
 	if known(size[X]) && known(size[Y]) && n.Measure == nil {
 		return output{size: size, baseline: unknown}
 	}
@@ -397,9 +400,12 @@ func (n *Node) leaf(in input) output {
 	if n.Style.Ratio > 0 && !known(in.known[Y]) && !known(f.size[Y]) {
 		tied := n.ratio(&f, X, size[X])
 		if n.Style.Display == "block" && !hides(n.Style.Overflow[Y]) {
-			tied = math.Max(tied, size[Y]) // a block is never lower than its content
+			own := plain(n, in.parent)
+			tied = math.Max(clamp(tied, f.min[Y], f.max[Y]), h+f.inset[Y]) // a block is never lower than its content
+			size[Y] = clamp(tied, own.min[Y], own.max[Y])
+		} else {
+			size[Y] = clamp(tied, f.min[Y], f.max[Y])
 		}
-		size[Y] = clamp(tied, f.min[Y], f.max[Y])
 	}
 	return output{size: size, baseline: first + f.border[Y][0] + f.padding[Y][0]}
 }
