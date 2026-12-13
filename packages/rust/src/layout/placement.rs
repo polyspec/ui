@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::ops::Range;
 
 use super::compute::Node;
 use super::grid::{Cell, Gridder};
@@ -55,71 +54,39 @@ fn spots(a: Spot, b: Spot, n: isize) -> (isize, isize, bool) {
     }
 }
 
-/// Stop names the items that look for a place in the same way. Places only fill up, so the next one of them goes on where the last one
-/// came to stand, and finds what it would find from the beginning.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct Stop {
-    placed: [bool; 2],
-    from: isize,
-    span: [isize; 2],
-}
-
-/// Placer gives every item its tracks. main is the axis that fills first.
+/// Placer is GridPlacement: it gives every item its tracks. main is the axis that fills first, over the one of the lines.
 struct Placer {
     main: usize,
     over: usize,
     dense: bool,
-    /// Where those stand that have a place, by their first track in the other axis.
-    taken: Vec<[Range<isize>; 2]>,
-    /// The largest span among them in that axis.
-    longest: isize,
-    stops: HashMap<Stop, [isize; 2]>,
+    /// Those that stand, by the place where they begin.
+    taken: Vec<Standing>,
     // The tracks of the main axis.
     first: isize,
     last: isize,
-    /// The first track of the other one.
+    /// The first line.
     low: isize,
 }
 
-fn area(c: &Cell) -> [Range<isize>; 2] {
-    [X, Y].map(|a| c.from[a]..c.from[a] + c.span[a])
+/// Point is a place in the order of the lines, and in a line of the tracks.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Point {
+    line: isize,
+    spot: isize,
+}
+
+/// Standing is the place of an item: where it begins, and the first place from which it is not in the way any more, which is its end on
+/// its last line.
+#[derive(Clone, Copy)]
+struct Standing {
+    start: Point,
+    end: Point,
 }
 
 impl Placer {
-    fn mark(&mut self, c: &mut Cell) {
-        c.placed = [true; 2];
-        self.taken.insert(self.behind(c.from[self.over]), area(c));
-        self.longest = self.longest.max(c.span[self.over]);
-    }
-
-    /// behind gives the number of items that begin before a line or at it.
-    fn behind(&self, line: isize) -> usize {
-        self.taken.partition_point(|t| t[self.over].start <= line)
-    }
-
-    /// blocks gives the area that stands where an item wants to.
-    fn blocks(&self, c: &Cell) -> Option<&[Range<isize>; 2]> {
-        let own = area(c);
-        let near = self.behind(own[self.over].start - self.longest)..self.behind(own[self.over].end - 1);
-        self.taken[near].iter().find(|t| [X, Y].iter().all(|a| t[*a].start < own[*a].end && own[*a].start < t[*a].end))
-    }
-
-    /// seek moves an item along an axis until it stands free.
-    fn seek(&mut self, c: &mut Cell, axis: usize, from: isize) {
-        c.from[axis] = from;
-        while let Some(t) = self.blocks(c) {
-            c.from[axis] = t[axis].end;
-        }
-        self.mark(c);
-    }
-
-    /// resume gives the place where an item begins to look when no order holds it.
-    fn resume(&self, c: &Cell) -> (Stop, [isize; 2]) {
-        let from = [X, Y].into_iter().find(|a| c.placed[*a]).map_or(0, |a| c.from[a]);
-        let key = Stop { placed: c.placed, from, span: c.span };
-        let mut first = [self.first; 2];
-        first[self.over] = self.low;
-        (key, *self.stops.get(&key).unwrap_or(&first))
+    fn standing(&self, c: &Cell) -> Standing {
+        let start = Point { line: c.from[self.over], spot: c.from[self.main] };
+        Standing { start, end: Point { line: start.line + c.span[self.over] - 1, spot: start.spot + c.span[self.main] } }
     }
 
     fn named(&mut self, cells: &mut [Cell], explicit: [isize; 2]) {
@@ -139,60 +106,140 @@ impl Placer {
                 self.low = self.low.min(c.from[self.over]);
             }
             if c.placed == [true; 2] {
-                self.mark(c);
+                self.taken.push(self.standing(c));
             }
         }
         for c in cells {
             self.last = self.last.max(self.first + c.span[m]);
         }
+        self.taken.sort_by_key(|t| t.start);
     }
 
     fn locked(&mut self, cells: &mut [Cell]) {
         let (m, over, mut ends) = (self.main, self.over, HashMap::new());
         for c in cells.iter_mut().filter(|c| c.placed[over] && !c.placed[m]) {
-            let line = c.from[self.over];
-            let (key, from) = self.resume(c);
-            let at = if self.dense { from[m] } else { *ends.get(&line).unwrap_or(&from[m]) };
-            self.seek(c, m, at);
+            let line = c.from[over];
+            let mut u = Cursor::begin(self);
+            u.at.line = line;
+            if let Some(end) = ends.get(&line).filter(|_| !self.dense) {
+                u.at.spot = *end;
+            }
+            u.fit(self, c);
             let end = c.from[m] + c.span[m];
             ends.insert(line, end);
-            self.stops.insert(key, c.from);
             self.last = self.last.max(end);
         }
     }
 
     fn others(&mut self, cells: &mut [Cell]) {
-        let (mut at, mut line) = (self.first, self.low);
+        let (mut u, mut last) = (Cursor::begin(self), None);
         for c in cells.iter_mut().filter(|c| c.placed != [true; 2]) {
-            let (key, from) = self.resume(c);
-            if self.dense {
-                (at, line) = (from[self.main], from[self.over]);
+            // From the beginning, an item like the one before it would come to where that one stands, and go on from there.
+            if self.dense && last != Some(c.span) {
+                u = Cursor::begin(self);
             }
+            last = Some(c.span).filter(|_| !c.placed[self.main]);
             if c.placed[self.main] {
-                if !self.dense && c.from[self.main] < at {
-                    line += 1;
-                }
-                self.seek(c, self.over, line);
-            } else {
-                self.flow(c, at, line);
+                u.to(c.from[self.main]);
             }
-            (at, line) = (c.from[self.main], c.from[self.over]);
-            self.stops.insert(key, c.from);
+            u.fit(self, c);
+        }
+    }
+}
+
+/// Cursor is AutoPlacementCursor. It moves forward only. When a line is full it leaps to the line where the first of the items beside it
+/// ends, and may so pass a free place, as browsers do.
+struct Cursor {
+    at: Point,
+    first: isize,
+    /// The first of the taken that begins after the cursor.
+    next: usize,
+    /// Those that reach into the line of the cursor; the one that ends first is the last.
+    beside: Vec<Standing>,
+    leaps: bool,
+}
+
+impl Cursor {
+    fn begin(p: &Placer) -> Cursor {
+        Cursor { at: Point { line: p.low, spot: p.first }, first: p.first, next: 0, beside: Vec::new(), leaps: true }
+    }
+
+    /// fit moves the cursor to a place where an item fits, and places it there.
+    fn fit(&mut self, p: &mut Placer, c: &mut Cell) {
+        let (span, held) = (c.span[p.main], c.placed[p.main]);
+        // An item with a line of its own may stand behind the last track.
+        let most = if c.placed[p.over] { p.last } else { p.last - span };
+        if self.at.spot > most {
+            self.leap(!held);
+        }
+        loop {
+            self.update(p);
+            let own = self.at.spot;
+            let full = |spot: isize| spot > most || held && spot != own;
+            // Moves the spot behind an item that is in the way.
+            let pass = |spot: isize, t: &Standing| if spot < t.end.spot && t.start.spot < spot + span { t.end.spot } else { spot };
+            let mut spot = own;
+            for t in &self.beside {
+                spot = pass(spot, t);
+                if full(spot) {
+                    break;
+                }
+            }
+            if spot == own {
+                let (line, end) = (self.at.line, self.at.line + c.span[p.over]);
+                for t in p.taken[self.next..].iter().take_while(|t| t.start.line < end).filter(|t| line <= t.end.line) {
+                    spot = pass(spot, t);
+                    if full(spot) {
+                        break;
+                    }
+                }
+            }
+            if spot == own {
+                break;
+            }
+            if full(spot) { self.leap(!held) } else { self.to(spot) }
+        }
+        (c.from[p.main], c.from[p.over], c.placed) = (self.at.spot, self.at.line, [true; 2]);
+        let standing = p.standing(c);
+        p.taken.insert(self.next, standing);
+        self.to(standing.end.spot);
+        self.update(p);
+    }
+
+    /// update forgets the items beside the cursor that have ended, and adds those that have begun.
+    fn update(&mut self, p: &Placer) {
+        while let Some(t) = self.beside.last().filter(|t| self.at >= t.end) {
+            self.leaps &= self.at.line != t.end.line;
+            self.beside.pop();
+        }
+        while let Some(t) = p.taken.get(self.next).filter(|t| t.start <= self.at) {
+            self.leaps &= self.at.line > t.end.line;
+            if self.at < t.end {
+                let at = self.beside.partition_point(|b| b.end >= t.end);
+                self.beside.insert(at, *t);
+            }
+            self.next += 1;
         }
     }
 
-    /// flow places an item at the next free place, line after line.
-    fn flow(&mut self, c: &mut Cell, mut at: isize, mut line: isize) {
-        loop {
-            if at + c.span[self.main] > self.last {
-                (at, line) = (self.first, line + 1);
-            }
-            (c.from[self.main], c.from[self.over]) = (at, line);
-            match self.blocks(c) {
-                Some(t) => at = t[self.main].end,
-                None => return self.mark(c),
-            }
+    /// to moves to a spot, and to the next line when the spot lies behind.
+    fn to(&mut self, spot: isize) {
+        if spot < self.at.spot {
+            self.at.line += 1;
         }
+        self.at.spot = spot;
+    }
+
+    /// leap moves to the next line that may have room.
+    fn leap(&mut self, back: bool) {
+        self.at.line += 1;
+        if let Some(t) = self.beside.last().filter(|_| self.leaps) {
+            self.at.line = t.end.line + 1;
+        }
+        if back {
+            self.at.spot = self.first;
+        }
+        self.leaps = true;
     }
 }
 
@@ -201,8 +248,7 @@ impl Gridder<'_> {
     pub(super) fn auto_place(&mut self) {
         let (column, dense) = self.node.style.grid.as_ref().map_or((false, false), |g| (g.column, g.dense));
         let (main, over) = if column { (Y, X) } else { (X, Y) };
-        let mut p =
-            Placer { main, over, dense, taken: Vec::new(), longest: 0, stops: HashMap::new(), first: 0, last: self.explicit[main], low: 0 };
+        let mut p = Placer { main, over, dense, taken: Vec::new(), first: 0, last: self.explicit[main], low: 0 };
         p.named(&mut self.cells, self.explicit);
         p.locked(&mut self.cells);
         p.others(&mut self.cells);

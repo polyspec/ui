@@ -277,7 +277,7 @@ func byFactor(space float64, tracks []*track) []float64 {
 	}
 	for i, t := range tracks {
 		extra[i] = space
-		if f := t.factor(); f < sum {
+		if f := t.factor(); float32(sum-f) >= tiny {
 			extra[i] = math.Trunc(float64(float32(float32(float32(space*64)*f)/sum))) / 64
 			sum = float32(sum - f)
 		} else {
@@ -358,7 +358,7 @@ func (z *sizing) stretch() {
 // flex gives the flexible tracks their size.
 func (z *sizing) flex() {
 	all, fr := z.open(), float32(0)
-	if z.space == minContent || !crosses(all) {
+	if z.space == minContent || !crosses(all) || definite(z.space) && z.left(z.space, all) <= 0 {
 		return
 	}
 	if z.space == maxContent {
@@ -372,7 +372,7 @@ func (z *sizing) flex() {
 			continue
 		}
 		share := float32(float32(fr*t.factor()) + left)
-		if size := math.Floor(float64(share) + tiny); size >= t.base*64 {
+		if size := math.Floor(float64(float32(share + tiny))); size >= t.base*64 {
 			t.base, left = size/64, max(0, float32(share-float32(size)))
 		}
 	}
@@ -403,34 +403,42 @@ func (z *sizing) freeFraction(all []*track) (fr float32) {
 	return fr
 }
 
-// tiny is the step between 1 and the next number, which browsers add before they round a track down.
-const tiny = 0x1p-52
+// tiny is the step between 1 and the next number of 32 bits, which browsers add before they round a track down.
+const tiny = 0x1p-23
 
-// fraction gives the size of 1fr when tracks fill a room.
+// fraction is FindFrSize: the size of 1fr when tracks fill a room. A track that would become smaller than it is takes no part.
 // Browsers do this in numbers of 32 bits and in steps of 1/64 px. Every operation here rounds as theirs does: the conversions
 // keep the compiler from joining two operations into one.
 func fraction(tracks []*track, room float64) float32 {
-	fixed := map[*track]bool{}
-	for {
-		left, sum := room, float32(0)
-		for _, t := range tracks {
-			if t.flexible() && !fixed[t] {
-				sum = float32(sum + t.factor())
-			} else {
-				left -= t.base
-			}
-		}
-		fr := float32(float32(positive(left)*64) / max(sum, 1))
-		before := len(fixed)
-		for _, t := range tracks {
-			if t.flexible() && float64(float32(fr*t.factor())) < t.base*64-epsilon {
-				fixed[t] = true
-			}
-		}
-		if len(fixed) == before {
-			return fr
+	var open []*track
+	sum := float32(0)
+	for _, t := range tracks {
+		if t.flexible() && t.factor() > 0 {
+			open, sum = append(open, t), float32(sum+t.factor())
+		} else {
+			room -= t.base
 		}
 	}
+	steps := func(v float64) float32 { return float32(v * 64) }
+	sort.SliceStable(open, func(a, b int) bool {
+		return float32(steps(open[a].base)*open[b].factor()) > float32(steps(open[b].base)*open[a].factor())
+	})
+	for room > 0 && len(open) > 0 {
+		sum = max(sum, 1)
+		n := 0
+		for n < len(open) && float32(open[n].factor()*steps(room)) < float32(steps(open[n].base)*sum) {
+			n++
+		}
+		if n == 0 {
+			return float32(steps(room) / sum)
+		}
+		for _, t := range open[:n] {
+			sum = float32(sum - t.factor())
+			room -= t.base
+		}
+		open = open[n:]
+	}
+	return 0
 }
 
 // crossOf gives the size of the area of an item in the other axis. Before the rows are sized, those with a fixed size are known.

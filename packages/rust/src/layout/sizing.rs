@@ -257,7 +257,7 @@ impl<'a> Sizing<'a> {
         let mut extra = Vec::with_capacity(tracks.len());
         for k in tracks {
             let (factor, mut part) = (self.list[*k].factor(), space);
-            if factor < sum {
+            if sum - factor >= TINY {
                 part = f64::from((space * 64.0) as f32 * factor / sum).trunc() / 64.0;
                 sum -= factor;
             } else {
@@ -324,14 +324,14 @@ impl<'a> Sizing<'a> {
     /// flex gives the flexible tracks their size.
     fn flex(&mut self) {
         let all = self.open();
-        if self.space == MIN_CONTENT || !self.crosses(&all) {
+        if self.space == MIN_CONTENT || !self.crosses(&all) || definite(self.space) && self.left(self.space, &all) <= 0.0 {
             return;
         }
         let fr = if self.space == MAX_CONTENT { self.free_fraction(&all) } else { self.fraction(&all, self.space - self.gaps(&all)) };
         let mut left = 0f32; // what rounding has cut from the tracks before
         for t in self.list.iter_mut().filter(|t| !t.empty && t.flexible()) {
             let share = fr * t.factor() + left;
-            let size = (f64::from(share) + TINY).floor();
+            let size = f64::from(share + TINY).floor();
             if size >= t.base * 64.0 {
                 (t.base, left) = (size / 64.0, (share - size as f32).max(0.0));
             }
@@ -351,32 +351,34 @@ impl<'a> Sizing<'a> {
         fr
     }
 
-    /// fraction gives the size of 1fr when tracks fill a room.
+    /// fraction is FindFrSize: the size of 1fr when tracks fill a room. A track that would become smaller than it is takes no part.
     /// Browsers do this in numbers of 32 bits and in steps of 1/64 px, and every operation here rounds as theirs does.
-    fn fraction(&self, tracks: &[usize], room: f64) -> f32 {
-        let mut fixed = vec![false; tracks.len()];
-        loop {
-            let (mut left, mut sum) = (room, 0f32);
-            for (k, fixed) in tracks.iter().zip(&fixed) {
-                let t = &self.list[*k];
-                if t.flexible() && !fixed {
-                    sum += t.factor();
-                } else {
-                    left -= t.base;
-                }
-            }
-            let fr = (positive(left) * 64.0) as f32 / sum.max(1.0);
-            let mut more = false;
-            for (k, fixed) in tracks.iter().zip(&mut fixed) {
-                let t = &self.list[*k];
-                if !*fixed && t.flexible() && f64::from(fr * t.factor()) < t.base * 64.0 - EPSILON {
-                    (*fixed, more) = (true, true);
-                }
-            }
-            if !more {
-                return fr;
+    fn fraction(&self, tracks: &[usize], mut room: f64) -> f32 {
+        let (mut open, mut sum) = (Vec::new(), 0f32);
+        for t in tracks.iter().map(|k| &self.list[*k]) {
+            if t.flexible() && t.factor() > 0.0 {
+                open.push(t);
+                sum += t.factor();
+            } else {
+                room -= t.base;
             }
         }
+        let steps = |v: f64| (v * 64.0) as f32;
+        open.sort_by(|a, b| (steps(b.base) * a.factor()).total_cmp(&(steps(a.base) * b.factor())));
+        let mut open = &open[..];
+        while room > 0.0 && !open.is_empty() {
+            sum = sum.max(1.0);
+            let n = open.iter().take_while(|t| t.factor() * steps(room) < steps(t.base) * sum).count();
+            if n == 0 {
+                return steps(room) / sum;
+            }
+            for t in &open[..n] {
+                sum -= t.factor();
+                room -= t.base;
+            }
+            open = &open[n..];
+        }
+        0.0
     }
 
     /// cross_of gives the size of the area of an item in the other axis. Before the rows are sized, those with a fixed size are known.
@@ -446,4 +448,4 @@ impl<'a> Sizing<'a> {
 }
 
 /// The step between 1 and the next number, which browsers add before they round a track down.
-const TINY: f64 = f64::EPSILON;
+const TINY: f32 = f32::EPSILON;

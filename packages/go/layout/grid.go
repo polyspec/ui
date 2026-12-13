@@ -185,9 +185,16 @@ func (g *gridder) spread(axis int) alignment {
 // implicit adds the tracks that the items need besides the explicit ones.
 func (g *gridder) implicit() {
 	for a := range g.tracks {
-		low, high := 0, g.explicit[a]
+		explicit, low := g.explicit[a], 0
 		for _, c := range g.cells {
-			low, high = min(low, c.from[a]), max(high, c.from[a]+c.span[a])
+			low = min(low, c.from[a])
+		}
+		high := low // the line where the last item or the last explicit track ends
+		if explicit > 0 {
+			high = explicit
+		}
+		for _, c := range g.cells {
+			high = max(high, c.from[a]+c.span[a])
 		}
 		pattern := g.Style.gridded().auto[a].before
 		var part []track
@@ -200,11 +207,15 @@ func (g *gridder) implicit() {
 			part = []track{{low: Length{Unit: Auto}, high: Length{Unit: Auto}}}
 		}
 		runs := g.runs[a]
-		if low < 0 {
-			runs = append([]run{{tracks: part, count: -low, phase: (low%len(part) + len(part)) % len(part)}}, runs...)
+		last := 0 // where the tracks before the explicit ones end: without explicit ones these are all
+		if explicit == 0 {
+			last = high
 		}
-		if high > g.explicit[a] {
-			runs = append(runs, run{tracks: part, count: high - g.explicit[a]})
+		if low < last {
+			runs = append([]run{{tracks: part, count: last - low, phase: (low%len(part) + len(part)) % len(part)}}, runs...)
+		}
+		if explicit > 0 && high > explicit {
+			runs = append(runs, run{tracks: part, count: high - explicit})
 		}
 		for _, c := range g.cells {
 			c.from[a] -= low
@@ -403,9 +414,13 @@ func (n *Node) tied(stretched bool) bool {
 	if s.Size[X].Unit == Px || !part && !(stretched && s.Size[Y].Unit <= Auto) {
 		return false
 	}
+	return s.Ratio > 0 || n.follows()
+}
+
+// follows says whether the width that the content wants follows from the height of the box.
+func (n *Node) follows() bool {
+	s := &n.Style
 	switch {
-	case s.Ratio > 0:
-		return true
 	case s.flexes() && s.column() && s.wraps():
 		return n.Measure != nil || slices.ContainsFunc(n.Children, flows) // columns that break
 	case !s.grids():

@@ -161,7 +161,7 @@ func (t *track) stretches() bool { return !t.empty && t.high.Unit <= Auto && t.f
 func (t *track) flexible() bool  { return t.high.Unit == Fraction }
 
 // factor gives the flex factor of all tracks that this one stands for.
-func (t *track) factor() float32 { return float32(t.high.Value) * float32(t.count) }
+func (t *track) factor() float32 { return float32(float32(t.high.Value) * float32(t.count)) }
 
 // intrinsic says whether the content decides the length, and for a track one of its two.
 func intrinsic(l Length) bool { return l.Unit <= Auto || l.Unit == MinContent || l.Unit == MaxContent }

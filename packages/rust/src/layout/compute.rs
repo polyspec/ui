@@ -4,7 +4,7 @@ use std::rc::Rc;
 use super::align::Direction;
 use super::block::Strut;
 use super::number::*;
-use super::space::{Space, Way};
+use super::space::{Space, Span, Way};
 use super::style::{Length, Style, X, Y, lengths, resolve};
 use crate::deep;
 
@@ -22,6 +22,8 @@ pub struct Node {
     place: Cell<[f64; 4]>,
     /// What was computed since the last change.
     known: RefCell<Vec<Answer>>,
+    /// The widths that the content wants, as they were first asked, and whether they follow from the height.
+    pub(super) widths: Cell<Option<(Span, bool)>>,
     /// The box around the own text, when that is an item.
     text: OnceCell<Box<Node>>,
 }
@@ -194,6 +196,7 @@ impl Node {
 
     fn forget(&mut self) {
         self.known.get_mut().clear();
+        self.widths.set(None);
         if let (Some(text), Some(measure)) = (self.text.get_mut(), &self.measure) {
             (text.style.rtl, text.measure) = (self.style.rtl, Some(measure.clone()));
             text.forget();

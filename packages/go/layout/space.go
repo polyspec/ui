@@ -245,8 +245,33 @@ func (n *Node) contribution(f *frame, s space) span {
 	return span{clamp(out.least, least, most), clamp(out.most, least, most)}
 }
 
-// contentWidths asks the layout of the content for its widths, with the height that it sees.
+// contentWidths asks the layout of the content for its widths, with the height that it sees. As in browsers, a box whose widths do not
+// follow from its height keeps the first answer, even when another height would give a grid another number of rows.
 func (n *Node) contentWidths(f *frame, s space, height float64) span {
+	if w := &n.widths; n.keepsWidths() {
+		if !w.asked {
+			w.asked, w.follows = true, n.follows()
+			w.span = n.askWidths(f, s, height)
+		}
+		if !w.follows {
+			return w.span
+		}
+	}
+	return n.askWidths(f, s, height)
+}
+
+// keepsWidths is CanUseCachedIntrinsicInlineSizes: no percentage of the width of the parent counts inside.
+func (n *Node) keepsWidths() bool {
+	s := &n.Style
+	for a := range s.Padding {
+		if s.Padding[a][0].Unit == Percent || s.Padding[a][1].Unit == Percent {
+			return false
+		}
+	}
+	return !s.grids() || s.Min[X].Unit != Percent && s.Max[X].Unit != Percent && (s.Ratio == 0 || s.Min[Y].Unit != Percent && s.Max[Y].Unit != Percent)
+}
+
+func (n *Node) askWidths(f *frame, s space, height float64) span {
 	if s.open { // they are asked before the line has given the box its height, and browsers keep that answer
 		s.fixed[Y], s.room[Y], s.percent[Y] = false, unknown, unknown
 	}

@@ -13,8 +13,12 @@ type Node struct {
 	Measure             func(width float64) (w, h, baseline float64)
 	X, Y, Width, Height float64
 
-	known []answer // what was computed since the last change
-	text  *Node    // the box around the own text, when that is an item
+	known  []answer // what was computed since the last change
+	widths struct { // that the content wants, as it was first asked
+		span
+		asked, follows bool
+	}
+	text *Node // the box around the own text, when that is an item
 }
 
 // Scrollbar is the width that a scrolling axis takes from its box.
@@ -104,7 +108,7 @@ func Compute(root *Node, width, height float64) {
 }
 
 func (n *Node) forget() {
-	n.known = n.known[:0]
+	n.known, n.widths.asked = n.known[:0], false
 	if n.text != nil {
 		n.text.forget()
 	}

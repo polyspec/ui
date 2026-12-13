@@ -140,10 +140,13 @@ impl Node {
         if s.size[X].unit == Unit::Px || !part && !(stretched && s.size[Y].unit <= Unit::Auto) {
             return false;
         }
+        s.ratio > 0.0 || self.follows()
+    }
+
+    /// follows says whether the width that the content wants follows from the height of the box.
+    pub(super) fn follows(&self) -> bool {
+        let s = &self.style;
         let mut inside = self.children.iter().filter(|c| c.flows());
-        if s.ratio > 0.0 {
-            return true;
-        }
         if s.flexes() && s.column() && s.wraps() {
             return self.measure.is_some() || inside.next().is_some(); // columns that break
         }
@@ -291,16 +294,19 @@ impl<'a> Gridder<'a> {
         for a in [X, Y] {
             let explicit = self.explicit[a];
             let low = self.cells.iter().map(|c| c.from[a]).fold(0, isize::min);
-            let high = self.cells.iter().map(|c| c.from[a] + c.span[a]).fold(explicit, isize::max);
+            let first = if explicit > 0 { explicit } else { low };
+            // The line where the last item or the last explicit track ends.
+            let high = self.cells.iter().map(|c| c.from[a] + c.span[a]).fold(first, isize::max);
             let style = self.node.style.grid.as_ref();
             let pattern: Vec<Track> = style.map_or(Vec::new(), |g| g.auto[a].before.iter().flat_map(|r| r.tracks.clone()).collect());
             let tracks = if pattern.is_empty() { plain.to_vec() } else { pattern };
             let mut runs = std::mem::take(&mut self.runs[a]);
-            if low < 0 {
+            let last = if explicit > 0 { 0 } else { high }; // without explicit tracks the ones before them are all
+            if low < last {
                 let phase = low.rem_euclid(tracks.len() as isize) as usize;
-                runs.insert(0, Run { tracks: tracks.clone(), count: -low as usize, phase, fit: false });
+                runs.insert(0, Run { tracks: tracks.clone(), count: (last - low) as usize, phase, fit: false });
             }
-            if high > explicit {
+            if explicit > 0 && high > explicit {
                 runs.push(Run { tracks, count: (high - explicit) as usize, phase: 0, fit: false });
             }
             self.cells.iter_mut().for_each(|c| c.from[a] -= low);

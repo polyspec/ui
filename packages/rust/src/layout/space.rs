@@ -245,8 +245,33 @@ impl Node {
         out.within(least, most)
     }
 
-    /// content_widths asks the layout of the content for its widths, with the height that it sees.
+    /// content_widths asks the layout of the content for its widths, with the height that it sees. As in browsers, a box whose widths do
+    /// not follow from its height keeps the first answer, even when another height would give a grid another number of rows.
     fn content_widths(&self, f: &Frame, s: &Space, height: f64) -> Span {
+        if !self.keeps_widths() {
+            return self.ask_widths(f, s, height);
+        }
+        match self.widths.get() {
+            Some((widths, false)) => widths,
+            Some(_) => self.ask_widths(f, s, height),
+            None => {
+                let widths = self.ask_widths(f, s, height);
+                self.widths.set(Some((widths, self.follows())));
+                widths
+            }
+        }
+    }
+
+    /// keeps_widths is CanUseCachedIntrinsicInlineSizes: no percentage of the width of the parent counts inside.
+    fn keeps_widths(&self) -> bool {
+        let (s, part) = (&self.style, |l: &Length| l.unit == Unit::Percent);
+        if s.padding.iter().flatten().any(part) {
+            return false;
+        }
+        !s.grids() || !part(&s.min[X]) && !part(&s.max[X]) && (s.ratio == 0.0 || !part(&s.min[Y]) && !part(&s.max[Y]))
+    }
+
+    fn ask_widths(&self, f: &Frame, s: &Space, height: f64) -> Span {
         let mut s = *s;
         if s.open {
             // They are asked before the line has given the box its height, and browsers keep that answer.
