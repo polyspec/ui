@@ -96,8 +96,8 @@ func (n *Node) flex(in input) output {
 func (n *Node) flexer(in input) (*flexer, pair) {
 	s := &n.Style
 	c := &flexer{Node: n, in: in, wrap: s.wraps()}
-	f, size := n.outer(in)
-	c.frame, size = f, n.fill(&f, size)
+	var size pair
+	c.frame, size = n.outer(in)
 	if s.column() {
 		c.main = Y
 	}
@@ -248,7 +248,7 @@ func (c *flexer) mainSizes(i *item) {
 				size = unknown
 			}
 		}
-		content := unknown
+		var content float64
 		if m == X {
 			if content = across(false).least; style.Ratio > 0 {
 				content = math.Max(content, across(true).least)
@@ -280,10 +280,8 @@ func (c *flexer) breakLines(room pair) {
 	m := c.main
 	c.lines = nil
 	limit := room[m]
-	if m == Y && c.in.exact {
+	if m == Y {
 		limit = or(positive(c.in.extent-c.inset[Y]), maxContent)
-	} else if m == Y && (!known(c.inner[Y]) || c.in.again || c.in.loose[Y] && c.wide != nil) {
-		limit = or(c.mostHeight()-c.inset[Y], maxContent)
 	}
 	if !c.wrap || limit == maxContent {
 		c.lines = []*line{{items: c.items}}
@@ -304,12 +302,6 @@ func (c *flexer) breakLines(room pair) {
 	if l == nil {
 		c.lines = []*line{{}}
 	}
-}
-
-// mostHeight gives the height that the style allows, also when the parent has given another one or asks for the content alone.
-func (c *flexer) mostHeight() float64 {
-	own := plain(c.Node, c.in.parent)
-	return clamp(or(own.size[Y], own.max[Y]), own.min[Y], own.max[Y])
 }
 
 // fitted gives the width of the box from the least and the most that its content wants.
@@ -401,9 +393,6 @@ func (c *flexer) columnHeight(size, room pair) pair {
 	room = c.room(size)
 	if c.wrap && room[Y] != before {
 		c.breakLines(room)
-	}
-	if !known(size[X]) && !c.in.content {
-		size = c.fill(&c.frame, size)
 	}
 	return size
 }

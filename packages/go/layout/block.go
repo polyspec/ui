@@ -45,13 +45,12 @@ type stacker struct {
 func (n *Node) block(in input) output {
 	b := &stacker{Node: n, in: in, out: output{baseline: unknown}}
 	f, size := n.outer(in)
-	b.frame, size = f, n.fill(&f, size)
+	b.frame = f
 	if known(size[X]) && known(size[Y]) && !in.final && !in.baseline && !in.collapse && !in.natural {
 		return output{size: size, baseline: unknown}
 	}
 	if !known(size[X]) {
 		size[X] = b.limit(X, b.contentWidth())
-		size = n.fill(&f, size)
 	}
 	base := n.base(&f, in, size)
 	b.inner = pair{positive(size[X] - f.inset[X]), base[Y]}

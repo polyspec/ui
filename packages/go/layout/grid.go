@@ -82,14 +82,14 @@ func (n *Node) grid(in input) output {
 func (n *Node) gridder(in input) *gridder {
 	g := &gridder{Node: n, in: in}
 	f, size := n.outer(in)
-	g.frame, g.used = f, n.fill(&f, size)
+	g.frame, g.used = f, size
 	g.flip[X] = n.Style.RTL
 	g.padding, g.border, g.gutter = mirror(g.padding, g.flip), mirror(g.border, g.flip), mirror(g.gutter, g.flip)
 	for a := range g.area {
 		g.area[a] = positive(g.used[a] - g.inset[a])
 	}
 	g.percent = pair{g.area[X], n.base(&f, in, g.used)[Y]}
-	if in.loose[Y] && (in.exact || !known(f.size[Y])) && (in.exact || n.Style.Ratio == 0) {
+	if in.loose[Y] && true {
 		g.area[Y] = unknown // the content has decided the height, and does so again
 	}
 	for a := range g.gap {
@@ -361,7 +361,7 @@ func (n *Node) tied(stretched bool) bool {
 	case !slices.ContainsFunc(n.Children, func(c *Node) bool { return flows(c) && c.tied(true) }):
 		return false
 	}
-	g := n.gridder(input{known: pair{unknown, unknown}, parent: pair{unknown, unknown}, room: pair{maxContent, maxContent}, seen: unknown, exact: true})
+	g := n.gridder(input{known: pair{unknown, unknown}, parent: pair{unknown, unknown}, room: pair{maxContent, maxContent}, seen: unknown})
 	g.explicitTracks()
 	g.collect()
 	g.autoPlace()

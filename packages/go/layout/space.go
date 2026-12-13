@@ -248,7 +248,7 @@ func (n *Node) contribution(f *frame, s space) span {
 // contentWidths asks the layout of the content for its widths, with the height that it sees.
 func (n *Node) contentWidths(f *frame, s space, height float64) span {
 	_, most := n.heightLimits(f, s, false, unknown)
-	in := input{known: pair{unknown, height}, parent: s.percent, room: pair{minContent, maxContent}, content: true, exact: true, seen: height, extent: or(height, most)}
+	in := input{known: pair{unknown, height}, parent: s.percent, room: pair{minContent, maxContent}, content: true, seen: height, extent: or(height, most)}
 	in.parent[X] = or(in.parent[X], unknown)
 	least := n.compute(in).size[X]
 	in.room[X] = maxContent
@@ -264,7 +264,7 @@ func (n *Node) extent(f *frame, s space, width float64) float64 {
 // enter gives the content of a box its width and the height that it sees.
 func (n *Node) enter(f *frame, s space, in input) input {
 	width := n.width(f, s)
-	in.exact, in.parent = true, s.percent
+	in.parent = s.percent
 	in.seen, in.extent = n.before(f, s, width), n.extent(f, s, width)
 	in.known = pair{width, in.seen}
 	in.room = pair{width, or(in.seen, maxContent)}
