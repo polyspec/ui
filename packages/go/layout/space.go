@@ -247,8 +247,10 @@ func (n *Node) contribution(f *frame, s space) span {
 
 // contentWidths asks the layout of the content for its widths, with the height that it sees.
 func (n *Node) contentWidths(f *frame, s space, height float64) span {
-	_, most := n.heightLimits(f, s, false, unknown)
-	in := input{known: pair{unknown, height}, parent: s.percent, room: pair{minContent, maxContent}, content: true, seen: height, extent: or(height, most)}
+	if s.open { // they are asked before the line has given the box its height, and browsers keep that answer
+		s.fixed[Y], s.room[Y], s.percent[Y] = false, unknown, unknown
+	}
+	in := input{known: pair{unknown, height}, parent: s.percent, room: pair{minContent, maxContent}, content: true, seen: height, extent: n.extent(f, s, unknown)}
 	in.parent[X] = or(in.parent[X], unknown)
 	least := n.compute(in).size[X]
 	in.room[X] = maxContent
@@ -287,8 +289,25 @@ func (n *Node) lay(f *frame, s space, in input) (input, output) {
 	}
 	in.known[Y] = n.height(f, s, content, in.known[X])
 	out := n.compute(in)
-	in.known[Y] = out.size[Y]
+	in.known[Y], in.again = out.size[Y], in.loose[Y] && !s.fixed[Y]
 	return in, out
+}
+
+// relay is CalculateSizeBasedLayoutCacheStatusWithGeometry: a box that has been measured and gets the same size in its final space
+// keeps the layout of its measure, with what the children saw then.
+func (n *Node) relay(f *frame, s space, measured input) input {
+	width := n.width(f, s)
+	height := n.before(f, s, width)
+	loose := !known(height)
+	if loose {
+		height = n.height(f, s, n.inside(measured), width)
+	}
+	if loose == measured.loose[Y] && measured.known == (pair{width, height}) {
+		measured.again = loose
+		return measured
+	}
+	in, _ := n.lay(f, s, input{})
+	return in
 }
 
 // widthOutOfFlow is ComputeOofInlineDimensions. Where the height is given, the width is never less than the content needs, also

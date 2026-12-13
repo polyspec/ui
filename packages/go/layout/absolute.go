@@ -104,7 +104,7 @@ func (b *outOfFlow) measure(room pair) pair {
 	}
 	s.room[X], s.fixed[X] = b.widthOutOfFlow(&b.frame, s), true
 	in, _ := b.lay(&b.frame, s, input{})
-	in.final, in.again = true, in.loose[Y]
+	in.final = true
 	b.Node.compute(in)
 	return in.known
 }

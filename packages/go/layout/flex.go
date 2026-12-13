@@ -24,7 +24,7 @@ type item struct {
 	cross          float64 // the used cross size
 	line           float64 // from the start of the cross axis to what the baseline alignment brings together
 	at             pair
-	asked          float64 // the cross size under which the content gave the main size
+	measured       input // what gave the item its size in the other axis than the one the line shares
 }
 
 type line struct {
@@ -190,7 +190,7 @@ func (c *flexer) mainSizes(i *item) {
 	across := func(alone bool) span { return i.wants(f, child, alone) }
 	down := func(alone bool) float64 {
 		in := i.enter(f, child, input{})
-		if i.asked = in.known[X]; style.Ratio > 0 && !alone {
+		if style.Ratio > 0 && !alone {
 			return i.ratio(f, X, in.known[X])
 		}
 		height := i.inside(in)
@@ -535,7 +535,7 @@ func (c *flexer) crossSize(i *item) {
 		return
 	}
 	in, out := i.lay(&i.frame, s, input{baseline: c.in.baseline || c.in.final || c.aligned(i)})
-	i.cross = in.known[Y]
+	i.cross, i.measured = in.known[Y], in
 	c.stand(i, or(out.baseline, i.cross))
 }
 
@@ -662,19 +662,12 @@ func (c *flexer) autoMargins(l *line) {
 	}
 }
 
-// used gives the input of an item that has its final size. An item that keeps the size of its measure keeps its layout too, as
-// browsers do.
+// used gives the input of an item that has its final size.
 func (c *flexer) used(i *item, l *line) input {
-	if c.main == Y && i.open && i.cross == i.asked {
-		in, _ := i.lay(&i.frame, c.offer(i, true, unknown, unknown), input{})
-		if in.known == (pair{i.cross, i.target}) {
-			in.again = true
-			return in
-		}
+	if c.main == Y {
+		i.measured, _ = i.lay(&i.frame, c.offer(i, true, unknown, unknown), input{})
 	}
-	in, _ := i.lay(&i.frame, c.offer(i, i.open, i.target, l.cross), input{})
-	in.again = c.main == X && in.loose[Y]
-	return in
+	return i.relay(&i.frame, c.offer(i, i.open, i.target, l.cross), i.measured)
 }
 
 // finish lays out what is inside of the items, and turns their places into those of the screen.

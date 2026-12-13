@@ -140,8 +140,9 @@ func (b *stacker) close(height float64) {
 		b.out.through, b.out.above = true, b.pending
 	case b.above:
 		b.out.above = b.pending
-	case !b.collapse || b.bottom > 0 || firm:
+	case !b.collapse || b.bottom > 0:
 		b.y += b.pending.value()
+	case firm: // the height stands between the margins
 	case least <= b.y+b.inset[Y] && !(b.max[Y] < b.y+b.inset[Y]): // else a limit stands between the margins
 		b.out.below = b.pending
 	}
@@ -158,7 +159,7 @@ func (b *stacker) finish(size pair) {
 			b.outOfFlow(c.Node, size, y)
 			continue
 		}
-		c.in.final, c.in.again = true, c.in.loose[Y]
+		c.in.final = true
 		c.Node.compute(c.in)
 		used := c.in.known
 		free := b.inner[X] - used[X] - c.margin.sum()[X]

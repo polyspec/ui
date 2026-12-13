@@ -100,8 +100,8 @@ func (z *sizing) open() (out []*track) {
 	return out
 }
 
-func (z *sizing) left(tracks []*track) float64 {
-	left := z.space - z.gaps(tracks)
+func (z *sizing) left(room float64, tracks []*track) float64 {
+	left := room - z.gaps(tracks)
 	for _, t := range tracks {
 		left -= t.base
 	}
@@ -346,7 +346,7 @@ func (z *sizing) maximize() {
 	}
 	space := z.space
 	if definite(space) {
-		space = z.left(z.open())
+		space = z.left(z.space, z.open())
 	}
 	if space <= epsilon {
 		return
@@ -359,10 +359,15 @@ func (z *sizing) maximize() {
 
 // stretch gives what is still left to the automatic tracks.
 func (z *sizing) stretch() {
-	if !z.spread(z.axis).fills() || !definite(z.space) {
+	if !z.spread(z.axis).fills() || z.space == minContent {
 		return
 	}
-	free, count := positive(z.left(z.open())), 0
+	room, count := z.space, 0
+	if room == maxContent {
+		least, _ := z.available(z.axis)
+		room = orZero(least)
+	}
+	free := positive(z.left(room, z.open()))
 	for _, t := range z.open() {
 		if t.stretches() {
 			count += t.count

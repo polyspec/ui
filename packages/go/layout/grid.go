@@ -66,7 +66,7 @@ func (n *Node) grid(in input) output {
 		return output{size: g.used, baseline: unknown}
 	}
 	if in.natural {
-		return output{size: pair{g.used[X], g.filled(Y, g.sum(Y)+g.inset[Y])}, baseline: unknown}
+		return output{size: pair{g.used[X], g.sum(Y) + g.inset[Y]}, baseline: unknown}
 	}
 	if !known(g.area[Y]) {
 		g.closeRows()
@@ -89,7 +89,7 @@ func (n *Node) gridder(in input) *gridder {
 		g.area[a] = positive(g.used[a] - g.inset[a])
 	}
 	g.percent = pair{g.area[X], n.base(&f, in, g.used)[Y]}
-	if in.loose[Y] && true {
+	if in.loose[Y] {
 		g.area[Y] = unknown // the content has decided the height, and does so again
 	}
 	for a := range g.gap {
@@ -118,17 +118,10 @@ func (g *gridder) explicitTracks() {
 
 // repeats gives how often the tracks fit into the size, else into the largest size, or fill the least one.
 func (g *gridder) repeats(l *trackList, a int) int {
-	low, high := g.min[a], g.max[a]
-	if g.in.content {
-		f, s := plain(g.Node, g.in.parent), space{percent: g.in.parent}
-		low, high = f.min[a], f.max[a]
-		if a == X { // the limits of the height count through the ratio
-			low, high = g.widthLimits(&f, s, false, true, func(bool) span { return span{unknown, unknown} })
-		}
-	}
-	size, round := or(g.area[a], high-g.inset[a]), math.Floor
+	low, high := g.available(a)
+	size, round := or(g.area[a], high), math.Floor
 	if !known(size) {
-		size, round = low-g.inset[a], math.Ceil
+		size, round = low, math.Ceil
 	}
 	if !known(size) {
 		return 1
@@ -146,6 +139,17 @@ func (g *gridder) repeats(l *trackList, a int) int {
 	}
 	n := round(unit((size + g.gap[a] - fixed(l.before, 0) - fixed(l.after, 0)) / part))
 	return int(math.Max(1, math.Min(n, float64(maxTracks/len(l.repeat)))))
+}
+
+// available is ComputeAvailableSizes: the least and the most that the content box may have before its size is known.
+func (g *gridder) available(a int) (least, most float64) {
+	f, s := plain(g.Node, g.in.parent), space{percent: g.in.parent}
+	if a == X {
+		least, most = g.widthLimits(&f, s, false, true, func(bool) span { return span{unknown, unknown} })
+	} else {
+		least, most = g.heightLimits(&f, s, false, unknown)
+	}
+	return positive(least - g.inset[a]), positive(most - g.inset[a])
 }
 
 func (g *gridder) collect() {
@@ -284,9 +288,6 @@ func (g *gridder) width() float64 {
 		content = under(room)
 	}
 	size := g.limit(X, content+g.inset[X])
-	if g.in.content {
-		size = g.filled(X, size)
-	}
 	return size
 }
 
@@ -302,7 +303,7 @@ func (g *gridder) closeRows() {
 		g.size(Y, g.area[Y], g.area[Y])
 	}
 	if g.in.content && !known(g.in.known[Y]) {
-		g.used[Y] = g.filled(Y, g.sum(Y)+g.inset[Y])
+		g.used[Y] = g.sum(Y) + g.inset[Y]
 	}
 }
 
@@ -314,20 +315,6 @@ func (g *gridder) close() {
 	g.area[Y] = positive(g.used[Y] - g.inset[Y])
 	g.percent[Y] = g.area[Y]
 	g.gap[Y] = orZero(g.Style.Gap[Y].of(g.area[Y]))
-}
-
-// filled gives the size of the content for a parent that asks for it alone: automatic tracks fill the least size of the box, so
-// that one counts too.
-func (g *gridder) filled(axis int, size float64) float64 {
-	if !g.spread(axis).fills() {
-		return size
-	}
-	for i := range g.tracks[axis] {
-		if g.tracks[axis][i].stretches() {
-			return atLeast(size, plain(g.Node, g.in.parent).min[axis])
-		}
-	}
-	return size
 }
 
 func (g *gridder) rows() {
@@ -462,7 +449,6 @@ func (c *cell) offer(area pair) space {
 func (g *gridder) item(c *cell, area pair, in input) (frame, input, output) {
 	f := plain(c.Node, area)
 	in, out := c.lay(&f, c.offer(area), in)
-	in.again = in.loose[Y]
 	f.margin = mirror(f.margin, g.flip)
 	return f, in, out
 }
