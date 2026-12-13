@@ -19,7 +19,19 @@ type space struct {
 	room, percent pair // with the margins of the child; unknown where the content decides
 	auto          [2]way
 	fixed         [2]bool // the room is the size of the box itself
+	leaves        [2]bool // the margins above and below that go out of the parent, and so take nothing from its height
 	open          bool    // the height is not known before the content: IsInitialBlockSizeIndefinite
+}
+
+// taken gives what is left of the height of the room for a box that stretches.
+func (s *space) taken(f *frame) float64 {
+	room := s.room[Y]
+	for side, leaves := range s.leaves {
+		if !leaves {
+			room -= f.margin[Y][side]
+		}
+	}
+	return atLeast(positive(room), f.edge[Y])
 }
 
 // What a length is resolved for decides what a part of an unknown size means.
@@ -113,7 +125,7 @@ func (n *Node) widthLimits(f *frame, s space, held, carried bool, ask widths) (l
 	}
 	if carried && n.Style.Ratio > 0 && n.Style.Size[X].Unit <= Auto && s.auto[X] != stretched {
 		from, to := n.carriedWidth(f, s)
-		least, most = math.Max(least, atMost(from, most)), atMost(to, most)
+		least, most = math.Max(least, atMost(from, most)), atMost(or(most, to), to)
 	}
 	return least, atLeast(most, least)
 }
@@ -145,7 +157,7 @@ func (n *Node) heightLimits(f *frame, s space, held bool, content float64) (leas
 		case l.Unit <= Auto:
 			return unknown
 		case l.Unit == Stretch:
-			return atLeast(positive(s.room[Y]-f.margin.sum()[Y]), f.edge[Y])
+			return s.taken(f)
 		case isContent(l.Unit):
 			return content
 		}
@@ -177,9 +189,9 @@ func (n *Node) height(f *frame, s space, content, width float64) float64 {
 		natural = n.ratio(f, X, width)
 	}
 	size := natural
-	switch room := positive(s.room[Y] - f.margin.sum()[Y]); {
+	switch {
 	case used == Stretch:
-		size = or(atLeast(room, f.edge[Y]), natural)
+		size = or(s.taken(f), natural)
 	case !isContent(used):
 		size = or(n.boxed(f, word, Y, s.percent[Y], asSize), natural)
 	}
@@ -235,8 +247,50 @@ func (n *Node) contribution(f *frame, s space) span {
 
 // contentWidths asks the layout of the content for its widths, with the height that it sees.
 func (n *Node) contentWidths(f *frame, s space, height float64) span {
-	in := input{known: pair{unknown, height}, parent: pair{unknown, s.percent[Y]}, room: pair{minContent, maxContent}, content: true}
+	in := input{known: pair{unknown, height}, parent: s.percent, room: pair{minContent, maxContent}, content: true, exact: true, seen: height}
+	in.parent[X] = or(in.parent[X], unknown)
 	least := n.compute(in).size[X]
 	in.room[X] = maxContent
 	return span{least, n.compute(in).size[X]}
+}
+
+// lay is BlockNode::Layout: it finds the width, lays the content out in the height that it sees, and then finds the height.
+func (n *Node) lay(f *frame, s space, in input) (input, output) {
+	width := n.width(f, s)
+	in.exact, in.parent = true, s.percent
+	in.seen = n.before(f, s, width)
+	in.known = pair{width, in.seen}
+	in.room = pair{width, or(in.seen, maxContent)}
+	in.loose[Y], in.again = !known(in.seen), false
+	// Only a height that follows from the width may be too low for the content.
+	if word := n.Style.Size[Y].Unit; n.Style.Ratio > 0 && !s.fixed[Y] && (word <= Auto || isContent(word)) {
+		ask := in
+		ask.natural, ask.baseline, ask.final = true, false, false
+		in.known[Y] = n.height(f, s, n.compute(ask).size[Y], width)
+	}
+	out := n.compute(in)
+	in.known[Y] = out.size[Y]
+	return in, out
+}
+
+// widthOutOfFlow is ComputeOofInlineDimensions. Where the height is given, the width is never less than the content needs, also
+// when the style gives it.
+func (n *Node) widthOutOfFlow(f *frame, s space) float64 {
+	given := n.Style.Size[Y].Unit > Auto || s.auto[Y] == stretched
+	shared := n.Style.Ratio > 0 && (given || s.auto[Y] == fillsRoom) && known(n.height(f, s, unknown, unknown))
+	word, held := n.Style.Size[X], false
+	auto := Stretch
+	if s.auto[X] == fitsContent || s.auto[X] == fillsRoom && given && shared {
+		auto, held = FitContent, shared && !cuts(n.Style.Overflow[X])
+	}
+	if word.Unit <= Auto {
+		word.Unit = auto
+	}
+	ask := func(alone bool) span { return n.wants(f, s, alone) }
+	size := n.across(f, s, word, asSize, ask)
+	if !known(size) {
+		size = ask(false).most
+	}
+	least, most := n.widthLimits(f, s, held, true, ask)
+	return clamp(size, least, most)
 }

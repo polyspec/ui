@@ -55,7 +55,7 @@ func (n *Node) absolute(h holder) {
 		b.self[a] = direction{vertical: a == Y, rtl: h.rtl, own: n.Style.RTL}.resolve(word)
 	}
 	room := b.room()
-	b.frame = box(n, h.area, room)
+	b.frame = plain(n, h.area)
 	b.margin = mirror(b.margin, backwards)
 	size := b.measure(room)
 	at := pair{}
@@ -93,40 +93,20 @@ func (b *outOfFlow) room() (room pair) {
 
 // measure gives the used size and lays out what is inside.
 func (b *outOfFlow) measure(room pair) pair {
-	size := b.fill(&b.frame, b.size)
-	for a := range size {
-		size[a] = clamp(size[a], b.min[a], b.max[a])
-	}
-	for a := range size {
-		ratio := a == Y && b.Style.Ratio > 0 && known(size[X])
-		if known(size[a]) || !b.held(a) || !b.self[a].fills() || ratio {
-			continue
-		}
-		size[a] = clamp(positive(positive(room[a])-b.margin.sum()[a]), b.min[a], b.max[a])
-		size = b.fill(&b.frame, size)
-	}
-	for a := range size {
-		size[a] = b.limit(a, size[a])
-	}
-	in := input{known: size, parent: b.area}
-	for a := range in.room {
-		in.room[a] = positive(room[a] - b.margin.sum()[a])
-	}
-	in.loose[Y] = !known(size[Y])
-	in.again = in.loose[Y]
-	if !known(size[X]) || !known(size[Y]) {
-		ask := in
-		ask.loose[Y] = false
-		got := b.Node.compute(ask).size
-		for a := range size {
-			if !known(size[a]) {
-				size[a] = b.limit(a, got[a])
-			}
+	s := space{room: room, percent: b.area}
+	for a := range room {
+		s.room[a] = positive(room[a])
+		if b.held(a) && b.self[a].place == normal {
+			s.auto[a] = fillsRoom
+		} else if b.held(a) && b.self[a].place == stretch {
+			s.auto[a] = stretched
 		}
 	}
-	in.known, in.final = size, true
+	s.room[X], s.fixed[X] = b.widthOutOfFlow(&b.frame, s), true
+	in, _ := b.lay(&b.frame, s, input{})
+	in.final, in.again = true, in.loose[Y]
 	b.Node.compute(in)
-	return size
+	return in.known
 }
 
 // at gives the place of the margin box from the start of the area.

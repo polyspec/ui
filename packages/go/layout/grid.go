@@ -45,7 +45,7 @@ type gridder struct {
 // grid sizes the columns, then the rows, and then places the items.
 func (n *Node) grid(in input) output {
 	g := n.gridder(in)
-	if known(g.used[X]) && known(g.used[Y]) && !in.final && !in.baseline {
+	if known(g.used[X]) && known(g.used[Y]) && !in.final && !in.baseline && !in.natural {
 		return output{size: g.used, baseline: unknown}
 	}
 	g.explicitTracks()
@@ -65,6 +65,9 @@ func (n *Node) grid(in input) output {
 	if free {
 		in.known[X] = g.used[X]
 		return n.compute(in) // percentages have a base now
+	}
+	if in.natural {
+		return output{size: pair{g.used[X], g.sum(Y) + g.inset[Y]}, baseline: unknown}
 	}
 	if !known(g.area[Y]) {
 		g.closeRows()
@@ -87,7 +90,7 @@ func (n *Node) gridder(in input) *gridder {
 		g.area[a] = positive(g.used[a] - g.inset[a])
 	}
 	g.percent = pair{g.area[X], n.base(&f, in, g.used)[Y]}
-	if in.loose[Y] && !known(f.size[Y]) && n.Style.Ratio == 0 {
+	if in.loose[Y] && (in.exact || !known(f.size[Y])) && (in.exact || n.Style.Ratio == 0) {
 		g.area[Y] = unknown // the content has decided the height, and does so again
 	}
 	for a := range g.gap {

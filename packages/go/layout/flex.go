@@ -52,7 +52,7 @@ type flexer struct {
 
 func (n *Node) flex(in input) output {
 	c, size := n.flexer(in)
-	if known(size[X]) && known(size[Y]) && !in.final && !in.baseline {
+	if known(size[X]) && known(size[Y]) && !in.final && !in.baseline && !in.natural {
 		return output{size: size, baseline: unknown}
 	}
 	room := c.room(size)
@@ -67,6 +67,9 @@ func (n *Node) flex(in input) output {
 		in.known[X] = c.fitted(c.rowWidths(room))
 		return n.compute(in)
 	}
+	if in.natural && c.main == Y {
+		return output{size: pair{size[X], c.longest() + c.inset[Y]}, baseline: unknown}
+	}
 	if !known(size[Y]) && c.main == Y {
 		size = c.columnHeight(size, room)
 	}
@@ -74,6 +77,9 @@ func (n *Node) flex(in input) output {
 		c.flexible(l)
 	}
 	c.crossSizes(c.room(size))
+	if in.natural {
+		return output{size: pair{size[X], c.linesSize() + c.inset[Y]}, baseline: unknown}
+	}
 	size[c.over] = c.closeLines(size[c.over])
 	c.usedCross()
 	if in.final || in.baseline {
@@ -393,11 +399,7 @@ func (c *flexer) wanted(i *item, width float64) float64 {
 
 // columnHeight gives a column the height of its longest line, and breaks the lines anew when a limit has cut it.
 func (c *flexer) columnHeight(size, room pair) pair {
-	longest := 0.0
-	for _, l := range c.lines {
-		longest = math.Max(longest, c.length(l, func(i *item) float64 { return i.hypothetical }))
-	}
-	size[Y] = c.limit(Y, longest+c.inset[Y])
+	size[Y] = c.limit(Y, c.longest()+c.inset[Y])
 	before := room[Y]
 	room = c.room(size)
 	if c.wrap && room[Y] != before {
@@ -407,6 +409,23 @@ func (c *flexer) columnHeight(size, room pair) pair {
 		size = c.fill(&c.frame, size)
 	}
 	return size
+}
+
+// longest gives the main size of the longest line, before its items grow or shrink.
+func (c *flexer) longest() (longest float64) {
+	for _, l := range c.lines {
+		longest = math.Max(longest, c.length(l, func(i *item) float64 { return i.hypothetical }))
+	}
+	return longest
+}
+
+// linesSize gives the cross size of all lines with their gaps.
+func (c *flexer) linesSize() float64 {
+	total := c.gap[c.over] * float64(max(0, len(c.lines)-1))
+	for _, l := range c.lines {
+		total += l.cross
+	}
+	return total
 }
 
 // length gives the main size of a line with its margins and gaps.
@@ -500,7 +519,7 @@ func (c *flexer) crossSizes(room pair) {
 		}
 		c.lineSize(l)
 	}
-	if c.wrap {
+	if c.wrap || c.in.natural {
 		return
 	}
 	l := c.lines[0]
@@ -563,10 +582,7 @@ func (c *flexer) aligned(i *item) bool {
 func (c *flexer) closeLines(size float64) float64 {
 	o := c.over
 	gaps := c.gap[o] * float64(max(0, len(c.lines)-1))
-	total := gaps
-	for _, l := range c.lines {
-		total += l.cross
-	}
+	total := c.linesSize()
 	if !known(size) {
 		size = c.limit(o, total+c.inset[o])
 		c.inner[o] = positive(size - c.inset[o])

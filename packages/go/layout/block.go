@@ -22,9 +22,8 @@ func (n *Node) stacks() bool {
 type stacked struct {
 	*Node
 	frame
-	y     float64
-	used  pair
-	loose bool // the content gave the height
+	y  float64
+	in input // with the sizes that the box has
 }
 
 // stacker puts the children of a block below each other.
@@ -47,7 +46,7 @@ func (n *Node) block(in input) output {
 	b := &stacker{Node: n, in: in, out: output{baseline: unknown}}
 	f, size := n.outer(in)
 	b.frame, size = f, n.fill(&f, size)
-	if known(size[X]) && known(size[Y]) && !in.final && !in.baseline && !in.collapse {
+	if known(size[X]) && known(size[Y]) && !in.final && !in.baseline && !in.collapse && !in.natural {
 		return output{size: size, baseline: unknown}
 	}
 	if !known(size[X]) {
@@ -65,7 +64,9 @@ func (n *Node) block(in input) output {
 		b.stack(c)
 	}
 	b.close(size[Y])
-	if !known(size[Y]) {
+	if in.natural {
+		size[Y] = b.y + b.inset[Y]
+	} else if !known(size[Y]) {
 		size[Y] = b.limit(Y, b.y+b.inset[Y])
 	}
 	b.out.size = size
@@ -87,23 +88,19 @@ func (b *stacker) stack(c *Node) {
 		b.boxes = append(b.boxes, stacked{Node: c, y: b.below(b.pending)})
 		return
 	}
-	f := box(c, b.inner, b.room)
-	if c.Style.Size[Y].Unit == Stretch && known(b.inner[Y]) {
-		f.size[Y] = b.stretched(&f)
-	}
-	f.size = c.fill(&f, f.size)
-	got := c.compute(b.ask(c, &f))
+	f := plain(c, b.inner)
+	in, got := c.lay(&f, b.offer(c), input{collapse: true, baseline: b.in.baseline || b.in.final})
 	margins := b.pending.add(f.margin[Y][0]).join(got.above)
 	if got.through {
 		b.pending = margins.join(got.below).add(f.margin[Y][1])
-		b.boxes = append(b.boxes, stacked{c, f, b.below(margins), got.size, true})
+		b.boxes = append(b.boxes, stacked{c, f, b.below(margins), in})
 		return
 	}
 	b.y = b.below(margins)
 	if b.above {
 		b.out.above, b.above = margins, false
 	}
-	b.boxes = append(b.boxes, stacked{c, f, b.y, got.size, !known(f.size[Y])})
+	b.boxes = append(b.boxes, stacked{c, f, b.y, in})
 	if !known(b.out.baseline) && known(got.baseline) {
 		b.out.baseline = b.top + b.y + got.baseline
 	}
@@ -119,35 +116,16 @@ func (b *stacker) below(margins strut) float64 {
 	return b.y + margins.value()
 }
 
-// stretched gives the height of a child that fills the block. A margin that can leave through an edge takes nothing from it.
-func (b *stacker) stretched(f *frame) float64 {
-	height := b.inner[Y]
-	if !b.collapse || b.top > 0 {
-		height -= f.margin[Y][0]
+// offer gives the space of a child: it is as wide as the block unless its style or its alignment says otherwise.
+func (b *stacker) offer(c *Node) space {
+	s := space{room: b.inner, percent: b.inner, auto: [2]way{fillsRoom, fitsContent}}
+	s.leaves = [2]bool{b.collapse && b.top == 0, b.collapse && b.bottom == 0}
+	if place := b.align(c).place; place == stretch {
+		s.auto[X] = stretched
+	} else if place != normal {
+		s.auto[X] = fitsContent
 	}
-	if !b.collapse || b.bottom > 0 {
-		height -= f.margin[Y][1]
-	}
-	return math.Max(height, f.edge[Y])
-}
-
-// ask gives the input of a child: it is as wide as the block unless its style or its alignment says otherwise.
-func (b *stacker) ask(c *Node, f *frame) input {
-	ask := input{parent: b.inner, room: b.room, collapse: true, baseline: b.in.baseline || b.in.final}
-	ask.known = pair{clamp(f.size[X], f.min[X], f.max[X]), unknown}
-	if c.Style.Size[Y].Unit == Stretch {
-		ask.known[Y] = clamp(f.size[Y], f.min[Y], f.max[Y])
-	}
-	ask.room[X] = positive(b.room[X] - f.margin.sum()[X])
-	if known(ask.known[X]) {
-		return ask
-	}
-	ask.known[X] = ask.room[X]
-	if !b.align(c).fills() {
-		ask.known[X] = c.word(FitContent, X, ask.room[X])
-	}
-	ask.known[X] = f.limit(X, ask.known[X])
-	return ask
+	return s
 }
 
 func (b *stacker) align(c *Node) alignment {
@@ -181,13 +159,15 @@ func (b *stacker) finish(size pair) {
 			b.outOfFlow(c.Node, size, y)
 			continue
 		}
-		c.Node.compute(input{known: c.used, parent: b.inner, room: c.used, loose: [2]bool{false, c.loose}, again: c.loose, final: true, collapse: true})
-		free := b.inner[X] - c.used[X] - c.margin.sum()[X]
+		c.in.final, c.in.again = true, c.in.loose[Y]
+		c.Node.compute(c.in)
+		used := c.in.known
+		free := b.inner[X] - used[X] - c.margin.sum()[X]
 		x := start + mirror(c.margin, back)[X][0] + b.align(c.Node).within(free, mirror(autos(c.Style.Margin), back)[X], false)
 		if b.Style.RTL {
-			x = size[X] - x - c.used[X]
+			x = size[X] - x - used[X]
 		}
-		c.set(pair{x, y}, c.used)
+		c.set(pair{x, y}, used)
 		c.shift(b.inner, b.Style.RTL)
 	}
 }
@@ -206,24 +186,24 @@ func (b *stacker) outOfFlow(c *Node, size pair, y float64) {
 
 // contentWidth gives the width that the children want in the room of the box.
 func (b *stacker) contentWidth() float64 {
-	ask := input{known: pair{unknown, unknown}, parent: pair{unknown, unknown}, room: pair{b.in.room[X], maxContent}}
-	if definite(ask.room[X]) {
-		ask.room[X] = positive(atMost(ask.room[X], b.max[X]) - b.inset[X])
-	}
+	s := space{room: pair{unknown, unknown}, percent: pair{unknown, unknown}}
 	if !b.in.loose[Y] {
-		ask.parent[Y] = b.in.known[Y] - b.inset[Y]
+		s.percent[Y] = positive(b.in.known[Y] - b.inset[Y])
+		s.room[Y] = s.percent[Y]
 	}
-	widest, room := 0.0, ask.room[X]
+	var widest span
 	for _, c := range b.Children {
 		if !flows(c) {
 			continue
 		}
-		margin := box(c, ask.parent, ask.room).margin.sum()[X]
-		if definite(room) {
-			ask.room[X] = positive(room - margin)
-		}
-		widest = math.Max(widest, c.compute(ask).size[X]+margin)
-		ask.room[X] = room
+		f := plain(c, s.percent)
+		part, margin := c.contribution(&f, s), f.margin.sum()[X]
+		widest = span{math.Max(widest.least, part.least+margin), math.Max(widest.most, part.most+margin)}
 	}
-	return widest + b.inset[X]
+	return b.inset[X] + fit(atMost(b.in.room[X], b.max[X])-b.inset[X], func(room float64) float64 {
+		if room == minContent {
+			return widest.least
+		}
+		return widest.most
+	})
 }
