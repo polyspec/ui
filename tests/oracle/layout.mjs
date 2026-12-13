@@ -37,7 +37,7 @@ for (const file of process.env.LAYOUT_IN ? [process.env.LAYOUT_IN] : readdirSync
     while (names.length) {
       const part = Object.fromEntries(names.splice(0, 100).map(n => [n, all[n]])), page = join(dir, 'page.html');
       writeFileSync(page, `<!DOCTYPE html><meta charset="utf-8"><body><script>(${collect})(${JSON.stringify(part).replaceAll('</', '<\\/').replaceAll('<!--', '<\\!--')}, ${JSON.stringify(css)})</script>`);
-      const html = execFileSync(chrome, ['--headless=new', `--user-data-dir=${join(dir, 'profile')}`, '--no-first-run', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--virtual-time-budget=600000', '--dump-dom', `file://${page}`], {maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'ignore'], timeout: 180000}).toString();
+      const html = execFileSync(chrome, ['--headless=new', `--user-data-dir=${join(dir, 'profile')}`, '--no-first-run', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-features=MacAppCodeSignClone', '--virtual-time-budget=600000', '--dump-dom', `file://${page}`], {maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'ignore'], timeout: 180000}).toString();
       const found = /<pre id="result">([^<]*)<\/pre>/.exec(html); if (!found) throw new Error(`${file}: the page gave no result`);
       Object.assign(result, JSON.parse(Buffer.from(found[1], 'base64').toString()));
     }
