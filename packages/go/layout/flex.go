@@ -364,7 +364,7 @@ func (c *flexer) rowWidths(room pair) (least, most float64) {
 	widest := 0.0
 	for _, i := range c.items {
 		ask := input{known: pair{unknown, unknown}, parent: c.percent, room: pair{minContent, i.roomIn(room[Y], Y)}}
-		if known(c.inner[Y]) && !c.wrap && c.stretches(i) {
+		if c.firmCross() && !c.wrap && c.stretches(i) {
 			ask.known[Y] = clamp(c.inner[Y]-i.margin.sum()[Y], i.min[Y], i.max[Y])
 		}
 		low := i.Node.compute(ask).size[X]
