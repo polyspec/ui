@@ -37,7 +37,7 @@ node tests/oracle/shrink.mjs 10000 2000      # the same, and the smallest form o
 
 The aim is the result of Chrome, exactly: lengths are steps of 1/64 px, and every division rounds where the browser rounds.
 A box is measured from the border box of its parent. All fixtures are equal but one, `xgrid_aspect_ratio_fill_child_min_width`;
-of random trees, about one in some thousands still differs.
+of random trees, 13 of 16,597 still differ, and 8 of these have a column that wraps (`flex-direction: column` with `flex-wrap`).
 
 Not supported: floats, `contain`, `flex-wrap: balance`, named grid lines and areas, vertical writing, `-webkit-` values of
 `text-align`, and an absolute box whose containing block is not its parent.
