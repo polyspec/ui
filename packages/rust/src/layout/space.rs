@@ -3,7 +3,7 @@
 
 use std::cell;
 
-use super::compute::{Frame, Input, Node, Output, cuts};
+use super::compute::{Frame, Input, Laid, Node, Output, cuts};
 use super::number::*;
 use super::style::{Length, Unit, X, Y};
 
@@ -265,7 +265,7 @@ impl Node {
     /// keeps_widths is CanUseCachedIntrinsicInlineSizes: no percentage of the width of the parent counts inside.
     fn keeps_widths(&self) -> bool {
         let (s, part) = (&self.style, |l: &Length| l.unit == Unit::Percent);
-        if s.padding.iter().flatten().any(part) {
+        if self.part_padding() {
             return false;
         }
         !s.grids() || !part(&s.min[X]) && !part(&s.max[X]) && (s.ratio == 0.0 || !part(&s.min[Y]) && !part(&s.max[Y]))
@@ -306,30 +306,48 @@ impl Node {
     /// lay is BlockNode::Layout: it finds the width, lays the content out in the height that it sees, and then finds the height.
     pub(super) fn lay(&self, f: &Frame, s: &Space, input: Input) -> (Input, Output) {
         let mut input = self.enter(f, s, input);
+        if let Some(Laid { asked, input: old }) = self.recall(f, s, &input) {
+            return (old, self.compute(Input { baseline: input.baseline, last: input.last, ..asked }));
+        }
         let (unit, mut content) = (self.style.size[Y].unit, UNKNOWN);
         if self.style.ratio > 0.0 && (unit <= Unit::Auto || is_content(unit)) {
             content = self.inside(&input); // only a height that follows from the width may be too low for it
         }
         input.known[Y] = self.height(f, s, content, input.known[X]);
-        let out = self.compute(input);
+        let (asked, out) = (input, self.compute(input));
         input.known[Y] = out.size[Y];
         input.again = input.loose && !known(self.height(f, s, UNKNOWN, input.known[X]));
+        self.laid.borrow_mut().push(Laid { asked, input });
         (input, out)
     }
 
-    /// relay is CalculateSizeBasedLayoutCacheStatusWithGeometry: a box that has been measured and gets the same size in its final
-    /// space keeps the layout of its measure, with what the children saw then.
-    pub(super) fn relay(&self, f: &Frame, s: &Space, measured: &Input) -> Input {
-        let width = self.width(f, s);
-        let mut height = self.before(f, s, width);
-        let loose = !known(height);
-        if loose {
-            height = self.height(f, s, self.inside(measured), width);
-        }
-        if loose == measured.loose && measured.known == [width, height] {
-            return *measured;
-        }
-        self.lay(f, s, Input::default()).0
+    /// recall is CalculateSizeBasedLayoutCacheStatusWithGeometry: a box that gets a size that it had before keeps the layout of then,
+    /// with what its children saw. The last layouts come first.
+    fn recall(&self, f: &Frame, s: &Space, input: &Input) -> Option<Laid> {
+        let holds = self.style.flexes() || self.style.grids();
+        let same = |old: &&Laid| {
+            let p = &old.input;
+            if p.known[X] != input.known[X]
+                || p.collapse != input.collapse
+                || self.part_padding() && p.parent[X] != input.parent[X]
+                || input.loose && !p.loose && holds
+            {
+                return false;
+            }
+            let height = if input.loose { self.height(f, s, self.inside(p), input.known[X]) } else { input.seen };
+            height == p.known[Y] && (input.loose == p.loose || !self.minds_height())
+        };
+        self.laid.borrow().iter().rev().find(same).copied()
+    }
+
+    /// minds_height says whether the content of a box changes when its height becomes a base of percentages, and stays the same.
+    fn minds_height(&self) -> bool {
+        let part = |c: &Node| [c.style.size[Y], c.style.min[Y], c.style.max[Y]].iter().any(|l| l.unit == Unit::Percent);
+        self.style.flexes() || self.style.grids() || self.children.iter().any(|c| c.flows() && part(c))
+    }
+
+    fn part_padding(&self) -> bool {
+        self.style.padding.iter().flatten().any(|l| l.unit == Unit::Percent)
     }
 
     /// width_out_of_flow is ComputeOofInlineDimensions. Where the height is given, the width is never less than the content needs,

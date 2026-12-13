@@ -21,8 +21,6 @@ struct Item<'a> {
     /// The flex base size, and the least main size.
     base: f64,
     least: f64,
-    /// What gave the item its height in a row.
-    measured: Input,
     /// The width that it wants, while the width of columns that break is asked.
     wide: f64,
     hypothetical: f64,
@@ -215,7 +213,6 @@ impl<'a> Flexer<'a> {
             open: false,
             base: 0.0,
             least: 0.0,
-            measured: Input::default(),
             wide,
             hypothetical: 0.0,
             firm: false,
@@ -507,8 +504,8 @@ impl<'a> Flexer<'a> {
         let o = self.over;
         for k in 0..self.lines.len() {
             for n in self.lines[k].items.clone() {
-                let (size, line, measured) = self.cross_size(&self.items[n]);
-                (self.items[n].cross, self.items[n].line, self.items[n].measured) = (size, line, measured);
+                let (size, line) = self.cross_size(&self.items[n]);
+                (self.items[n].cross, self.items[n].line) = (size, line);
             }
             self.line_size(k);
         }
@@ -535,17 +532,17 @@ impl<'a> Flexer<'a> {
         (self.lines[line].cross, self.lines[line].baseline) = (cross, above);
     }
 
-    /// cross_size gives the cross size of an item, the line on which it stands, and what gave it its height.
-    fn cross_size(&self, i: &Item) -> (f64, f64, Input) {
+    /// cross_size gives the cross size of an item, and the line on which it stands.
+    fn cross_size(&self, i: &Item) -> (f64, f64) {
         let s = self.offer(i, i.open, i.target, UNKNOWN);
         if self.over == X {
             let cross = i.node.width(&i.frame, &s);
-            return (cross, self.stand(cross, 0.0), i.measured);
+            return (cross, self.stand(cross, 0.0));
         }
         let baseline = self.input.baseline || self.input.last || self.aligned(i);
         let (input, out) = i.node.lay(&i.frame, &s, Input { baseline, ..Input::default() });
         let cross = input.known[Y];
-        (cross, self.stand(cross, or(out.baseline, cross)), input)
+        (cross, self.stand(cross, or(out.baseline, cross)))
     }
 
     /// stand gives the line on which an item stands: its baseline, or in a column its left edge.
@@ -664,11 +661,10 @@ impl<'a> Flexer<'a> {
 
     /// used gives the input of an item that has its final size.
     fn used(&self, i: &Item, l: &Line) -> Input {
-        let (n, f, s) = (i.node, &i.frame, self.offer(i, i.open, i.target, l.cross));
-        if self.main == X {
-            return n.relay(f, &s, &i.measured);
+        if self.main == Y {
+            i.node.lay(&i.frame, &self.offer(i, true, UNKNOWN, UNKNOWN), Input::default());
         }
-        n.relay(f, &s, &n.lay(f, &self.offer(i, true, UNKNOWN, UNKNOWN), Input::default()).0)
+        i.node.lay(&i.frame, &self.offer(i, i.open, i.target, l.cross), Input::default()).0
     }
 
     /// finish lays out what is inside of the items, and turns their places into those of the screen.

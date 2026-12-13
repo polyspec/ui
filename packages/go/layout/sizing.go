@@ -112,16 +112,9 @@ func (z *sizing) content() {
 	}
 }
 
-// want is what an item asks of its tracks.
-type want struct {
-	*cell
-	least, low, high float64 // the smallest size, and the sizes of the content
-	tracks           []*track
-}
-
-// growth is one step of the sizing: a size of each item is given to the tracks of one kind.
+// growth is one step of the sizing: a size of each item is given to the tracks of one kind. Only an item that has such a track is asked.
 type growth struct {
-	size   func(w *want) float64
+	size   func(c *cell) float64
 	into   func(t *track) bool // the tracks that grow
 	beyond func(t *track) bool // the tracks that take what is left when all have their limit
 	limits bool                // the limits grow, and not the bases
@@ -134,26 +127,16 @@ func highMax(t *track) bool       { return t.high.Unit <= Auto || t.high.Unit ==
 func lowMax(t *track) bool        { return t.low.Unit == MaxContent }
 func lowWords(t *track) bool      { return t.low.Unit == MinContent || t.low.Unit == MaxContent }
 
-func least(w *want) float64 { return w.least }
-func low(w *want) float64   { return w.low }
-func high(w *want) float64  { return w.high }
-
-// The steps of CSS Grid 12.5, in their order. Browsers leave one out: under the widest content, automatic tracks do not grow to it.
-var baseSteps = []growth{{size: least, into: lowIntrinsic, beyond: highContent}, {size: low, into: lowWords, beyond: highContent}}
-var limitSteps = []growth{{size: low, into: highIntrinsic, limits: true}, {size: high, into: highMax, limits: true}}
-
+// group takes the steps of CSS Grid 12.5, in their order.
 func (z *sizing) group(items []*cell, flex bool) {
 	if len(items) == 0 {
 		return
 	}
-	wants := make([]*want, len(items))
-	for i, c := range items {
-		wants[i] = &want{c, z.least(c), z.measure(c, false), z.measure(c, true), z.held(c)}
-	}
-	for _, s := range baseSteps {
-		z.grow(wants, s, flex)
-	}
-	z.grow(wants, growth{size: high, into: lowMax, beyond: highMax}, flex)
+	low := func(c *cell) float64 { return z.measure(c, false) }
+	high := func(c *cell) float64 { return z.measure(c, true) }
+	z.grow(items, growth{size: z.least, into: lowIntrinsic, beyond: highContent}, flex)
+	z.grow(items, growth{size: low, into: lowWords, beyond: highContent}, flex)
+	z.grow(items, growth{size: high, into: lowMax, beyond: highMax}, flex)
 	for i := range z.list {
 		z.list[i].limit = math.Max(z.list[i].limit, z.list[i].base)
 	}
@@ -164,23 +147,24 @@ func (z *sizing) group(items []*cell, flex bool) {
 	for i := range z.list {
 		endless[i] = z.list[i].limit == maxContent && intrinsic(z.list[i].high)
 	}
-	z.grow(wants, limitSteps[0], false)
+	z.grow(items, growth{size: low, into: highIntrinsic, limits: true}, false)
 	for i := range z.list {
 		z.list[i].unbounded = endless[i] && z.list[i].limit != maxContent
 	}
-	z.grow(wants, limitSteps[1], false)
+	z.grow(items, growth{size: high, into: highMax, limits: true}, false)
 	for i := range z.list {
 		z.list[i].unbounded = false
 	}
 }
 
 // grow does one step for all items of a group: each track keeps the largest growth that one of them plans for it.
-func (z *sizing) grow(wants []*want, s growth, flex bool) {
+func (z *sizing) grow(items []*cell, s growth, flex bool) {
 	planned := map[*track]float64{}
-	for _, w := range wants {
-		space := s.size(w) - z.gaps(w.tracks)
+	for _, c := range items {
+		tracks := z.held(c)
+		space := -z.gaps(tracks)
 		var into []*track
-		for _, t := range w.tracks {
+		for _, t := range tracks {
 			if s.limits && t.limit != maxContent {
 				space -= t.limit
 			} else {
@@ -190,7 +174,10 @@ func (z *sizing) grow(wants []*want, s growth, flex bool) {
 				into = append(into, t)
 			}
 		}
-		for i, extra := range z.distribute(positive(space), into, s, flex) {
+		if len(into) == 0 {
+			continue
+		}
+		for i, extra := range z.distribute(positive(space+s.size(c)), into, s, flex) {
 			planned[into[i]] = math.Max(planned[into[i]], extra)
 		}
 	}
@@ -476,6 +463,7 @@ func (z *sizing) measure(c *cell, most bool) float64 {
 		return in.known[Y] + around
 	}
 	part := c.contribution(&f, s)
+	c.tied = c.tied || c.Node.tied(c.stretches(Y))
 	if most {
 		return part.most + around
 	}

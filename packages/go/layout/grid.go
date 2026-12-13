@@ -14,6 +14,7 @@ type cell struct {
 	from, span [2]int
 	over       [2][2]int // its first track, and the one after its last, in the list of the grid
 	placed     [2]bool
+	tied       bool    // it was asked for its width, and that may follow from its height
 	circular   bool    // the height is a part of a row that the content decides
 	bare       bool    // it has no baseline of its own; when it is circular too, it does not stand on the baseline
 	shim       float64 // what a box goes down to stand on the baseline of its row
@@ -76,7 +77,7 @@ func (n *Node) grid(in input) output {
 	if in.natural {
 		return output{size: pair{g.used[X], g.sum(Y) + g.inset[Y]}, baseline: unknown}
 	}
-	if again := g.again(false); g.closeRows() || again {
+	if again := g.again(); g.closeRows() || again {
 		g.columns()
 		g.rows()
 	}
@@ -361,9 +362,11 @@ func (g *gridder) size(axis int, room, percent float64) {
 // width follows from its height asks again when the rows have theirs.
 func (g *gridder) widths(room float64) float64 {
 	g.size(X, room, unknown)
-	g.rows()
-	if g.again(true) {
-		g.size(X, room, unknown)
+	if g.tied() {
+		g.Node.follow = true
+		if g.rows(); g.again() {
+			g.size(X, room, unknown)
+		}
 	}
 	return g.sum(X)
 }
@@ -428,31 +431,19 @@ func (n *Node) follows() bool {
 			word := own(c.Style.AlignSelf, s.AlignItems)
 			return flows(c) && c.tied(s.flexes() && !s.column() && !s.wraps() && (word == "" || word == "normal" || word == "stretch"))
 		})
-	case !slices.ContainsFunc(n.Children, func(c *Node) bool { return flows(c) && c.tied(true) }):
-		return false
 	}
-	g := n.gridder(input{known: pair{unknown, unknown}, parent: pair{unknown, unknown}, room: pair{maxContent, maxContent}, seen: unknown})
-	g.explicitTracks()
-	g.collect()
-	g.autoPlace()
-	g.implicit()
-	return slices.ContainsFunc(g.cells, func(c *cell) bool { return g.asked(c, true) && c.Node.tied(c.stretches(Y)) })
+	return n.follow
 }
 
-// asked says whether the columns ask an item for its width. Flexible ones without a least width do so where the width is free.
-func (g *gridder) asked(c *cell, free bool) bool {
-	return slices.ContainsFunc(g.tracksOf(c, X), func(t track) bool {
-		return t.intrinsic() || free && t.flexible() || t.low.Unit == Percent && !known(g.percent[X])
-	})
+// tied says whether the width of an item that was asked for may follow from its height.
+func (g *gridder) tied() bool {
+	return slices.ContainsFunc(g.cells, func(c *cell) bool { return c.tied })
 }
 
-// again says whether the rows have given an item another height than it had while the columns were sized, where that can change the
-// width that it wants.
-func (g *gridder) again(free bool) bool {
+// again says whether the rows have given such an item another height than it had while the columns were sized.
+func (g *gridder) again() bool {
 	grows := func(t track) bool { v := t.high.of(g.percent[Y]); return !(v == t.low.of(g.percent[Y])) }
-	return slices.ContainsFunc(g.cells, func(c *cell) bool {
-		return g.asked(c, free) && slices.ContainsFunc(g.tracksOf(c, Y), grows) && c.Node.tied(c.stretches(Y))
-	})
+	return slices.ContainsFunc(g.cells, func(c *cell) bool { return c.tied && slices.ContainsFunc(g.tracksOf(c, Y), grows) })
 }
 
 func (c *cell) based() bool {

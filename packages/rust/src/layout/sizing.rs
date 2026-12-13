@@ -21,18 +21,10 @@ pub(super) struct Sizing<'a> {
     base: f64,
 }
 
-/// Want is what an item asks of its tracks.
-struct Want {
-    /// The smallest size, and the sizes of the content.
-    least: f64,
-    low: f64,
-    high: f64,
-    tracks: Vec<usize>,
-}
-
-/// Growth is one step of the sizing: a size of each item is given to the tracks of one kind.
+/// Growth is one step of the sizing: a size of each item is given to the tracks of one kind. Only an item that has such a track is
+/// asked.
 struct Growth {
-    size: fn(&Want) -> f64,
+    size: fn(&Sizing, &Cell) -> f64,
     /// The tracks that grow.
     into: fn(&Track) -> bool,
     /// The tracks that take what is left when all have their limit.
@@ -154,15 +146,11 @@ impl<'a> Sizing<'a> {
         if items.is_empty() {
             return;
         }
-        let want = |cell| {
-            let tracks = self.tracks_of(cell);
-            let (least, low, high) = (self.least(cell), self.measure(cell, false), self.measure(cell, true));
-            Want { least, low, high, tracks }
-        };
-        let wants: Vec<Want> = items.iter().copied().map(want).collect();
-        self.grow(&wants, &Growth { size: |w| w.least, into: low_intrinsic, beyond: high_content, limits: false }, flex);
-        self.grow(&wants, &Growth { size: |w| w.low, into: low_words, beyond: high_content, limits: false }, flex);
-        self.grow(&wants, &Growth { size: |w| w.high, into: low_max, beyond: high_max, limits: false }, flex);
+        let low = |z: &Sizing, c: &Cell| z.measure(c, false);
+        let high = |z: &Sizing, c: &Cell| z.measure(c, true);
+        self.grow(items, &Growth { size: |z, c| z.least(c), into: low_intrinsic, beyond: high_content, limits: false }, flex);
+        self.grow(items, &Growth { size: low, into: low_words, beyond: high_content, limits: false }, flex);
+        self.grow(items, &Growth { size: high, into: low_max, beyond: high_max, limits: false }, flex);
         for t in &mut self.list {
             t.limit = larger(t.limit, t.base);
         }
@@ -170,27 +158,31 @@ impl<'a> Sizing<'a> {
             return;
         }
         let endless: Vec<bool> = self.list.iter().map(|t| t.limit == MAX_CONTENT && t.high.intrinsic()).collect();
-        self.grow(&wants, &Growth { size: |w| w.low, into: high_intrinsic, beyond: none, limits: true }, false);
+        self.grow(items, &Growth { size: low, into: high_intrinsic, beyond: none, limits: true }, false);
         for (t, endless) in self.list.iter_mut().zip(endless) {
             t.unbounded = endless && t.limit != MAX_CONTENT;
         }
-        self.grow(&wants, &Growth { size: |w| w.high, into: high_max, beyond: none, limits: true }, false);
+        self.grow(items, &Growth { size: high, into: high_max, beyond: none, limits: true }, false);
         self.list.iter_mut().for_each(|t| t.unbounded = false);
     }
 
     /// grow does one step for all items of a group: each track keeps the largest growth that one of them plans for it.
-    fn grow(&mut self, wants: &[Want], s: &Growth, flex: bool) {
+    fn grow(&mut self, items: &[&Cell], s: &Growth, flex: bool) {
         let mut planned = vec![None; self.list.len()];
-        for w in wants {
-            let mut space = (s.size)(w) - self.gaps(&w.tracks);
-            let mut into = Vec::with_capacity(w.tracks.len());
-            for &k in &w.tracks {
+        for c in items {
+            let tracks = self.tracks_of(c);
+            let (mut space, mut into) = (-self.gaps(&tracks), Vec::with_capacity(tracks.len()));
+            for &k in &tracks {
                 let t = &self.list[k];
                 space -= if s.limits && t.limit != MAX_CONTENT { t.limit } else { t.base };
                 if (s.into)(t) && (!flex || t.flexible()) {
                     into.push(k);
                 }
             }
+            if into.is_empty() {
+                continue;
+            }
+            space += (s.size)(self, c);
             for (k, extra) in into.iter().zip(self.distribute(positive(space), &into, s, flex)) {
                 planned[*k] = Some(larger(planned[*k].unwrap_or(0.0), extra));
             }
@@ -408,6 +400,7 @@ impl<'a> Sizing<'a> {
             return c.node.lay(&f, &s, Input::default()).0.known[Y] + around;
         }
         let part = c.node.contribution(&f, &s);
+        c.tied.set(c.tied.get() || c.node.tied(c.stretches(Y)));
         if most { part.most + around } else { part.least + around }
     }
 

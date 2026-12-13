@@ -24,12 +24,23 @@ pub struct Node {
     known: RefCell<Vec<Answer>>,
     /// The widths that the content wants, as they were first asked, and whether they follow from the height.
     pub(super) widths: Cell<Option<(Span, bool)>>,
+    /// The widths of this grid follow from its height.
+    pub(super) follow: Cell<bool>,
+    /// The layouts that it had.
+    pub(super) laid: RefCell<Vec<Laid>>,
     /// The box around the own text, when that is an item.
     text: OnceCell<Box<Node>>,
 }
 
 /// The width that a scrolling axis takes from its box.
 pub const SCROLLBAR: f64 = 15.0;
+
+/// Laid is a layout of a box: what its content was asked, and how it is laid out once its height is known.
+#[derive(Clone, Copy)]
+pub(super) struct Laid {
+    pub asked: Input,
+    pub input: Input,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Input {
@@ -197,6 +208,8 @@ impl Node {
     fn forget(&mut self) {
         self.known.get_mut().clear();
         self.widths.set(None);
+        self.follow.set(false);
+        self.laid.get_mut().clear();
         if let (Some(text), Some(measure)) = (self.text.get_mut(), &self.measure) {
             (text.style.rtl, text.measure) = (self.style.rtl, Some(measure.clone()));
             text.forget();

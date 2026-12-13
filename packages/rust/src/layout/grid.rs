@@ -1,3 +1,4 @@
+use std::cell;
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -20,6 +21,8 @@ pub(super) struct Cell<'a> {
     /// The tracks of the item, in the list of the grid.
     over: [Range<usize>; 2],
     pub placed: [bool; 2],
+    /// It was asked for its width, and that may follow from its height.
+    pub tied: cell::Cell<bool>,
     /// The height is a part of a row that the content decides.
     circular: bool,
     /// It has no baseline of its own; when it is circular too, it does not stand on the baseline.
@@ -94,7 +97,7 @@ impl Node {
         if input.natural {
             return Output::new([g.used[X], g.sum(Y) + g.frame.inset[Y]], UNKNOWN);
         }
-        let again = g.again(false);
+        let again = g.again();
         if g.close_rows() || again {
             g.columns();
             g.rows();
@@ -134,7 +137,7 @@ impl Node {
 
     /// tied says whether the width that a box wants may follow from the height that its parent gives: the box takes its own height
     /// from there, by a part of it or since the parent stretches it, and has a ratio or something inside that follows from the height.
-    fn tied(&self, stretched: bool) -> bool {
+    pub(super) fn tied(&self, stretched: bool) -> bool {
         let s = &self.style;
         let part = [s.size[Y], s.min[Y], s.max[Y]].iter().any(|l| l.unit == Unit::Percent);
         if s.size[X].unit == Unit::Px || !part && !(stretched && s.size[Y].unit <= Unit::Auto) {
@@ -154,15 +157,7 @@ impl Node {
             let row = s.flexes() && !s.column() && !s.wraps();
             return inside.any(|c| deep(|| c.tied(row && matches!(own(&c.style.align_self, &s.align_items), "" | "normal" | "stretch"))));
         }
-        if !inside.any(|c| deep(|| c.tied(true))) {
-            return false;
-        }
-        let mut g = self.gridder(Input { room: [MAX_CONTENT; 2], ..Input::default() });
-        g.explicit_tracks();
-        g.collect();
-        g.auto_place();
-        g.implicit();
-        g.cells.iter().any(|c| g.asked(c, true) && deep(|| c.node.tied(c.stretches(Y))))
+        self.follow.get()
     }
 }
 
@@ -262,6 +257,7 @@ impl<'a> Gridder<'a> {
             span: [1; 2],
             over: [0..0, 0..0],
             placed: [false; 2],
+            tied: cell::Cell::new(false),
             circular: false,
             bare: false,
             shim: 0.0,
@@ -408,9 +404,12 @@ impl<'a> Gridder<'a> {
     /// width follows from its height asks again when the rows have theirs.
     fn widths(&mut self, room: f64) -> f64 {
         self.size(X, room, UNKNOWN);
-        self.rows();
-        if self.again(true) {
-            self.size(X, room, UNKNOWN);
+        if self.cells.iter().any(|c| c.tied.get()) {
+            self.node.follow.set(true);
+            self.rows();
+            if self.again() {
+                self.size(X, room, UNKNOWN);
+            }
         }
         self.sum(X)
     }
@@ -449,18 +448,12 @@ impl<'a> Gridder<'a> {
         self.sized = true;
     }
 
-    /// asked says whether the columns ask an item for its width. Flexible ones without a least width do so where the width is free.
-    fn asked(&self, c: &Cell, free: bool) -> bool {
-        let asks = |t: &Track| t.intrinsic() || free && t.flexible() || t.low.unit == Unit::Percent && !known(self.percent[X]);
-        self.tracks[X][c.over(X)].iter().any(asks)
-    }
-
-    /// again says whether the rows have given an item another height than it had while the columns were sized, where that can change
-    /// the width that it wants.
-    fn again(&self, free: bool) -> bool {
+    /// again says whether the rows have given an item whose width may follow from its height another height than it had while the columns
+    /// were sized.
+    fn again(&self) -> bool {
         let base = self.percent[Y];
         let grows = |t: &Track| t.high.of(base) != t.low.of(base) || !known(t.low.of(base));
-        self.cells.iter().any(|c| self.asked(c, free) && self.tracks[Y][c.over(Y)].iter().any(grows) && c.node.tied(c.stretches(Y)))
+        self.cells.iter().any(|c| c.tied.get() && self.tracks[Y][c.over(Y)].iter().any(grows))
     }
 
     /// baselines moves the boxes of a row that stand on one line.

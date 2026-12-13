@@ -18,7 +18,9 @@ type Node struct {
 		span
 		asked, follows bool
 	}
-	text *Node // the box around the own text, when that is an item
+	laid   []laid // the layouts that it had
+	follow bool   // the widths of this grid follow from its height
+	text   *Node  // the box around the own text, when that is an item
 }
 
 // Scrollbar is the width that a scrolling axis takes from its box.
@@ -36,6 +38,9 @@ type input struct {
 	seen                float64 // the height that the children see, unknown where the content decides it
 	extent              float64 // the height at which a column breaks, unknown without one
 }
+
+// laid is a layout of a box: what its content was asked, and how it is laid out once its height is known.
+type laid struct{ asked, in input }
 
 // answer is an output with the input that gave it. A node gets few different inputs, so a list is faster than a map.
 type answer struct {
@@ -108,7 +113,7 @@ func Compute(root *Node, width, height float64) {
 }
 
 func (n *Node) forget() {
-	n.known, n.widths.asked = n.known[:0], false
+	n.known, n.laid, n.widths.asked, n.follow = n.known[:0], n.laid[:0], false, false
 	if n.text != nil {
 		n.text.forget()
 	}

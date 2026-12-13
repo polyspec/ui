@@ -24,7 +24,6 @@ type item struct {
 	cross          float64 // the used cross size
 	line           float64 // from the start of the cross axis to what the baseline alignment brings together
 	at             pair
-	measured       input // what gave the item its size in the other axis than the one the line shares
 }
 
 type line struct {
@@ -535,7 +534,7 @@ func (c *flexer) crossSize(i *item) {
 		return
 	}
 	in, out := i.lay(&i.frame, s, input{baseline: c.in.baseline || c.in.final || c.aligned(i)})
-	i.cross, i.measured = in.known[Y], in
+	i.cross = in.known[Y]
 	c.stand(i, or(out.baseline, i.cross))
 }
 
@@ -665,9 +664,10 @@ func (c *flexer) autoMargins(l *line) {
 // used gives the input of an item that has its final size.
 func (c *flexer) used(i *item, l *line) input {
 	if c.main == Y {
-		i.measured, _ = i.lay(&i.frame, c.offer(i, true, unknown, unknown), input{})
+		i.lay(&i.frame, c.offer(i, true, unknown, unknown), input{})
 	}
-	return i.relay(&i.frame, c.offer(i, i.open, i.target, l.cross), i.measured)
+	in, _ := i.lay(&i.frame, c.offer(i, i.open, i.target, l.cross), input{})
+	return in
 }
 
 // finish lays out what is inside of the items, and turns their places into those of the screen.

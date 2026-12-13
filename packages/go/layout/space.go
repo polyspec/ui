@@ -1,6 +1,9 @@
 package layout
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // The size of every box is found here, as Blink does it in length_utils.cc and block_node.cc. A parent describes the space that it
 // has for a child and never looks at the ratio, the limits or the content of the child. Each function names the one it follows.
@@ -250,8 +253,9 @@ func (n *Node) contribution(f *frame, s space) span {
 func (n *Node) contentWidths(f *frame, s space, height float64) span {
 	if w := &n.widths; n.keepsWidths() {
 		if !w.asked {
-			w.asked, w.follows = true, n.follows()
 			w.span = n.askWidths(f, s, height)
+			w.asked, w.follows = true, n.follows()
+			return w.span
 		}
 		if !w.follows {
 			return w.span
@@ -263,12 +267,14 @@ func (n *Node) contentWidths(f *frame, s space, height float64) span {
 // keepsWidths is CanUseCachedIntrinsicInlineSizes: no percentage of the width of the parent counts inside.
 func (n *Node) keepsWidths() bool {
 	s := &n.Style
-	for a := range s.Padding {
-		if s.Padding[a][0].Unit == Percent || s.Padding[a][1].Unit == Percent {
-			return false
-		}
+	if n.partPadding() {
+		return false
 	}
 	return !s.grids() || s.Min[X].Unit != Percent && s.Max[X].Unit != Percent && (s.Ratio == 0 || s.Min[Y].Unit != Percent && s.Max[Y].Unit != Percent)
+}
+
+func (n *Node) partPadding() bool {
+	return slices.ContainsFunc(n.Style.Padding[:], func(side [2]Length) bool { return side[0].Unit == Percent || side[1].Unit == Percent })
 }
 
 func (n *Node) askWidths(f *frame, s space, height float64) span {
@@ -308,30 +314,48 @@ func (n *Node) inside(in input) float64 {
 // lay is BlockNode::Layout: it finds the width, lays the content out in the height that it sees, and then finds the height.
 func (n *Node) lay(f *frame, s space, in input) (input, output) {
 	in = n.enter(f, s, in)
+	if p, ok := n.recall(f, s, in); ok {
+		p.asked.baseline, p.asked.final = in.baseline, in.final
+		return p.in, n.compute(p.asked)
+	}
 	content := unknown
 	if word := n.Style.Size[Y].Unit; n.Style.Ratio > 0 && (word <= Auto || isContent(word)) {
 		content = n.inside(in) // only a height that follows from the width may be too low for it
 	}
 	in.known[Y] = n.height(f, s, content, in.known[X])
+	asked := in
 	out := n.compute(in)
 	in.known[Y], in.again = out.size[Y], in.loose[Y] && !known(n.height(f, s, unknown, in.known[X]))
+	n.laid = append(n.laid, laid{asked, in})
 	return in, out
 }
 
-// relay is CalculateSizeBasedLayoutCacheStatusWithGeometry: a box that has been measured and gets the same size in its final space
-// keeps the layout of its measure, with what the children saw then.
-func (n *Node) relay(f *frame, s space, measured input) input {
-	width := n.width(f, s)
-	height := n.before(f, s, width)
-	loose := !known(height)
-	if loose {
-		height = n.height(f, s, n.inside(measured), width)
+// recall is CalculateSizeBasedLayoutCacheStatusWithGeometry: a box that gets a size that it had before keeps the layout of then, with
+// what its children saw. The last layouts come first.
+func (n *Node) recall(f *frame, s space, in input) (laid, bool) {
+	holds := n.Style.flexes() || n.Style.grids()
+	for _, old := range slices.Backward(n.laid) {
+		p := old.in
+		loose, height := in.loose[Y], in.seen
+		if p.known[X] != in.known[X] || p.collapse != in.collapse || n.partPadding() && p.parent[X] != in.parent[X] || loose && !p.loose[Y] && holds {
+			continue
+		}
+		if loose {
+			height = n.height(f, s, n.inside(p), in.known[X])
+		}
+		if height == p.known[Y] && (loose == p.loose[Y] || !n.mindsHeight()) {
+			return old, true
+		}
 	}
-	if loose == measured.loose[Y] && measured.known == (pair{width, height}) {
-		return measured
-	}
-	in, _ := n.lay(f, s, input{})
-	return in
+	return laid{}, false
+}
+
+// mindsHeight says whether the content of a box changes when its height becomes a base of percentages, and stays the same.
+func (n *Node) mindsHeight() bool {
+	return n.Style.flexes() || n.Style.grids() || slices.ContainsFunc(n.Children, func(c *Node) bool {
+		s := &c.Style
+		return flows(c) && (s.Size[Y].Unit == Percent || s.Min[Y].Unit == Percent || s.Max[Y].Unit == Percent)
+	})
 }
 
 // widthOutOfFlow is ComputeOofInlineDimensions. Where the height is given, the width is never less than the content needs, also
