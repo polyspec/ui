@@ -303,22 +303,21 @@ impl<'a> Sizing<'a> {
         }
     }
 
-    /// stretch gives what is still left to the automatic tracks.
+    /// stretch gives what is still left to the automatic tracks: equally up to their limits, and then beyond.
     fn stretch(&mut self) {
         if !self.grid.spread(self.axis).fills() || self.space == MIN_CONTENT {
             return;
         }
         let mut tracks = self.open();
         let room = if self.space == MAX_CONTENT { or_zero(self.grid.available(self.axis).0) } else { self.space };
-        let mut free = positive(self.left(room, &tracks));
+        let free = positive(self.left(room, &tracks));
         tracks.retain(|k| self.list[*k].stretches());
-        let mut count: usize = tracks.iter().map(|k| self.list[*k].count).sum();
-        for k in tracks {
-            let t = &mut self.list[k];
-            let part = unit(free * t.count as f64 / count as f64);
-            t.base += part;
-            free -= part;
-            count -= t.count;
+        let limits: Vec<f64> = tracks.iter().map(|k| positive(self.list[*k].limit - self.list[*k].base)).collect();
+        let all: Vec<usize> = (0..tracks.len()).collect();
+        let (extra, left, order) = self.equally(free, &tracks, &limits, &all);
+        let (more, ..) = self.equally(left, &tracks, &vec![MAX_CONTENT; tracks.len()], &order);
+        for ((k, extra), more) in tracks.iter().zip(extra).zip(more) {
+            self.list[*k].base += extra + more;
         }
     }
 

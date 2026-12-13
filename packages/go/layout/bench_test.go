@@ -105,3 +105,19 @@ func TestDepth(t *testing.T) {
 		t.Errorf("a box gets %d inputs at a depth of 64, and %d at 16", deep, shallow)
 	}
 }
+
+// BenchmarkDense10000 places the longest list that A2UI shows in a grid that looks for free places from the beginning.
+func BenchmarkDense10000(b *testing.B) {
+	root := &Node{Style: Initial()}
+	for name, value := range map[string]string{"display": "grid", "grid-auto-flow": "row dense", "grid-template-columns": "repeat(3, 1fr)"} {
+		if err := root.Style.Set(name, value); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for range 10000 {
+		root.Children = append(root.Children, &Node{Style: Initial()})
+	}
+	for b.Loop() {
+		Compute(root, 600, maxContent)
+	}
+}

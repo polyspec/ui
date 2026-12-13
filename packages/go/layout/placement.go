@@ -3,6 +3,7 @@ package layout
 import (
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 )
 
@@ -59,23 +60,40 @@ func spots(a, b spot, n int) (from, span int, open bool) {
 }
 
 // placer gives every item its tracks. main is the axis that fills first.
+// stop names the items that look for a place in the same way. Places only fill up, so the next one of them goes on where the last one
+// came to stand, and finds what it would find from the beginning.
+type stop struct {
+	placed [2]bool
+	from   int
+	span   [2]int
+}
+
 type placer struct {
 	cells       []*cell
 	main, over  int
 	dense       bool
-	taken       []*cell // those that stand and may still be in the way
-	first, last int     // the tracks of the main axis
-	low         int     // the first track of the other one
+	taken       []*cell // those that stand, by their first track in the other axis
+	longest     int     // the largest span among them in that axis
+	stops       map[stop][2]int
+	first, last int // the tracks of the main axis
+	low         int // the first track of the other one
 }
 
 func (p *placer) mark(c *cell) {
 	c.placed = [2]bool{true, true}
-	p.taken = append(p.taken, c)
+	p.taken = slices.Insert(p.taken, p.behind(c.from[p.over]), c)
+	p.longest = max(p.longest, c.span[p.over])
+}
+
+// behind gives the number of items that begin before a line or at it.
+func (p *placer) behind(line int) int {
+	return sort.Search(len(p.taken), func(i int) bool { return p.taken[i].from[p.over] > line })
 }
 
 // blocks gives an item that stands where another one wants to.
 func (p *placer) blocks(c *cell) *cell {
-	for _, t := range p.taken {
+	from := c.from[p.over]
+	for _, t := range p.taken[p.behind(from-p.longest):p.behind(from+c.span[p.over]-1)] {
 		if t.from[X] < c.from[X]+c.span[X] && c.from[X] < t.from[X]+t.span[X] && t.from[Y] < c.from[Y]+c.span[Y] && c.from[Y] < t.from[Y]+t.span[Y] {
 			return t
 		}
@@ -92,17 +110,25 @@ func (p *placer) seek(c *cell, axis, from int) {
 	p.mark(c)
 }
 
-// pass forgets the items that end before a line. Where the places are filled in order, none of them is in the way again.
-func (p *placer) pass(line int) {
-	if !p.dense {
-		p.taken = slices.DeleteFunc(p.taken, func(c *cell) bool { return c.from[p.over]+c.span[p.over] <= line })
+// resume gives the place where an item begins to look when no order holds it.
+func (p *placer) resume(c *cell) (key stop, at [2]int) {
+	key = stop{placed: c.placed, span: c.span}
+	for a, placed := range c.placed {
+		if placed {
+			key.from = c.from[a]
+		}
 	}
+	at, ok := p.stops[key]
+	if !ok {
+		at[p.main], at[p.over] = p.first, p.low
+	}
+	return key, at
 }
 
 // autoPlace places the items: those that name their lines, those that name a line of the second axis, and then all others.
 func (g *gridder) autoPlace() {
 	s := g.Style.gridded()
-	p := &placer{cells: g.cells, main: X, over: Y, dense: s.dense}
+	p := &placer{cells: g.cells, main: X, over: Y, dense: s.dense, stops: map[stop][2]int{}}
 	if s.column {
 		p.main, p.over = Y, X
 	}
@@ -142,12 +168,13 @@ func (p *placer) locked() {
 		if !c.placed[p.over] || c.placed[p.main] {
 			continue
 		}
-		at := p.first
-		if end, ok := ends[c.from[p.over]]; ok && !p.dense {
-			at = end
+		key, from := p.resume(c)
+		at, ok := ends[c.from[p.over]]
+		if !ok || p.dense {
+			at = from[p.main]
 		}
 		p.seek(c, p.main, at)
-		ends[c.from[p.over]] = c.from[p.main] + c.span[p.main]
+		p.stops[key], ends[c.from[p.over]] = c.from, c.from[p.main]+c.span[p.main]
 		p.last = max(p.last, c.from[p.main]+c.span[p.main])
 	}
 }
@@ -158,8 +185,9 @@ func (p *placer) others() {
 		if c.placed[X] && c.placed[Y] {
 			continue
 		}
+		key, from := p.resume(c)
 		if p.dense {
-			at, line = p.first, p.low
+			at, line = from[p.main], from[p.over]
 		}
 		if c.placed[p.main] {
 			if !p.dense && c.from[p.main] < at {
@@ -170,6 +198,7 @@ func (p *placer) others() {
 			p.flow(c, at, line)
 		}
 		at, line = c.from[p.main], c.from[p.over]
+		p.stops[key] = c.from
 	}
 }
 
@@ -178,7 +207,6 @@ func (p *placer) flow(c *cell, at, line int) {
 	for {
 		if at+c.span[p.main] > p.last {
 			at, line = p.first, line+1
-			p.pass(line)
 		}
 		c.from[p.main], c.from[p.over] = at, line
 		t := p.blocks(c)

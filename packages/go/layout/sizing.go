@@ -328,29 +328,30 @@ func (z *sizing) maximize() {
 	}
 }
 
-// stretch gives what is still left to the automatic tracks.
+// stretch gives what is still left to the automatic tracks: equally up to their limits, and then beyond.
 func (z *sizing) stretch() {
 	if !z.spread(z.axis).fills() || z.space == minContent {
 		return
 	}
-	room, count := z.space, 0
+	room := z.space
 	if room == maxContent {
 		least, _ := z.available(z.axis)
 		room = orZero(least)
 	}
 	free := positive(z.left(room, z.open()))
+	var tracks []*track
+	var limits, endless []float64
+	var all []int
 	for _, t := range z.open() {
 		if t.stretches() {
-			count += t.count
+			tracks, all = append(tracks, t), append(all, len(all))
+			limits, endless = append(limits, positive(t.limit-t.base)), append(endless, maxContent)
 		}
 	}
-	for _, t := range z.open() {
-		if t.stretches() {
-			part := unit(free * float64(t.count) / float64(count))
-			t.base += part
-			free -= part
-			count -= t.count
-		}
+	extra, left, order := equally(free, tracks, limits, all)
+	more, _, _ := equally(left, tracks, endless, order)
+	for i, t := range tracks {
+		t.base += extra[i] + more[i]
 	}
 }
 
