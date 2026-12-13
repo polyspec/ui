@@ -20,6 +20,7 @@ type item struct {
 	target         float64
 	frozen         bool
 	violation      float64
+	part           float64 // of the free room that it and the items before it share
 	cross          float64 // the used cross size
 	line           float64 // from the start of the cross axis to what the baseline alignment brings together
 	at             pair
@@ -442,82 +443,68 @@ func (c *flexer) length(l *line, size func(i *item) float64) float64 {
 // flexible gives every item of a line its main size: the free room is shared, the items that hit a limit are frozen, and what is
 // left is shared again.
 func (c *flexer) flexible(l *line) {
-	grow := c.length(l, func(i *item) float64 { return i.hypothetical }) < c.inner[c.main]
-	weight := func(i *item) float64 { return i.Style.Grow }
-	if !grow {
-		weight = func(i *item) float64 { return i.Style.Shrink * (i.base - i.edge[c.main]) }
-	}
-	open := 0
+	m := c.main
+	grow := c.length(l, func(i *item) float64 { return i.hypothetical }) < c.inner[m]
 	for _, i := range l.items {
-		i.target = i.base
+		i.target = i.hypothetical
 		i.frozen = grow && (i.Style.Grow == 0 || i.base > i.hypothetical) || !grow && (i.Style.Shrink == 0 || i.base < i.hypothetical)
-		if i.frozen {
-			i.target = i.hypothetical
-		} else {
-			open++
-		}
 	}
-	free := func() float64 {
-		return c.inner[c.main] - c.length(l, func(i *item) float64 {
+	initial, _ := c.parts(l, grow)
+	for {
+		left, factors := c.parts(l, grow)
+		if part := unit(initial * factors); factors > 0 && factors < 1 && math.Abs(part) < math.Abs(left) {
+			left = part
+		}
+		if grow && left <= 0 || !grow && left >= 0 {
+			return
+		}
+		added := 0.0
+		for k := len(l.items) - 1; k >= 0; k-- {
+			i := l.items[k]
 			if i.frozen {
-				return i.target
+				continue
 			}
-			return i.base
-		})
-	}
-	for initial := free(); open > 0; {
-		left, factors := free(), 0.0
+			part := left
+			if i.part != 1 {
+				part = nearest(left * i.part)
+			}
+			left -= part
+			i.target = atLeast(clamp(i.base+part, i.innerMin, i.max[m]), i.edge[m])
+			i.violation = i.target - (i.base + part)
+			added += i.violation
+		}
+		if added == 0 {
+			return
+		}
 		for _, i := range l.items {
-			if grow && !i.frozen {
-				factors += i.Style.Grow
-			} else if !i.frozen {
-				factors += i.Style.Shrink
-			}
+			i.frozen = i.frozen || added > 0 && i.violation > 0 || added < 0 && i.violation < 0
 		}
-		if factors < 1 && math.Abs(initial*factors) < math.Abs(left) {
-			left = initial * factors
-		}
-		open -= c.freeze(l, c.share(l, unit(left), weight))
 	}
 }
 
-// share gives each item its part of what the ones after it have left, so that the rounded parts add up to the whole. It returns
-// how much the limits of the items have added in all.
-func (c *flexer) share(l *line, left float64, weight func(i *item) float64) (added float64) {
-	all := 0.0
+// parts gives the free room of a line and the sum of the factors, and each item its part of what the items after it leave.
+func (c *flexer) parts(l *line, grow bool) (left, factors float64) {
+	left = c.inner[c.main] - c.gap[c.main]*float64(max(0, len(l.items)-1))
+	weights := 0.0
 	for _, i := range l.items {
-		if !i.frozen {
-			all += weight(i)
-		}
-	}
-	for k := len(l.items) - 1; k >= 0; k-- {
-		i := l.items[k]
+		left -= i.margin.sum()[c.main]
 		if i.frozen {
+			left -= i.target
 			continue
 		}
-		i.target = i.base
-		if all > 0 {
-			part := nearest(left * weight(i) / all)
-			i.target += part
-			left -= part
-			all -= weight(i)
+		left -= i.base
+		i.target = i.hypothetical
+		factor, weight := i.Style.Grow, i.Style.Grow
+		if !grow {
+			factor, weight = i.Style.Shrink, i.Style.Shrink*(i.base-i.edge[c.main])
 		}
-		size := atLeast(clamp(i.target, i.innerMin, i.max[c.main]), i.edge[c.main])
-		i.violation, i.target = size-i.target, size
-		added += i.violation
-	}
-	return added
-}
-
-// freeze keeps the sizes of the items that went against their limits on the side that counts more.
-func (c *flexer) freeze(l *line, added float64) (count int) {
-	for _, i := range l.items {
-		if !i.frozen && (added == 0 || added > 0 && i.violation > 0 || added < 0 && i.violation < 0) {
-			i.frozen = true
-			count++
+		factors += factor
+		weights += weight
+		if i.part = 0; weights > 0 {
+			i.part = weight / weights // an item without a size has no part
 		}
 	}
-	return count
+	return left, factors
 }
 
 // crossSizes lays the items out with their main size, and gives each line the size of its largest item.
