@@ -109,6 +109,7 @@ func (b *outOfFlow) measure(room pair) pair {
 		in.room[a] = positive(room[a] - b.margin.sum()[a])
 	}
 	in.loose[Y] = !known(size[Y])
+	in.again = in.loose[Y]
 	if !known(size[X]) || !known(size[Y]) {
 		ask := in
 		ask.loose[Y] = false

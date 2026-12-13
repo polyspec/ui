@@ -387,7 +387,7 @@ func (g *gridder) baselines(final bool) {
 			area[Y] = g.span(c, Y)
 		}
 		size, f := g.item(c, area, !final)
-		out := c.Node.compute(input{known: size, parent: area, room: area, baseline: true, loose: [2]bool{false, final && c.loose(f)}})
+		out := c.Node.compute(input{known: size, parent: area, room: area, baseline: true, loose: [2]bool{false, final && c.loose(f)}, again: final && c.loose(f)})
 		if c.bare = !known(out.baseline); !c.based() {
 			continue
 		}
@@ -476,6 +476,7 @@ func (g *gridder) finish() {
 		own, f := g.item(c, area, false)
 		in := input{known: own, parent: area, room: area, final: true}
 		in.loose[Y] = c.loose(f)
+		in.again = in.loose[Y]
 		c.Node.compute(in)
 		var at pair
 		for a := range at {
@@ -506,7 +507,7 @@ func (g *gridder) firstBaseline() float64 {
 	}
 	area := pair{g.span(pick, X), g.span(pick, Y)}
 	size, f := g.item(pick, area, false)
-	out := pick.Node.compute(input{known: size, parent: area, room: area, baseline: true, loose: [2]bool{false, pick.loose(f)}})
+	out := pick.Node.compute(input{known: size, parent: area, room: area, baseline: true, loose: [2]bool{false, pick.loose(f)}, again: pick.loose(f)})
 	top := g.border[Y][0] + g.padding[Y][0] + g.gutter[Y][0] + g.tracks[Y][pick.from[Y]].at
 	if pick.based() {
 		return top + pick.shim + pick.baseline

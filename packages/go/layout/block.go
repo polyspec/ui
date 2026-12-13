@@ -181,7 +181,7 @@ func (b *stacker) finish(size pair) {
 			b.outOfFlow(c.Node, size, y)
 			continue
 		}
-		c.Node.compute(input{known: c.used, parent: b.inner, room: c.used, loose: [2]bool{false, c.loose}, final: true, collapse: true})
+		c.Node.compute(input{known: c.used, parent: b.inner, room: c.used, loose: [2]bool{false, c.loose}, again: c.loose, final: true, collapse: true})
 		free := b.inner[X] - c.used[X] - c.margin.sum()[X]
 		x := start + mirror(c.margin, back)[X][0] + b.align(c.Node).within(free, mirror(autos(c.Style.Margin), back)[X], false)
 		if b.Style.RTL {

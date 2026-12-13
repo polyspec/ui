@@ -23,6 +23,7 @@ const Scrollbar = 15
 type input struct {
 	known, parent, room pair
 	loose               [2]bool // known, but no base for the percentages of the children
+	again               bool    // the content has given the height and gives it anew: it breaks no columns
 	collapse            bool    // the parent stacks blocks: margins collapse with those of the children
 	content             bool    // the sizes of the style do not count: the parent asks for the content
 	baseline            bool    // the first baseline counts, not only the size

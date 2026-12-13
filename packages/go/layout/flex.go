@@ -275,7 +275,7 @@ func (c *flexer) breakLines(room pair) {
 	m := c.main
 	c.lines = nil
 	limit := room[m]
-	if m == Y && (!known(c.inner[Y]) || c.gaveHeight()) {
+	if m == Y && (!known(c.inner[Y]) || c.in.again) {
 		limit = or(c.mostHeight()-c.inset[Y], maxContent)
 	}
 	if !c.wrap || limit == maxContent {
@@ -299,15 +299,6 @@ func (c *flexer) breakLines(room pair) {
 	}
 }
 
-// gaveHeight says whether the height of a column is just the one of its items, which then stand in one line, also where a negative
-// margin makes the whole less than its parts.
-func (c *flexer) gaveHeight() bool {
-	if !c.in.loose[Y] || c.in.content || known(c.frame.size[Y]) || known(c.max[Y]) {
-		return false
-	}
-	return c.length(&line{items: c.items}, func(i *item) float64 { return i.hypothetical }) <= c.inner[Y]
-}
-
 // mostHeight gives the height that the style allows, also when the parent asks for the content alone.
 func (c *flexer) mostHeight() float64 {
 	if !c.in.content {
@@ -321,7 +312,7 @@ func (c *flexer) mostHeight() float64 {
 func (c *flexer) columnWidth() float64 {
 	ask := c.in
 	ask.final, ask.baseline = false, false
-	if ask.loose[Y] {
+	if ask.again {
 		ask.known[Y] = unknown
 	}
 	return fit(c.in.room[X], func(room float64) float64 {
@@ -644,6 +635,7 @@ func (c *flexer) usedCross() {
 			} else if o == X && c.wrap && !known(i.size[X]) && i.cross < room {
 				// The widest item has decided the column, and the others may be as wide.
 				ask := input{known: pair{unknown, i.target}, parent: c.percent, room: pair{room, i.target}}
+				ask.loose[Y] = c.looseMain(i)
 				i.cross = i.limit(X, i.Node.compute(ask).size[X])
 				c.stand(i, 0)
 			}
@@ -710,6 +702,7 @@ func (c *flexer) used(i *item) input {
 	in.known[m], in.known[o] = i.target, i.cross
 	in.room = in.known
 	in.loose[m], in.loose[o] = c.looseMain(i), !c.stretches(i) && !known(i.size[o])
+	in.again = in.loose[o] && o == Y
 	return in
 }
 
