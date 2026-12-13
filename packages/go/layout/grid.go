@@ -122,7 +122,11 @@ func (g *gridder) explicitTracks() {
 func (g *gridder) repeats(l *trackList, a int) int {
 	low, high := g.min[a], g.max[a]
 	if g.in.content {
-		own := plain(g.Node, g.in.parent) // the limits count for this also when the parent asks for the content alone
+		own := plain(g.Node, g.in.parent)
+		if g.Style.Ratio > 0 && !known(own.size[X]) {
+			g.carry(&own, Y, pair{own.min[Y], own.max[Y]})
+		}
+		// The limits count for this also when the parent asks for the content alone
 		low, high = own.min[a], own.max[a]
 	}
 	size, round := or(g.area[a], high-g.inset[a]), math.Floor
@@ -451,6 +455,10 @@ func (g *gridder) place(axis int) {
 // item gives the size of an item in its area.
 func (g *gridder) item(c *cell, area pair, baseline bool) (pair, frame) {
 	f := box(c.Node, area, area)
+	if c.share() > 0 && c.align[X].place == stretch && c.stretches(X) {
+		own := plain(c.Node, area) // the ratio brings no limits to what the area gives
+		f.min[X], f.max[X] = own.min[X], own.max[X]
+	}
 	margin, size := f.margin.sum(), f.size
 	for a := range size {
 		if !known(size[a]) && known(area[a]) && c.fillsArea(a, &f) {

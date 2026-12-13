@@ -285,8 +285,8 @@ func (c *flexer) breakLines(room pair) {
 	if m == Y && (!known(c.inner[Y]) || c.in.again || c.in.loose[Y] && c.wide != nil) {
 		limit = or(c.mostHeight()-c.inset[Y], maxContent)
 	}
-	if m == Y && c.share() > 0 && c.Style.Size[Y].Unit <= Auto && known(c.percent[Y]) {
-		limit = c.percent[Y] // a column breaks at the height that the ratio gives, also where the content makes the box higher
+	if height := c.ratio(&c.frame, X, c.inner[X]+c.inset[X]); m == Y && c.Style.Size[Y].Unit <= Auto && known(height) {
+		limit = positive(c.limit(Y, height) - c.inset[Y]) // a column breaks at the height that the ratio gives, also where the content makes the box higher
 	}
 	if !c.wrap || limit == maxContent {
 		c.lines = []*line{{items: c.items}}
@@ -557,13 +557,14 @@ func (c *flexer) crossSize(i *item, room pair) {
 		size[m] = i.target
 		ask.known[o] = i.fill(&f, size)[o]
 	}
+	i.measured = f.limit(o, ask.known[o])
 	if !c.wrap && c.stretches(i) {
 		ask.known[o] = or(c.inner[o]-i.margin.sum()[o], ask.known[o])
 	}
 	ask.known[o] = f.limit(o, ask.known[o])
 	out := i.Node.compute(ask)
 	i.cross = f.limit(o, out.size[o])
-	if i.measured = i.cross; c.firmCross() && !c.wrap && c.stretches(i) {
+	if c.firmCross() && !c.wrap && c.stretches(i) {
 		i.measured = unknown
 	}
 	c.stand(i, or(out.baseline, out.size[Y]))

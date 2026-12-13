@@ -256,7 +256,7 @@ func (n *Node) base(f *frame, in input, size pair) (out pair) {
 	// A height that the content gave is none to take a percentage of, but the one that the ratio gives is.
 	if in.loose[Y] || !known(f.size[Y]) && !known(in.known[Y]) {
 		out[Y] = unknown
-		if height := n.ratio(f, X, size[X]); known(height) {
+		if height := n.ratio(f, X, size[X]); known(height) && n.share() > 0 {
 			out[Y] = positive(f.limit(Y, height) - f.inset[Y])
 		}
 	}
@@ -265,7 +265,7 @@ func (n *Node) base(f *frame, in input, size pair) (out pair) {
 
 // ratio gives the size of one axis from the one of the other.
 func (n *Node) ratio(f *frame, from int, size float64) float64 {
-	r := n.share()
+	r := n.Style.Ratio
 	if r == 0 || !known(size) {
 		return unknown
 	}
@@ -310,7 +310,7 @@ func (n *Node) fill(f *frame, size pair) pair {
 		from = Y
 	}
 	to := 1 - from
-	if u := n.Style.Size[to].Unit; n.hides() || n.Style.Min[to].Unit > Auto || to == Y && (u == Percent || u == Stretch) {
+	if u := n.Style.Size[to].Unit; n.hides() || n.Style.Min[to].Unit > Auto || to == Y && !f.free && (u == Percent || u == Stretch) {
 		size[to] = f.limit(to, n.ratio(f, from, size[from]))
 		return size
 	}
