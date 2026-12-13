@@ -2,6 +2,7 @@ package a2ui
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -254,9 +255,7 @@ func (p *pass) value(raw any, s *shape, slot string, old any) any {
 			return Binding{}
 		}
 		b := Binding{}
-		if v, ok := p.eval(raw, 0); ok {
-			b.Value = v
-		}
+		b.Value, _ = p.eval(raw, 0) // a part that fails is empty, the rest stays
 		if s.truth {
 			b.Value = truth(b.Value)
 		}
@@ -351,9 +350,9 @@ func (p *pass) check(rules []any, out object) {
 		if !named {
 			message = "Validation failed"
 		}
-		v, ok := p.eval(condition, 0)
+		v, _ := p.eval(condition, 0)
 		result := object{"valid": false, "message": message, "severity": "error"}
-		if o, isObject := v.(object); ok && isObject {
+		if o, isObject := v.(object); isObject {
 			if given, has := o["valid"]; has {
 				result["valid"] = given == true
 				if own := o["message"]; own != nil && (isPath || !named) {
@@ -368,7 +367,7 @@ func (p *pass) check(rules []any, out object) {
 			} else {
 				result["valid"] = true
 			}
-		} else if ok {
+		} else {
 			result["valid"] = v != nil && v != false && v != "" && v != 0.0
 		}
 		if result["valid"] == true {
@@ -393,13 +392,32 @@ func bound(raw any) (string, bool) {
 	return path, ok
 }
 
+// maxDepth is how deep the parts of a dynamic value may nest, as in the official core.
 const maxDepth = 1000
 
-// eval gives the value of a dynamic property; false says that a function of it failed.
+// live says whether a value has something to resolve in it.
+func live(raw any) bool {
+	switch x := raw.(type) {
+	case []any:
+		return slices.ContainsFunc(x, live)
+	case object:
+		for k, v := range x {
+			if strings.HasPrefix(k, "@") || live(v) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// eval gives the value of a dynamic property, where a part that failed is null; false says that one did.
 func (n *Node) eval(raw any, depth int) (any, bool) {
 	if depth > maxDepth {
 		n.note("EXPRESSION_ERROR", "a value is nested too deep")
 		return nil, false
+	}
+	if !live(raw) {
+		return raw, true
 	}
 	switch x := raw.(type) {
 	case []any:
@@ -436,6 +454,10 @@ func (n *Node) eval(raw any, depth int) (any, bool) {
 
 func (n *Node) call(name string, call object, depth int) (any, bool) {
 	given, _ := call["args"].(object)
+	if err := n.allow(name, call, given); err != nil {
+		n.note(err.Code, name+": "+err.Error())
+		return nil, false
+	}
 	args, all := make(object, len(given)), true
 	for _, k := range sorted(given) {
 		v, ok := n.eval(given[k], depth+1)
@@ -447,19 +469,36 @@ func (n *Node) call(name string, call object, depth int) (any, bool) {
 	if !all {
 		return nil, false
 	}
-	v, err := n.run(name, call, args)
+	v, err := n.run(name, args)
 	if err != nil {
-		code := "EXPRESSION_ERROR"
-		if e, ok := err.(*Error); ok {
-			code = e.Code
-		}
-		n.note(code, name+": "+err.Error())
+		n.note(err.Code, name+": "+err.Error())
 		return nil, false
 	}
 	return v, true
 }
 
-func (n *Node) run(name string, call, args object) (any, error) {
+// allow checks a call before anything of it runs.
+func (n *Node) allow(name string, call, args object) *Error {
+	catalog := n.model.catalog
+	if id, has := call["catalogId"].(string); has {
+		catalog = n.surface.core.catalogs[id]
+	}
+	if catalog == nil {
+		return fail("CATALOG_ERROR", "its catalog is not known")
+	}
+	declared, has := catalog.functions[name]
+	if name == "@index" {
+		declared, has = map[string]bool{"offset": true}, true
+	}
+	for _, k := range sorted(args) {
+		if has && !declared[k] {
+			return fail("EXPRESSION_ERROR", "it has no argument '"+k+"'")
+		}
+	}
+	return nil
+}
+
+func (n *Node) run(name string, args object) (any, *Error) {
 	if name == "@index" {
 		for p := n; p != nil; p = p.parent {
 			if i, ok := index(p.Path[strings.LastIndexByte(p.Path, '/')+1:]); ok {
@@ -468,20 +507,6 @@ func (n *Node) run(name string, call, args object) (any, error) {
 			}
 		}
 		return nil, n.failed(errors.New("it works only inside a template"))
-	}
-	catalog := n.model.catalog
-	if id, has := call["catalogId"].(string); has {
-		catalog = n.surface.core.catalogs[id]
-	}
-	if catalog == nil {
-		return nil, fail("CATALOG_ERROR", "its catalog is not known")
-	}
-	if declared, has := catalog.functions[name]; has {
-		for k := range args {
-			if !declared[k] {
-				return nil, fail("EXPRESSION_ERROR", "it has no argument '"+k+"'")
-			}
-		}
 	}
 	f := n.surface.core.functions[name]
 	if f == nil {
@@ -495,7 +520,7 @@ func (n *Node) run(name string, call, args object) (any, error) {
 }
 
 // failed gives the error of a function that ran and failed.
-func (n *Node) failed(err error) error {
+func (n *Node) failed(err error) *Error {
 	if n.surface.acting {
 		return fail("EXECUTION_ERROR", err.Error())
 	}

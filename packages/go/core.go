@@ -1,8 +1,6 @@
 // Package a2ui resolves A2UI 1.0 messages to a tree of nodes that a renderer draws. It draws nothing and measures nothing.
 package a2ui
 
-import "fmt"
-
 // Function is a function of a catalog. An error gives the call no value and is reported.
 type Function func(args map[string]any) (any, error)
 
@@ -129,7 +127,7 @@ var envelope = []string{"createSurface", "updateComponents", "updateDataModel", 
 
 func (c *Core) apply(m object) (string, error) {
 	if v, _ := m["version"].(string); v != "1.0" {
-		return "", fail("UNSUPPORTED_VERSION", fmt.Sprintf("version %v is not 1.0", m["version"]))
+		return "", fail("UNSUPPORTED_VERSION", "version "+string(Canonical(m["version"]))+" is not 1.0")
 	}
 	var name string
 	for _, k := range envelope {
@@ -238,7 +236,7 @@ func (s *Surface) define(list any) error {
 // Write stores what a person entered at the path of a writable binding.
 func (c *Core) Write(n *Node, b Binding, value any) Update {
 	if !b.Writable || n.destroyed {
-		c.report(n.surface.ID, fail("READ_ONLY", "the property of '"+n.Component+"' is not bound to a path"))
+		c.report(n.surface.ID, fail("READ_ONLY", "the property is not bound to a path, or its node is gone"))
 		return c.take()
 	}
 	data, err := write(n.surface.data, b.Path, value)

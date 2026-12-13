@@ -1,6 +1,6 @@
 // Writes tests/cases/*.json: the operations with the answers of the official web core. With --check it compares instead.
 import {readFileSync, writeFileSync} from 'node:fs';
-import {Official, canonical} from './core.mjs'; import {cases} from './official.mjs'; import {scenario, catalog as own} from './random.mjs';
+import {Official, canonical} from './core.mjs'; import {cases} from './official.mjs'; import {scenario, catalog as own} from './random.mjs'; import {limits, catalog as declared} from './limits.mjs';
 const C = new URL('../../contracts/a2ui/', import.meta.url), out = new URL('../cases/', import.meta.url), check = process.argv.includes('--check');
 const numberOf = (tree, address) => address.split('/').slice(1).reduce(({at, v}, k) => { v = v === undefined ? at.props[k] : v[k]; return isNode(v) ? {at: tree.find(n => n.n === v.node)} : {at, v}; }, {at: tree[0]}).at.n;
 const isNode = v => v && typeof v === 'object' && 'node' in v;
@@ -17,8 +17,10 @@ const official = [], skipped = [];
 for (const c of cases()) if (c.skip) skipped.push(c); else official.push(await trace(c.name, c.catalog, JSON.parse(readFileSync(new URL(c.catalog, C))), i => c.ops[i]));
 const random = []; const n = +(process.env.RANDOM_CASES ?? 40), from = +(process.env.FROM ?? 1);
 for (let seed = from; seed < from + n; seed++) random.push(await trace(`random ${seed}`, 'own', own, scenario(seed)));
+const limit = []; for (const c of limits()) limit.push(await trace(c.name, 'limits', declared, i => c.ops[i]));
 const write = (file, v) => { const text = `${canonical(v)}\n`, url = new URL(file, out); if (check) { if (readFileSync(url, 'utf8') !== text) { console.error(`${file} differs`); process.exitCode = 1; } } else writeFileSync(url, text); };
 write('official.json', {catalogs: Object.fromEntries([...new Set(official.map(c => c.catalog))].map(f => [f, JSON.parse(readFileSync(new URL(f, C)))])), cases: official, skipped});
+write('limits.json', {catalogs: {limits: declared}, cases: limit});
 write(process.env.OUT ?? 'random.json', {catalogs: {own}, cases: random});
 console.log(`official ${official.length}, skipped ${skipped.length}, random ${random.length}`);
 process.exit();

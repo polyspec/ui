@@ -172,7 +172,9 @@ func (r *runner) apply(op map[string]any) map[string]any {
 	for _, c := range u.Changes {
 		fmt.Fprintln(&r.log, c.Kind, c.Node.Component, c.Node.Path)
 	}
-	fmt.Fprintln(&r.log, u.Errors)
+	for _, e := range u.Errors {
+		fmt.Fprintln(&r.log, e.Code, e.Surface, e.Component, e.Path, e.Message)
+	}
 	updated, metadata, destroyed, codes, events := map[string]any{}, map[string]any{}, []any{}, []any{}, []any{}
 	for _, c := range u.Changes {
 		id, has := r.ids[c.Node]
@@ -240,7 +242,7 @@ func TestCases(t *testing.T) {
 		if err := json.Unmarshal(data, &f); err != nil {
 			t.Fatal(err)
 		}
-		steps, why := 0, map[string]int{}
+		steps, why, logs := 0, map[string]int{}, strings.Builder{}
 		for _, c := range f.Cases {
 			r, again := newRunner(f.Catalogs[c.Catalog]), newRunner(f.Catalogs[c.Catalog])
 			for i, s := range c.Steps {
@@ -248,6 +250,9 @@ func TestCases(t *testing.T) {
 				if second := again.apply(s.Op); r.log.String() != again.log.String() || string(Canonical(got)) != string(Canonical(second)) {
 					t.Fatalf("%s step %d: the same input gives another answer", c.Name, i)
 				}
+				fmt.Fprintf(&logs, "%s %d %s\n%s", c.Name, i, Canonical(got), r.log.String())
+				r.log.Reset()
+				again.log.Reset()
 				bad := false
 				unsure, _ := s.Expect["unsure"].([]any)
 				for _, code := range unsure { // the official core gives no one answer for these, see tests/oracle/core.mjs
@@ -268,6 +273,11 @@ func TestCases(t *testing.T) {
 					break
 				}
 				steps++
+			}
+		}
+		if out := os.Getenv("ANSWERS"); out != "" {
+			if err := os.WriteFile(filepath.Join(out, filepath.Base(file)+".go.tmp"), []byte(logs.String()), 0o644); err != nil {
+				t.Fatal(err)
 			}
 		}
 		t.Logf("%s: %d cases, %d equal steps, %v", filepath.Base(file), len(f.Cases), steps, why)
