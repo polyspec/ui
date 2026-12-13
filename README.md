@@ -13,11 +13,14 @@ The same messages and the same data give the same tree in every language. This i
 - `contracts/a2ui`: schemas, catalogs and cases of the official project, unchanged.
 - `tests/oracle`: runs the official web core and writes its answers to `tests/cases`. Every language reads the same case files.
 - `contracts/layout`: the layout fixtures of Taffy, and the trees in which this project once differed. `tests/oracle/layout.mjs` has Chrome lay them out and writes the boxes to `tests/cases/layout`.
+- `contracts/a2ui/examples`: the example surfaces of the official project. `tests/oracle/components.mjs` shows them with the official components in
+  Chrome, and writes the elements, their styles and their boxes to `tests/cases/components`: what the two missing parts have to give.
 
 ```sh
 (cd tests/oracle && npm ci --ignore-scripts)
 node tests/oracle/generate.mjs --check  # the cases are the answers of the official core
 node tests/oracle/xid.mjs --check            # the tables of identifiers are the ones of Unicode in Node
+node tests/oracle/components.mjs --check     # the example surfaces are the ones of the official components in Chrome
 node tests/oracle/layout.mjs --check         # the boxes are the ones of the installed Chrome
 (cd packages/go && CGO_ENABLED=0 go test ./...)  # the official cases, 40 random ones, the limits, and all boxes
 (cd packages/rust && cargo test --release)        # the same, in Rust
