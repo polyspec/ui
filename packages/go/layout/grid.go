@@ -358,7 +358,7 @@ func (g *gridder) rows() {
 
 // tied says whether the width of the box may follow from its height: by a ratio, or by columns that break.
 func (n *Node) tied() bool {
-	if n.Style.Ratio > 0 || len(n.Children) > 1 && n.Style.column() && n.Style.wraps() {
+	if n.Style.Ratio > 0 || n.Style.column() && n.Style.wraps() {
 		return true
 	}
 	for _, c := range n.Children {
