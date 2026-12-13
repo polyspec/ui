@@ -133,7 +133,8 @@ func least(w *want) float64 { return w.least }
 func low(w *want) float64   { return w.low }
 func high(w *want) float64  { return w.high }
 
-// The steps of CSS Grid 12.5, in their order. limited stands only where the parent asks for the widest content.
+// The steps of CSS Grid 12.5, in their order. limited stands only where the parent asks for the widest content, and
+// for items of one track.
 var baseSteps = []growth{{size: least, into: lowIntrinsic, beyond: highContent}, {size: low, into: lowWords, beyond: highContent}}
 var limitSteps = []growth{{size: low, into: highIntrinsic, limits: true}, {size: high, into: highMax, limits: true}}
 
@@ -148,7 +149,7 @@ func (z *sizing) group(items []*cell, flex bool) {
 	for _, s := range baseSteps {
 		z.grow(wants, s, flex)
 	}
-	if z.axis == X && z.space == maxContent {
+	if z.axis == X && z.space == maxContent && items[0].span[X] == 1 {
 		z.grow(wants, growth{size: z.limited, into: lowLimited, beyond: highMax}, flex)
 	}
 	z.grow(wants, growth{size: high, into: lowMax, beyond: highMax}, flex)
@@ -227,20 +228,27 @@ func (z *sizing) distribute(space float64, into []*track, s growth, flex bool) [
 		rooms[i], all[i] = z.roomOf(t, s.limits), i
 	}
 	extra, left := equally(space, rooms, all)
-	if left <= epsilon || s.limits {
+	if left <= epsilon {
 		return extra
 	}
 	var beyond []int
 	for i, t := range into {
-		if s.beyond(t) {
+		if s.limits || s.beyond(t) {
 			beyond = append(beyond, i)
 		}
 	}
 	if len(beyond) == 0 {
 		beyond = all
 	}
-	for i := range rooms {
+	for i, t := range into {
 		rooms[i] = maxContent
+		if most := t.fit.of(z.base); s.limits && known(most) {
+			now := t.limit
+			if now == maxContent {
+				now = t.base
+			}
+			rooms[i] = positive(most - now - extra[i]) // fit-content() holds here too
+		}
 	}
 	more, _ := equally(left, rooms, beyond)
 	for i := range extra {
@@ -265,7 +273,7 @@ func (z *sizing) roomOf(t *track, limits bool) float64 {
 	return positive(math.Max(most, t.base) - t.limit)
 }
 
-// byFactor cuts every part on its own: what rounding leaves over goes to no track.
+// byFactor gives each track its part of what the ones before it have left.
 func byFactor(space float64, tracks []*track) []float64 {
 	extra, sum := make([]float64, len(tracks)), 0.0
 	for _, t := range tracks {
@@ -274,9 +282,11 @@ func byFactor(space float64, tracks []*track) []float64 {
 	for i, t := range tracks {
 		if sum > 0 {
 			extra[i] = unit(space * t.high.Value / sum)
+			sum -= t.high.Value
 		} else {
-			extra[i] = unit(space / float64(len(tracks)))
+			extra[i] = unit(space / float64(len(tracks)-i))
 		}
+		space -= extra[i]
 	}
 	return extra
 }

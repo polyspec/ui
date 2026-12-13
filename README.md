@@ -7,7 +7,7 @@ The same messages and the same data give the same tree in every language. This i
 | --- | --- |
 | `packages/go`: messages and data to a tree of nodes | works |
 | `packages/rust`: the same | not written |
-| `packages/go/layout`: CSS flex, grid and block boxes to positions and sizes | works |
+| `packages/go/layout` and `packages/rust/src/layout`: CSS flex, grid and block boxes to positions and sizes | works |
 | The styles of the components, and the size of text, which join both | not written |
 
 - `contracts/a2ui`: schemas, catalogs and cases of the official project, unchanged.
@@ -19,6 +19,8 @@ The same messages and the same data give the same tree in every language. This i
 node tests/oracle/generate.mjs --check       # the cases are the answers of the official core
 node tests/oracle/layout.mjs --check         # the boxes are the ones of the installed Chrome
 (cd packages/go && CGO_ENABLED=0 go test ./...)  # the official and 40 random cases, and all boxes
+(cd packages/rust && cargo test --release)        # the same boxes, in Rust
+tests/same.sh                                # the boxes of Go and of Rust are the same, bit by bit
 tests/random.sh 10000 3000                   # 3,000 new random cases
 tests/layout.sh 10000 2000                   # 2,000 new random trees of boxes, against Chrome
 node tests/oracle/shrink.mjs 10000 2000      # the same, and the smallest form of each tree that differs
@@ -37,7 +39,8 @@ node tests/oracle/shrink.mjs 10000 2000      # the same, and the smallest form o
 
 The aim is the result of Chrome, exactly: lengths are steps of 1/64 px, and every division rounds where the browser rounds.
 A box is measured from the border box of its parent. All fixtures are equal but one, `xgrid_aspect_ratio_fill_child_min_width`;
-of random trees, 13 of 16,597 still differ, and 8 of these have a column that wraps (`flex-direction: column` with `flex-wrap`).
+of 20,000 random trees, 13 still differ, and 9 of these have a column that wraps (`flex-direction: column` with `flex-wrap`).
+Both languages have the same files with the same functions, and give the same bits for every box.
 
 Not supported: floats, `contain`, `flex-wrap: balance`, named grid lines and areas, vertical writing, `-webkit-` values of
 `text-align`, and an absolute box whose containing block is not its parent.

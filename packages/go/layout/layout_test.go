@@ -2,6 +2,7 @@ package layout
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -138,6 +139,9 @@ func TestFixtures(t *testing.T) {
 				} else {
 					Compute(root, maxContent, maxContent)
 				}
+				if out := os.Getenv("BOXES"); out != "" {
+					record(t, out, exact(root, name+" "+variant))
+				}
 				root.X, root.Y = 0, 0
 				bad := compare(root, e, "")
 				if why := different[name]; why != "" {
@@ -165,15 +169,16 @@ func TestFixtures(t *testing.T) {
 	}
 }
 
-// outside says what no component does: text from top to bottom, floats, the old alignment of HTML, named or thousands of grid lines, and a box placed in another one than its parent.
-var named = regexp.MustCompile(`\[|^-?\d{4,}$|repeat\(\d{4,}|^span \d{4,}|^(span )?[a-ce-z]\w*( \d+)?$`)
+var named = regexp.MustCompile(`\[|^-?\d{4,}$|repeat\(\d{4,}|^[a-ce-z]\w*( \d+)?$`)
 
+// outside says what no component does: text from top to bottom, floats, the old alignment of HTML, named or thousands of grid lines,
+// and a box placed in another one than its parent.
 func outside(e element) bool {
 	if e.Style["writing-mode"] != "" || e.Style["float"] != "" || strings.HasPrefix(e.Style["text-align"], "-webkit") {
 		return true
 	}
 	for k, v := range e.Style {
-		if strings.HasPrefix(k, "grid-") && k != "grid-auto-flow" && v != "auto" && named.MatchString(v) || strings.Contains(k, "areas") {
+		if strings.HasPrefix(k, "grid-") && k != "grid-auto-flow" && v != "auto" && named.MatchString(strings.TrimPrefix(v, "span ")) || strings.Contains(k, "areas") {
 			return true
 		}
 	}
@@ -185,7 +190,18 @@ func outside(e element) bool {
 	return false
 }
 
-// record notes the name of a tree that differs, for tests/oracle/shrink.mjs.
+// exact gives all bits of the boxes of a tree, for tests/same.sh.
+func exact(n *Node, line string) string {
+	for _, v := range []float64{n.X, n.Y, n.Width, n.Height} {
+		line += fmt.Sprintf(" %x", math.Float64bits(v+0)) // -0 and 0 are one
+	}
+	for _, c := range n.Children {
+		line = exact(c, line)
+	}
+	return line
+}
+
+// record adds a line to a file: the name of a tree that differs, for tests/oracle/shrink.mjs, or its boxes.
 func record(t *testing.T, file, name string) {
 	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {

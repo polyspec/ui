@@ -65,7 +65,6 @@ func (n *Node) grid(in input) output {
 	if !known(g.area[Y]) {
 		g.closeRows()
 	}
-	g.place(X)
 	g.place(Y)
 	g.baselines(true)
 	if in.final {
@@ -255,6 +254,7 @@ func (g *gridder) columns(free bool) {
 		}
 	}
 	g.size(X, g.area[X], g.area[X])
+	g.place(X) // the room between the columns belongs to what spans them, and may change its height
 }
 
 func (g *gridder) width() float64 {

@@ -288,7 +288,7 @@ func (n *Node) compute(in input) output {
 	case n.Style.Display == "none":
 		n.hide()
 		out.baseline = unknown
-	case len(n.Children) == 0 && (n.Measure != nil && !n.contains() || n.Measure == nil && n.Style.Display != "grid" && !(in.collapse && n.stacks())):
+	case len(n.Children) == 0 && (n.Measure != nil && !n.contains() || n.Measure == nil && n.Style.Display != "grid" && n.Style.Display != "inline-grid" && !(in.collapse && n.stacks())):
 		out = n.leaf(in)
 	case n.Style.Display == "flex" || n.Style.Display == "inline-flex":
 		out = n.flex(in)
@@ -298,7 +298,7 @@ func (n *Node) compute(in input) output {
 		out = n.block(in)
 	}
 	if known(out.baseline) && n.hides() {
-		out.baseline = math.Min(out.baseline, out.size[Y])
+		out.baseline = positive(math.Min(out.baseline, out.size[Y])) // a line that is cut off counts at the edge
 	}
 	if !in.final {
 		n.known = append(n.known, answer{key, out})
