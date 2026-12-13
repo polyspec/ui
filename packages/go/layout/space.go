@@ -1,0 +1,242 @@
+package layout
+
+import "math"
+
+// The size of every box is found here, as Blink does it in length_utils.cc and block_node.cc. A parent describes the space that it
+// has for a child and never looks at the ratio, the limits or the content of the child. Each function names the one it follows.
+
+// way says how an automatic size behaves in its space.
+type way uint8
+
+const (
+	fitsContent way = iota
+	fillsRoom       // as a block does, unless the ratio gives the size
+	stretched       // the alignment asks for it, also against the ratio
+)
+
+// space is what a parent offers: ConstraintSpace.
+type space struct {
+	room, percent pair // with the margins of the child; unknown where the content decides
+	auto          [2]way
+	fixed         [2]bool // the room is the size of the box itself
+	open          bool    // the height is not known before the content: IsInitialBlockSizeIndefinite
+}
+
+// What a length is resolved for decides what a part of an unknown size means.
+type role uint8
+
+const (
+	asSize role = iota
+	asLeast
+	asMost
+)
+
+// span holds the least width that a content needs, and the most that it wants.
+type span struct{ least, most float64 }
+
+// widths gives the widths that the content wants. What is asked is either the content alone, or the content as the ratio sees it.
+type widths func(alone bool) span
+
+func isContent(u Unit) bool { return u >= MinContent && u < Stretch }
+
+// width is ComputeInlineSizeForFragment.
+func (n *Node) width(f *frame, s space) float64 {
+	if s.fixed[X] {
+		return s.room[X]
+	}
+	word := &n.Style.Size
+	shared := n.Style.Ratio > 0 && (word[Y].Unit > Auto || s.auto[Y] == stretched) && known(n.height(f, s, unknown, unknown))
+	auto := FitContent
+	switch {
+	case !known(s.room[X]):
+		auto = MinContent
+	case s.auto[X] == stretched || s.auto[X] == fillsRoom && !shared:
+		auto = Stretch
+	}
+	used := word[X].Unit
+	if used <= Auto {
+		used = auto
+	}
+	ask := func(alone bool) span { return n.wants(f, s, alone) }
+	size := n.across(f, s, Length{Value: word[X].Value, Unit: used}, asSize, ask)
+	least, most := n.widthLimits(f, s, shared && isContent(used) && !cuts(n.Style.Overflow[X]), true, ask)
+	return clamp(size, least, most)
+}
+
+// across is ResolveInlineLengthInternal.
+func (n *Node) across(f *frame, s space, l Length, as role, ask widths) float64 {
+	room := positive(s.room[X] - f.margin.sum()[X])
+	switch l.Unit {
+	case Unset, Auto:
+		if as == asLeast {
+			return f.edge[X]
+		}
+		return unknown
+	case Stretch:
+		return atLeast(room, f.edge[X])
+	case MinContent:
+		return ask(false).least
+	case MaxContent:
+		return ask(false).most
+	case FitContent:
+		if want := ask(false); known(room) {
+			return math.Max(want.least, math.Min(want.most, room))
+		} else if as == asLeast {
+			return want.least
+		} else if as == asMost {
+			return want.most
+		}
+		return unknown
+	}
+	return n.boxed(f, l, X, s.percent[X], as)
+}
+
+// boxed gives the border box of a length in px or of a part.
+func (n *Node) boxed(f *frame, l Length, axis int, base float64, as role) float64 {
+	if l.Unit == Percent && !known(base) && as == asLeast {
+		base = 0
+	}
+	size := l.of(base)
+	if n.Style.ContentBox {
+		size += f.edge[axis]
+	}
+	return atLeast(size, f.edge[axis])
+}
+
+// widthLimits is ComputeMinMaxInlineSizes. With held, an automatic least width is the one of the content; with carried, the limits
+// of the height count through the ratio.
+func (n *Node) widthLimits(f *frame, s space, held, carried bool, ask widths) (least, most float64) {
+	low, high := n.Style.Min[X], n.Style.Max[X]
+	least, most = n.across(f, s, low, asLeast, ask), n.across(f, s, high, asMost, ask)
+	if held && low.Unit <= Auto {
+		least = atMost(ask(true).least, most)
+	}
+	if carried && n.Style.Ratio > 0 && n.Style.Size[X].Unit <= Auto && s.auto[X] != stretched {
+		from, to := n.carriedWidth(f, s)
+		least, most = math.Max(least, atMost(from, most)), atMost(to, most)
+	}
+	return least, atLeast(most, least)
+}
+
+// carriedWidth is ComputeMinMaxInlineSizesFromAspectRatio.
+func (n *Node) carriedWidth(f *frame, s space) (least, most float64) {
+	low, high := n.heightLimits(f, s, false, unknown)
+	return n.carried(f, Y, low, high)
+}
+
+// carried is ComputeTransferredMinMax…Sizes: the limits of one axis seen through the ratio.
+func (n *Node) carried(f *frame, from int, low, high float64) (least, most float64) {
+	if low > 0 {
+		least = n.ratio(f, from, low)
+	}
+	most = n.ratio(f, from, high)
+	if most < least {
+		most = least
+	}
+	return least, most
+}
+
+// heightLimits is ComputeMinMaxBlockSizes. With held, an automatic least height is the one of the content.
+func (n *Node) heightLimits(f *frame, s space, held bool, content float64) (least, most float64) {
+	limit := func(l Length, as role) float64 {
+		switch {
+		case l.Unit <= Auto && as == asLeast:
+			return f.edge[Y]
+		case l.Unit <= Auto:
+			return unknown
+		case l.Unit == Stretch:
+			return atLeast(positive(s.room[Y]-f.margin.sum()[Y]), f.edge[Y])
+		case isContent(l.Unit):
+			return content
+		}
+		return n.boxed(f, l, Y, s.percent[Y], as)
+	}
+	least, most = limit(n.Style.Min[Y], asLeast), limit(n.Style.Max[Y], asMost)
+	if held && n.Style.Min[Y].Unit <= Auto {
+		least = atMost(content, most)
+	}
+	return least, atLeast(most, least)
+}
+
+// height is ComputeBlockSizeForFragment. The content is unknown before the layout, and the width while the width itself is asked.
+func (n *Node) height(f *frame, s space, content, width float64) float64 {
+	if s.fixed[Y] {
+		return s.room[Y]
+	}
+	shared := n.Style.Ratio > 0 && known(width)
+	word := n.Style.Size[Y]
+	used := word.Unit
+	if used <= Auto {
+		used = FitContent
+		if known(s.room[Y]) && (s.auto[Y] == stretched || s.auto[Y] == fillsRoom && !shared) {
+			used = Stretch
+		}
+	}
+	natural := content
+	if shared {
+		natural = n.ratio(f, X, width)
+	}
+	size := natural
+	switch room := positive(s.room[Y] - f.margin.sum()[Y]); {
+	case used == Stretch:
+		size = or(atLeast(room, f.edge[Y]), natural)
+	case !isContent(used):
+		size = or(n.boxed(f, word, Y, s.percent[Y], asSize), natural)
+	}
+	if !known(size) {
+		return unknown
+	}
+	least, most := n.heightLimits(f, s, shared && known(content) && isContent(used) && !cuts(n.Style.Overflow[Y]), content)
+	return clamp(size, least, most)
+}
+
+// before is ComputeInitialBlockSizeForFragment: the height that the content sees.
+func (n *Node) before(f *frame, s space, width float64) float64 {
+	if s.open {
+		return unknown
+	}
+	return n.height(f, s, unknown, width)
+}
+
+// wants is BlockNode::ComputeMinMaxSizes: the widths of the content, which follow from the height where the box has a ratio.
+func (n *Node) wants(f *frame, s space, alone bool) span {
+	height := n.before(f, s, unknown)
+	if n.Style.Ratio > 0 && !alone && known(height) {
+		width := n.ratio(f, Y, height)
+		return span{width, width}
+	}
+	out := n.contentWidths(f, s, height)
+	if n.Style.Ratio > 0 && !known(height) {
+		least, most := n.carriedWidth(f, s)
+		out = span{clamp(out.least, least, most), clamp(out.most, least, most)}
+	}
+	return out
+}
+
+// contribution is ComputeMinAndMaxContentContribution: the part of a child in the width of its parent.
+func (n *Node) contribution(f *frame, s space) span {
+	followed := false
+	ask := func(alone bool) span {
+		followed = followed || !alone && n.Style.Ratio > 0 && known(n.before(f, s, unknown))
+		return n.wants(f, s, alone)
+	}
+	word := n.Style.Size[X]
+	if word.Unit <= Auto {
+		word.Unit = FitContent
+	}
+	size := n.across(f, s, word, asSize, ask)
+	out := span{size, size}
+	if !known(size) {
+		out = ask(false)
+	}
+	least, most := n.widthLimits(f, s, followed && !cuts(n.Style.Overflow[X]), true, ask)
+	return span{clamp(out.least, least, most), clamp(out.most, least, most)}
+}
+
+// contentWidths asks the layout of the content for its widths, with the height that it sees.
+func (n *Node) contentWidths(f *frame, s space, height float64) span {
+	in := input{known: pair{unknown, height}, parent: pair{unknown, s.percent[Y]}, room: pair{minContent, maxContent}, content: true}
+	least := n.compute(in).size[X]
+	in.room[X] = maxContent
+	return span{least, n.compute(in).size[X]}
+}
