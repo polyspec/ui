@@ -55,6 +55,9 @@ func (n *Node) grid(in input) output {
 	g.columns(free)
 	g.rows()
 	if g.again() {
+		if !known(g.area[Y]) {
+			g.close() // the height stays, whatever the rows take then
+		}
 		g.columns(free)
 		g.rows()
 	}
@@ -289,21 +292,27 @@ func (g *gridder) width() float64 {
 // closeRows gives the grid the height of its rows. Where that height changes a row, the rows are sized again.
 func (g *gridder) closeRows() {
 	total := g.sum(Y)
-	if !known(g.used[Y]) {
-		g.used[Y] = g.limit(Y, total+g.inset[Y])
-	}
-	g.area[Y] = positive(g.used[Y] - g.inset[Y])
+	g.close()
 	again := g.area[Y]-total > epsilon
 	for _, t := range g.tracks[Y] {
 		again = again || t.flexible() || t.low.Unit == Percent || t.high.Unit == Percent || t.fit.Unit == Percent
 	}
 	if again {
-		g.gap[Y] = orZero(g.Style.Gap[Y].of(g.area[Y]))
 		g.size(Y, g.area[Y], g.area[Y])
 	}
 	if g.in.content && !known(g.in.known[Y]) {
 		g.used[Y] = g.filled(Y, g.sum(Y)+g.inset[Y])
 	}
+}
+
+// close gives the grid the height of its rows as they are.
+func (g *gridder) close() {
+	if !known(g.used[Y]) {
+		g.used[Y] = g.limit(Y, g.sum(Y)+g.inset[Y])
+	}
+	g.area[Y] = positive(g.used[Y] - g.inset[Y])
+	g.percent[Y] = g.area[Y]
+	g.gap[Y] = orZero(g.Style.Gap[Y].of(g.area[Y]))
 }
 
 // filled gives the size of the content for a parent that asks for it alone: automatic tracks fill the least size of the box, so

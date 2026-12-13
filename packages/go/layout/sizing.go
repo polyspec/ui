@@ -517,25 +517,27 @@ func (z *sizing) inside(c *cell, q *asked, room float64) float64 {
 	return c.Node.compute(in).size[z.axis]
 }
 
-// least gives the smallest outer size of an item: its size or its least size, else the one of its content where an automatic
-// track holds it.
+// least gives the smallest outer size of an item: what its content needs where an automatic track holds it, and else its least size,
+// which knows of no baseline.
 func (z *sizing) least(c *cell) float64 {
-	q, a := z.ask(c), z.axis
-	if known(q.frame.size[a]) {
-		return q.limit(a, q.frame.size[a]) + q.around
+	a := z.axis
+	word := c.Style.Size[a].Unit
+	if word == MaxContent {
+		return z.measure(c, maxContent)
 	}
-	if known(q.min[a]) || c.hides() || !z.automatic(c) {
-		return math.Max(orZero(q.min[a]), q.edge[a]) + q.around
+	if word == Px || word == MinContent {
+		return z.measure(c, minContent)
 	}
-	size := atMost(z.inside(c, &q, minContent), q.max[a]) + q.around
-	if word := c.Style.Size[a].Unit; word <= Auto || word == Percent {
-		fixed := z.between * float64(c.span[a]-1)
-		for _, t := range z.tracksOf(c) {
-			fixed += t.high.of(z.base) * float64(t.count) // not known as soon as one is not fixed
-		}
-		size = atMost(size, fixed)
+	if q := z.ask(c); c.Style.Min[a].Unit > Auto || c.hides() || !z.automatic(c) {
+		return atLeast(q.edge[a], q.min[a]) + q.margin.sum()[a]
 	}
-	return math.Max(size, q.edge[a]+q.around)
+	tracks := z.tracksOf(c)
+	fixed := z.gaps(tracks)
+	for _, t := range tracks {
+		fixed += t.high.of(z.base) * float64(t.count) // not known as soon as one is not fixed
+	}
+	q := z.ask(c)
+	return atLeast(atMost(z.measure(c, minContent), fixed), q.edge[a]+q.around)
 }
 
 // automatic says whether the tracks of an item give it an automatic least size.

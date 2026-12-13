@@ -55,12 +55,8 @@ func (n *Node) flex(in input) output {
 		return output{size: size, baseline: unknown}
 	}
 	room := c.room(size)
-	if !known(size[X]) && c.main == Y && c.wrap {
+	if !known(size[X]) && c.main == Y {
 		in.known[X] = c.fitted(c.columnWidths(room))
-		return n.compute(in)
-	}
-	if !known(size[X]) && c.main == Y && definite(in.room[X]) {
-		in.known[X] = c.columnWidth()
 		return n.compute(in)
 	}
 	c.collect(room)
@@ -209,6 +205,9 @@ func (c *flexer) content(i *item, room pair) input {
 	ask.known[m], ask.known[o] = unknown, cross
 	ask.room[o] = clamp(ask.room[o], i.min[o], i.max[o])
 	ask.room[m] = maxContent
+	if m == Y {
+		ask.parent[Y] = unknown // the height of a content knows nothing of the one of its parent
+	}
 	if room[m] == minContent {
 		ask.room[m] = minContent
 	}
@@ -309,19 +308,6 @@ func (c *flexer) mostHeight() float64 {
 	return clamp(or(own.size[Y], own.max[Y]), own.min[Y], own.max[Y])
 }
 
-// columnWidth fits the content of a column into the room. It is never less than the least that the content needs.
-func (c *flexer) columnWidth() float64 {
-	ask := c.in
-	ask.final, ask.baseline = false, false
-	if ask.again {
-		ask.known[Y] = unknown
-	}
-	return fit(c.in.room[X], func(room float64) float64 {
-		ask.room[X] = room
-		return c.Node.compute(ask).size[X]
-	})
-}
-
 // fitted gives the width of the box from the least and the most that its content wants.
 func (c *flexer) fitted(least, most float64) float64 {
 	return c.limit(X, fit(c.in.room[X]-c.inset[X], func(room float64) float64 {
@@ -332,42 +318,35 @@ func (c *flexer) fitted(least, most float64) float64 {
 	})+c.inset[X])
 }
 
-// columnWidths gives the width of columns that break, at the least and at the most. For the most, every item is as wide as it wants,
-// and the columns stand side by side; for the least, only the widest item counts.
+// columnWidths gives the width that a column wants, at the least and at the most: the one of its widest item. Where columns break,
+// every item is as wide as it wants for the most, and the columns stand side by side.
 func (c *flexer) columnWidths(room pair) (least, most float64) {
 	room[X] = maxContent
-	nodes := map[*Node]float64{}
+	wide := map[*Node]float64{}
 	for _, n := range c.Node.items() {
 		if !flows(n) {
 			continue
 		}
-		f := box(n, c.percent, room)
+		margin := box(n, c.percent, room).margin.sum()[X]
 		ask := input{known: pair{unknown, unknown}, parent: c.percent, room: room}
-		nodes[n] = n.compute(ask).size[X]
+		wide[n] = n.compute(ask).size[X]
 		ask.room[X] = minContent
-		least = math.Max(least, n.compute(ask).size[X]+f.margin.sum()[X])
+		least, most = math.Max(least, n.compute(ask).size[X]+margin), math.Max(most, wide[n]+margin)
 	}
-	c.wide = nodes
+	if !c.wrap {
+		return least, math.Max(most, least)
+	}
+	c.wide = wide
 	c.collect(room)
 	c.breakLines(room)
-	for k, l := range c.lines {
-		if k > 0 {
-			most += c.gap[X]
-		}
-		above, below := math.Inf(-1), math.Inf(-1)
-		widest := 0.0
+	most = c.gap[X] * float64(len(c.lines)-1)
+	for _, l := range c.lines {
 		for _, i := range l.items {
-			i.cross = nodes[i.Node]
-			whole := i.cross + i.margin.sum()[X]
-			if c.aligned(i) {
-				c.stand(i, 0)
-				above = math.Max(above, i.line+i.margin[X][0])
-				below = math.Max(below, i.cross-i.line+i.margin[X][1])
-				whole = above + below
-			}
-			widest = math.Max(widest, whole)
+			i.cross = wide[i.Node]
+			c.stand(i, 0)
 		}
-		most += widest
+		c.lineSize(l)
+		most += l.cross
 	}
 	c.wide, c.items, c.lines = nil, nil, nil
 	return least, math.Max(most, least)
@@ -511,28 +490,31 @@ func (c *flexer) parts(l *line, grow bool) (left, factors float64) {
 func (c *flexer) crossSizes(room pair) {
 	o := c.over
 	for _, l := range c.lines {
-		above, below := math.Inf(-1), math.Inf(-1)
 		for _, i := range l.items {
 			c.crossSize(i, room)
-			whole := i.cross + i.margin.sum()[o]
-			if c.aligned(i) {
-				above = math.Max(above, i.line+i.margin[o][0])
-				below = math.Max(below, i.cross-i.line+i.margin[o][1])
-			}
-			if !c.aligned(i) || o == X && !c.wrap {
-				l.cross = math.Max(l.cross, whole)
-			}
 		}
-		l.baseline = above
-		if o == Y || c.wrap {
-			l.cross = math.Max(l.cross, above+below) // a line without a baseline adds nothing
-		}
+		c.lineSize(l)
 	}
 	if c.wrap {
 		return
 	}
 	l := c.lines[0]
 	l.cross = or(c.inner[o], positive(clamp(l.cross, c.min[o]-c.inset[o], c.max[o]-c.inset[o])))
+}
+
+// lineSize gives a line the size of its largest item, or of the items that stand on its baseline.
+func (c *flexer) lineSize(l *line) {
+	above, below := math.Inf(-1), math.Inf(-1)
+	for _, i := range l.items {
+		whole := i.cross + i.margin.sum()[c.over]
+		if c.aligned(i) {
+			above = math.Max(above, i.line+i.margin[c.over][0])
+			below = math.Max(below, i.cross-i.line+i.margin[c.over][1])
+			whole = above + below
+		}
+		l.cross = math.Max(l.cross, whole)
+	}
+	l.baseline = above
 }
 
 func (c *flexer) crossSize(i *item, room pair) {
@@ -578,11 +560,7 @@ func (c *flexer) closeLines(size float64) float64 {
 	gaps := c.gap[o] * float64(max(0, len(c.lines)-1))
 	total := gaps
 	for _, l := range c.lines {
-		if o == X && c.in.room[X] == minContent && !known(size) {
-			total = math.Max(total, l.cross) // the columns may flow out
-		} else {
-			total += l.cross
-		}
+		total += l.cross
 	}
 	if !known(size) {
 		size = c.limit(o, total+c.inset[o])

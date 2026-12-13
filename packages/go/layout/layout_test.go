@@ -61,11 +61,6 @@ func build(t *testing.T, e element, variant string) *Node {
 	return n
 }
 
-// different names the fixtures that are known to come out in another way than in the browser.
-var different = map[string]string{
-	"xgrid_aspect_ratio_fill_child_min_width": "Chrome lets a box with a ratio leave its area when only its least height is given",
-}
-
 func compare(n *Node, e element, path string) (bad []string) {
 	got := [4]float64{n.X, n.Y, n.Width, n.Height}
 	for i := range got {
@@ -144,13 +139,6 @@ func TestFixtures(t *testing.T) {
 				}
 				root.X, root.Y = 0, 0
 				bad := compare(root, e, "")
-				if why := different[name]; why != "" {
-					total--
-					if len(bad) == 0 {
-						t.Errorf("%s is equal now: take it out of the differences", name)
-					}
-					continue
-				}
 				if len(bad) == 0 {
 					good++
 				} else {
