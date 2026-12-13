@@ -177,13 +177,13 @@ func (a alignment) within(free float64, auto [2]bool, reversed bool) float64 {
 	return a.offset(free, reversed)
 }
 
-// point gives the point of a range that the alignment names. It is exact: rounding comes with the size of the box.
+// point gives the point of a range that the alignment names. The middle is cut to a step, before the size of the box counts.
 func (a alignment) point(from, to float64) float64 {
 	switch a.place {
 	case end:
 		return to
 	case center:
-		return (from + to) / 2
+		return down((from + to) / 2)
 	}
 	return from
 }

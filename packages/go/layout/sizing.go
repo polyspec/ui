@@ -254,7 +254,7 @@ func (z *sizing) roomOf(t *track, limits bool) float64 {
 	most := t.fit.of(z.base)
 	switch {
 	case !limits:
-		return positive(atMost(t.limit, most) - t.base)
+		return positive(t.limit - t.base)
 	case t.limit != maxContent && !t.unbounded:
 		return 0
 	case !known(most):
@@ -265,6 +265,7 @@ func (z *sizing) roomOf(t *track, limits bool) float64 {
 	return positive(math.Max(most, t.base) - t.limit)
 }
 
+// byFactor cuts every part on its own: what rounding leaves over goes to no track.
 func byFactor(space float64, tracks []*track) []float64 {
 	extra, sum := make([]float64, len(tracks)), 0.0
 	for _, t := range tracks {
@@ -273,11 +274,9 @@ func byFactor(space float64, tracks []*track) []float64 {
 	for i, t := range tracks {
 		if sum > 0 {
 			extra[i] = unit(space * t.high.Value / sum)
-			sum -= t.high.Value
 		} else {
-			extra[i] = unit(space / float64(len(tracks)-i))
+			extra[i] = unit(space / float64(len(tracks)))
 		}
-		space -= extra[i]
 	}
 	return extra
 }

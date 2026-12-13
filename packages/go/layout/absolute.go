@@ -79,7 +79,7 @@ func (b *outOfFlow) room() (room pair) {
 		case end:
 			room[a] = point
 		case center:
-			room[a] = 2 * down(math.Min(point, b.area[a]-point))
+			room[a] = 2 * math.Min(point, b.area[a]-point)
 		default:
 			room[a] = b.area[a] - point
 		}
@@ -140,7 +140,8 @@ func (b *outOfFlow) at(a int) float64 {
 	case end:
 		point -= b.outer[a]
 	case center:
-		point = down(point - b.outer[a]/2)
+		half := math.Min(point, b.area[a]-point)
+		point += unit(half-b.outer[a]/2) - half
 	}
 	if word.overflow == safe {
 		return positive(point)
