@@ -98,6 +98,12 @@ func Compute(root *Node, width, height float64) {
 	for a := range room {
 		in.room[a] -= b.margin.sum()[a]
 	}
+	if root.Style.Position == "absolute" && known(b.size[X]) && known(b.size[Y]) {
+		for a := range b.size {
+			in.known[a] = b.limit(a, b.size[a])
+		}
+		in.known[X] = root.held(&b, in.known)
+	}
 	out := root.compute(in)
 	root.Width, root.Height = out.size[X], out.size[Y]
 	root.X, root.Y = b.margin[X][0], b.margin[Y][0]
@@ -122,6 +128,7 @@ type frame struct {
 	edge                    pair  // padding and border of both sides
 	parent                  pair  // what the percentages were taken of
 	own                     pair  // the largest size that the style gives
+	free                    bool  // the parent asks for the content alone, so percentages of the height have no base
 }
 
 // limit holds a size between the limits, and never below the padding and the border.
@@ -181,9 +188,9 @@ func (n *Node) transfer(f *frame) {
 // carry gives an axis the limits of the other one, as far as its own allow them. The padding and the border limit the box too.
 func (n *Node) carry(f *frame, from int, limits pair) {
 	to := 1 - from
-	least, most := n.ratio(f, from, atLeast(limits[0], f.edge[from])), n.ratio(f, from, limits[1])
-	if f.edge[from] == 0 && !known(limits[0]) {
-		least = unknown
+	least, most := unknown, n.ratio(f, from, limits[1])
+	if low := or(limits[0], f.edge[from]); low > 0 {
+		least = n.ratio(f, from, low)
 	}
 	low := f.min[to]
 	if known(least) {
@@ -307,16 +314,22 @@ func (n *Node) fill(f *frame, size pair) pair {
 		return size
 	}
 	in := input{known: size, parent: f.parent, room: pair{minContent, maxContent}, content: true, raw: true}
-	if to == Y {
+	if to == Y && !f.free {
 		in.known[Y] = f.limit(Y, n.ratio(f, X, size[X])) // what is inside sees this height
 	}
-	least := n.compute(in).size[to]
-	if f.own[to] < least {
-		least = f.own[to]
-	}
-	f.min[to] = atLeast(least, f.min[to])
-	size[to] = f.limit(to, n.ratio(f, from, size[from]))
+	least := atMost(n.compute(in).size[to], f.own[to])
+	size[to] = atLeast(f.limit(to, n.ratio(f, from, size[from])), least)
+	f.max[to] = atLeast(f.max[to], least)
 	return size
+}
+
+// held gives a box out of the flow, whose height is given, no less than the width of its content, also where the style gives one.
+func (n *Node) held(f *frame, size pair) float64 {
+	if n.share() == 0 || n.hides() || n.Style.Min[X].Unit > Auto || !known(size[X]) || !known(size[Y]) {
+		return size[X]
+	}
+	in := input{known: pair{unknown, size[Y]}, parent: f.parent, room: pair{minContent, maxContent}, content: true, raw: true}
+	return atLeast(size[X], atMost(n.compute(in).size[X], f.own[X]))
 }
 
 // natural says whether the height is asked that the content takes in a box of the given sizes.
@@ -421,9 +434,11 @@ func (n *Node) outer(in input) (f frame, size pair) {
 		f.size, f.min, f.max, f.own = pair{unknown, unknown}, pair{unknown, unknown}, pair{unknown, unknown}, pair{unknown, unknown}
 		if n.share() > 0 {
 			for a := range low {
-				n.carry(&f, a, pair{low[a], high[a]})
+				if a == X || !known(in.known[Y]) {
+					n.carry(&f, a, pair{low[a], high[a]})
+				}
 			}
-			f.own = f.max
+			f.own, f.free = f.max, true
 		}
 		size = n.fill(&f, in.known)
 		return f, size

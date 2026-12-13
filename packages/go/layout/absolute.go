@@ -108,6 +108,9 @@ func (b *outOfFlow) measure(room pair) pair {
 	for a := range size {
 		size[a] = b.limit(a, size[a])
 	}
+	if firm := known(b.size[Y]) || b.self[Y].place == stretch; known(b.size[X]) && (!b.held(X) || !b.self[X].fills() || b.self[X].place == normal && firm) {
+		size[X] = b.Node.held(&b.frame, size)
+	}
 	in := input{known: size, parent: b.area}
 	for a := range in.room {
 		in.room[a] = positive(room[a] - b.margin.sum()[a])

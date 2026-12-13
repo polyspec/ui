@@ -472,7 +472,8 @@ func (z *sizing) ask(c *cell) asked {
 	if !known(q.frame.size[o]) && c.stretches(o) && known(q.parent[o]) && !(c.share() > 0 && known(q.frame.size[a])) {
 		q.size[o] = q.limit(o, q.parent[o]-q.margin.sum()[o])
 		if c.share() > 0 {
-			q.size[a] = c.ratio(&q.frame, o, q.size[o])
+			q.size[a] = unknown
+			q.size = c.fill(&q.frame, q.size)
 		}
 	}
 	q.size[o] = clamp(q.size[o], q.min[o], q.max[o])

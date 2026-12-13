@@ -482,7 +482,7 @@ func (c *cell) fillsArea(a int, f *frame) bool {
 		return false
 	}
 	if a == X {
-		return c.align[X].place == stretch || c.align[Y].place != stretch
+		return c.align[X].place == stretch || c.align[Y].place != stretch || !c.stretches(Y)
 	}
 	return c.align[Y].place == stretch || !c.stretches(X)
 }

@@ -194,7 +194,7 @@ func (c *flexer) firmCross() bool { return known(c.inner[c.over]) && !(c.over ==
 // content gives the input that asks an item for the size of its content along the main axis.
 func (c *flexer) content(i *item, room pair) input {
 	m, o := c.main, c.over
-	cross := i.size[o]
+	cross := i.own[o]
 	if c.firmCross() && !c.wrap && c.stretches(i) {
 		cross = c.inner[o] - i.margin.sum()[o]
 	}
@@ -542,15 +542,18 @@ func (c *flexer) crossSize(i *item, room pair) {
 	ask.known[m], ask.known[o] = i.target, i.size[o]
 	ask.room[m], ask.room[o] = i.target, i.roomIn(room[o], o)
 	ask.loose[m] = c.looseMain(i)
+	f := i.frame
 	if i.share() > 0 && !known(i.own[o]) {
-		ask.known[o] = i.ratio(&i.frame, m, i.target)
+		size := pair{unknown, unknown}
+		size[m] = i.target
+		ask.known[o] = i.fill(&f, size)[o]
 	}
 	if !c.wrap && c.stretches(i) {
 		ask.known[o] = or(c.inner[o]-i.margin.sum()[o], ask.known[o])
 	}
-	ask.known[o] = i.limit(o, ask.known[o])
+	ask.known[o] = f.limit(o, ask.known[o])
 	out := i.Node.compute(ask)
-	i.cross = i.limit(o, out.size[o])
+	i.cross = f.limit(o, out.size[o])
 	c.stand(i, or(out.baseline, out.size[Y]))
 }
 
