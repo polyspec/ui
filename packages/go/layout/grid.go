@@ -45,7 +45,7 @@ type gridder struct {
 // grid sizes the columns, then the rows, and then places the items.
 func (n *Node) grid(in input) output {
 	g := n.gridder(in)
-	if known(g.used[X]) && known(g.used[Y]) && !in.final && !in.baseline {
+	if known(g.used[X]) && known(g.used[Y]) && !in.final && !in.baseline && !in.natural() {
 		return output{size: g.used, baseline: unknown}
 	}
 	g.explicitTracks()
@@ -65,6 +65,10 @@ func (n *Node) grid(in input) output {
 	if free {
 		in.known[X] = g.used[X]
 		return n.compute(in) // percentages have a base now
+	}
+	if in.natural() {
+		g.used[Y] = g.sum(Y) + g.inset[Y]
+		return output{size: g.used, baseline: unknown}
 	}
 	if !known(g.area[Y]) {
 		g.closeRows()
@@ -87,7 +91,7 @@ func (n *Node) gridder(in input) *gridder {
 		g.area[a] = positive(g.used[a] - g.inset[a])
 	}
 	g.percent = pair{g.area[X], n.base(&f, in, g.used)[Y]}
-	if in.loose[Y] && !known(f.size[Y]) && n.Style.Ratio == 0 {
+	if in.loose[Y] && !known(f.size[Y]) && n.share() == 0 {
 		g.area[Y] = unknown // the content has decided the height, and does so again
 	}
 	for a := range g.gap {
@@ -262,7 +266,7 @@ func (g *gridder) columns(free bool) {
 		g.area[X] = positive(g.used[X] - g.inset[X])
 		g.percent[X] = g.area[X]
 		g.gap[X] = orZero(g.Style.Gap[X].of(g.area[X]))
-		if g.Style.Ratio > 0 && !known(g.used[Y]) {
+		if g.share() > 0 && !known(g.used[Y]) {
 			g.used = g.fill(&g.frame, g.used)
 			g.area[Y] = positive(g.used[Y] - g.inset[Y])
 			g.percent[Y] = g.area[Y]
@@ -471,7 +475,7 @@ func (g *gridder) item(c *cell, area pair, baseline bool) (pair, frame) {
 
 // fillsArea says whether an item takes the size of its area in an axis. Of one with a ratio, only one axis does.
 func (c *cell) fillsArea(a int, f *frame) bool {
-	if !c.stretches(a) || c.Style.Ratio == 0 {
+	if !c.stretches(a) || c.share() == 0 {
 		return c.stretches(a)
 	}
 	if known(f.size[1-a]) {
@@ -485,7 +489,7 @@ func (c *cell) fillsArea(a int, f *frame) bool {
 
 // loose says whether the height of an item is no base for percentages, since its content gives it.
 func (c *cell) loose(f frame) bool {
-	return !known(f.size[Y]) && !c.stretches(Y) && c.Style.Ratio == 0
+	return !known(f.size[Y]) && !c.stretches(Y)
 }
 
 func (g *gridder) finish() {

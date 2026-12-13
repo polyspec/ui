@@ -15,6 +15,7 @@ type Node struct {
 
 	known []answer // what was computed since the last change
 	text  *Node    // the box around the own text, when that is an item
+	raw   bool     // the content alone is asked, without the ratio
 }
 
 // Scrollbar is the width that a scrolling axis takes from its box.
@@ -25,6 +26,7 @@ type input struct {
 	loose               [2]bool // known, but no base for the percentages of the children
 	again               bool    // the content has given the height and gives it anew: it breaks no columns
 	collapse            bool    // the parent stacks blocks: margins collapse with those of the children
+	raw                 bool    // the content is asked without the ratio; with both sizes given, for the height that it takes in them
 	content             bool    // the sizes of the style do not count: the parent asks for the content
 	baseline            bool    // the first baseline counts, not only the size
 	final               bool    // the children get their places too
@@ -118,6 +120,8 @@ type frame struct {
 	gutter                  edges // the room of the scrollbars
 	inset                   pair  // padding, border and gutter of both sides
 	edge                    pair  // padding and border of both sides
+	parent                  pair  // what the percentages were taken of
+	own                     pair  // the largest size that the style gives
 }
 
 // limit holds a size between the limits, and never below the padding and the border.
@@ -135,6 +139,7 @@ func box(n *Node, parent, room pair) frame {
 
 func plain(n *Node, parent pair) (f frame) {
 	s := &n.Style
+	f.parent = parent
 	f.margin, f.padding, f.border = s.Margin.resolve(parent[X]), s.Padding.resolve(parent[X]), s.Border.resolve(parent[X])
 	if s.Overflow[Y] == "scroll" {
 		side := 1
@@ -162,22 +167,30 @@ func plain(n *Node, parent pair) (f frame) {
 		return out
 	}
 	f.size, f.min, f.max = sizes(s.Size), sizes(s.Min), sizes(s.Max)
+	f.own = f.max
 	return f
 }
 
-// transfer brings the limits of one axis to the other when the ratio decides both sizes.
+// transfer brings the limits of the height to a width that the style leaves open, where the box has a ratio.
 func (n *Node) transfer(f *frame) {
-	if n.Style.Ratio == 0 || known(f.size[X]) || known(f.size[Y]) {
-		return
+	if n.share() > 0 && !known(f.size[X]) {
+		n.carry(f, Y, pair{f.min[Y], f.max[Y]})
 	}
-	low, high := f.min, f.max
-	for a := range low {
-		if most := n.ratio(f, 1-a, high[1-a]); known(most) {
-			f.max[a] = atLeast(atMost(most, high[a]), low[a])
-		}
-		if least := n.ratio(f, 1-a, low[1-a]); known(least) {
-			f.min[a] = atLeast(atMost(least, high[a]), low[a])
-		}
+}
+
+// carry gives an axis the limits of the other one, as far as its own allow them. The padding and the border limit the box too.
+func (n *Node) carry(f *frame, from int, limits pair) {
+	to := 1 - from
+	least, most := n.ratio(f, from, atLeast(limits[0], f.edge[from])), n.ratio(f, from, limits[1])
+	if f.edge[from] == 0 && !known(limits[0]) {
+		least = unknown
+	}
+	low := f.min[to]
+	if known(least) {
+		f.min[to] = atLeast(atMost(least, f.max[to]), low)
+	}
+	if known(most) {
+		f.max[to] = atLeast(atMost(most, f.max[to]), f.min[to])
 	}
 }
 
@@ -232,16 +245,19 @@ func (n *Node) base(f *frame, in input, size pair) (out pair) {
 	for a := range out {
 		out[a] = math.Max(0, size[a]-f.inset[a])
 	}
-	// A height that the content gave is none to take a percentage of.
-	if (in.loose[Y] || !known(f.size[Y]) && !known(in.known[Y])) && n.Style.Ratio == 0 {
+	// A height that the content gave is none to take a percentage of, but the one that the ratio gives is.
+	if in.loose[Y] || !known(f.size[Y]) && !known(in.known[Y]) {
 		out[Y] = unknown
+		if height := n.ratio(f, X, size[X]); known(height) {
+			out[Y] = positive(f.limit(Y, height) - f.inset[Y])
+		}
 	}
 	return out
 }
 
 // ratio gives the size of one axis from the one of the other.
 func (n *Node) ratio(f *frame, from int, size float64) float64 {
-	r := n.Style.Ratio
+	r := n.share()
 	if r == 0 || !known(size) {
 		return unknown
 	}
@@ -256,14 +272,55 @@ func (n *Node) ratio(f *frame, from int, size float64) float64 {
 	return atLeast(unit(size*r)+edge[X], f.edge[X])
 }
 
-func (n *Node) fill(f *frame, size pair) pair {
-	if known(size[X]) && !known(size[Y]) {
-		size[Y] = n.ratio(f, X, size[X])
-	} else if known(size[Y]) && !known(size[X]) {
-		size[X] = n.ratio(f, Y, size[Y])
+// share gives the ratio of width and height, or 0 without one and while the content alone is asked.
+func (n *Node) share() float64 {
+	if n.raw {
+		return 0
 	}
+	return n.Style.Ratio
+}
+
+// sized gives the sizes of the style inside of their limits, with the one that the ratio adds.
+func (n *Node) sized(f *frame) pair {
+	size := f.size
+	for a := range size {
+		if known(size[a]) {
+			size[a] = f.limit(a, size[a])
+		}
+	}
+	return n.fill(f, size)
+}
+
+// fill gives the size that the ratio adds to the known one. It is never less than the content needs, where the style says nothing
+// about a least size and what leaves the box is seen.
+func (n *Node) fill(f *frame, size pair) pair {
+	if n.share() == 0 || known(size[X]) == known(size[Y]) {
+		return size
+	}
+	from := X
+	if known(size[Y]) {
+		from = Y
+	}
+	to := 1 - from
+	if n.hides() || n.Style.Min[to].Unit > Auto {
+		size[to] = f.limit(to, n.ratio(f, from, size[from]))
+		return size
+	}
+	in := input{known: size, parent: f.parent, room: pair{minContent, maxContent}, content: true, raw: true}
+	if to == Y {
+		in.known[Y] = f.limit(Y, n.ratio(f, X, size[X])) // what is inside sees this height
+	}
+	least := n.compute(in).size[to]
+	if f.own[to] < least {
+		least = f.own[to]
+	}
+	f.min[to] = atLeast(least, f.min[to])
+	size[to] = f.limit(to, n.ratio(f, from, size[from]))
 	return size
 }
+
+// natural says whether the height is asked that the content takes in a box of the given sizes.
+func (in input) natural() bool { return in.raw && known(in.known[X]) && known(in.known[Y]) }
 
 // key makes an input comparable: NaN is not equal to itself.
 func (in input) key() input {
@@ -284,6 +341,9 @@ func (n *Node) compute(in input) output {
 			return n.known[i].out
 		}
 	}
+	before := n.raw
+	n.raw = in.raw
+	defer func() { n.raw = before }()
 	var out output
 	switch {
 	case n.Style.Display == "none":
@@ -357,12 +417,19 @@ func (n *Node) hide() {
 func (n *Node) outer(in input) (f frame, size pair) {
 	if in.content {
 		f = plain(n, in.parent)
-		f.size, f.min, f.max = pair{unknown, unknown}, pair{unknown, unknown}, pair{unknown, unknown}
+		low, high := f.min, f.max
+		f.size, f.min, f.max, f.own = pair{unknown, unknown}, pair{unknown, unknown}, pair{unknown, unknown}, pair{unknown, unknown}
+		if n.share() > 0 {
+			for a := range low {
+				n.carry(&f, a, pair{low[a], high[a]})
+			}
+			f.own = f.max
+		}
 		size = n.fill(&f, in.known)
 		return f, size
 	}
 	f = box(n, in.parent, in.room)
-	own := n.fill(&f, f.size)
+	own := n.sized(&f)
 	for a := range size {
 		size[a] = in.known[a]
 		if !known(size[a]) {
@@ -394,22 +461,22 @@ func (n *Node) items() []*Node {
 func (n *Node) leaf(in input) output {
 	f, size := n.outer(in)
 	size = n.fill(&f, size)
-	tied := n.Style.Ratio > 0 && !known(in.known[Y]) && !known(f.size[Y]) // the ratio gives the height
 	if n.Measure != nil {
-		return n.measured(in, &f, size, tied)
+		return n.measured(in, &f, size)
 	}
 	for a := range size {
 		if !known(size[a]) {
 			size[a] = f.limit(a, f.inset[a])
+			size = n.fill(&f, size)
 		}
 	}
-	if tied {
-		size[Y] = clamp(n.ratio(&f, X, size[X]), f.min[Y], f.max[Y])
+	if in.natural() {
+		size[Y] = f.inset[Y]
 	}
 	return output{size: size, baseline: unknown}
 }
 
-func (n *Node) measured(in input, f *frame, size pair, tied bool) output {
+func (n *Node) measured(in input, f *frame, size pair) output {
 	if !known(size[X]) {
 		// Text that breaks is as wide as its room, and not as its longest line; but never narrower than its longest word.
 		size[X] = f.limit(X, f.inset[X]+fit(in.room[X]-f.inset[X], func(room float64) float64 {
@@ -419,16 +486,13 @@ func (n *Node) measured(in input, f *frame, size pair, tied bool) output {
 			width, _, _ := n.Measure(room)
 			return width
 		}))
+		size = n.fill(f, size)
 	}
 	_, h, first := n.Measure(positive(size[X] - f.inset[X]))
 	content := h + f.inset[Y]
-	switch {
-	case tied && cuts(n.Style.Overflow[Y]):
-		size[Y] = clamp(n.ratio(f, X, size[X]), f.min[Y], f.max[Y])
-	case tied: // a box is never lower than its text, unless its own limits say so
-		own := plain(n, in.parent)
-		size[Y] = clamp(math.Max(clamp(n.ratio(f, X, size[X]), f.min[Y], f.max[Y]), content), own.min[Y], own.max[Y])
-	case !known(size[Y]):
+	if in.natural() {
+		size[Y] = content
+	} else if !known(size[Y]) {
 		size[Y] = f.limit(Y, content)
 	}
 	shift := direction{vertical: true}.resolve(n.Style.AlignContent).offset(size[Y]-content, false)

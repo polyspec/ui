@@ -93,12 +93,12 @@ func (b *outOfFlow) room() (room pair) {
 
 // measure gives the used size and lays out what is inside.
 func (b *outOfFlow) measure(room pair) pair {
-	size := b.fill(&b.frame, b.size)
+	size := b.sized(&b.frame)
 	for a := range size {
 		size[a] = clamp(size[a], b.min[a], b.max[a])
 	}
 	for a := range size {
-		ratio := a == Y && b.Style.Ratio > 0 && known(size[X])
+		ratio := a == Y && b.share() > 0 && known(size[X])
 		if known(size[a]) || !b.held(a) || !b.self[a].fills() || ratio {
 			continue
 		}

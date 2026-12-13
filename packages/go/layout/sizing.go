@@ -468,10 +468,10 @@ func (z *sizing) ask(c *cell) asked {
 	a, o := z.axis, z.over
 	q.parent[a], q.parent[o] = unknown, z.crossOf(c)
 	q.frame = box(c.Node, q.parent, pair{maxContent, maxContent})
-	q.size = c.fill(&q.frame, q.frame.size)
-	if !known(q.frame.size[o]) && c.stretches(o) && known(q.parent[o]) && !(c.Style.Ratio > 0 && known(q.frame.size[a])) {
+	q.size = c.sized(&q.frame)
+	if !known(q.frame.size[o]) && c.stretches(o) && known(q.parent[o]) && !(c.share() > 0 && known(q.frame.size[a])) {
 		q.size[o] = q.limit(o, q.parent[o]-q.margin.sum()[o])
-		if c.Style.Ratio > 0 {
+		if c.share() > 0 {
 			q.size[a] = c.ratio(&q.frame, o, q.size[o])
 		}
 	}

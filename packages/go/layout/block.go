@@ -47,7 +47,7 @@ func (n *Node) block(in input) output {
 	b := &stacker{Node: n, in: in, out: output{baseline: unknown}}
 	f, size := n.outer(in)
 	b.frame, size = f, n.fill(&f, size)
-	if known(size[X]) && known(size[Y]) && !in.final && !in.baseline && !in.collapse {
+	if known(size[X]) && known(size[Y]) && !in.final && !in.baseline && !in.collapse && !in.natural() {
 		return output{size: size, baseline: unknown}
 	}
 	if !known(size[X]) {
@@ -65,7 +65,9 @@ func (n *Node) block(in input) output {
 		b.stack(c)
 	}
 	b.close(size[Y])
-	if !known(size[Y]) {
+	if in.natural() {
+		size[Y] = b.y + b.inset[Y]
+	} else if !known(size[Y]) {
 		size[Y] = b.limit(Y, b.y+b.inset[Y])
 	}
 	b.out.size = size
@@ -91,7 +93,7 @@ func (b *stacker) stack(c *Node) {
 	if c.Style.Size[Y].Unit == Stretch && known(b.inner[Y]) {
 		f.size[Y] = b.stretched(&f)
 	}
-	f.size = c.fill(&f, f.size)
+	f.size = c.sized(&f)
 	got := c.compute(b.ask(c, &f))
 	margins := b.pending.add(f.margin[Y][0]).join(got.above)
 	if got.through {

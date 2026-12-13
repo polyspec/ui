@@ -52,7 +52,7 @@ type flexer struct {
 
 func (n *Node) flex(in input) output {
 	c, size := n.flexer(in)
-	if known(size[X]) && known(size[Y]) && !in.final && !in.baseline {
+	if known(size[X]) && known(size[Y]) && !in.final && !in.baseline && !in.natural() {
 		return output{size: size, baseline: unknown}
 	}
 	room := c.room(size)
@@ -67,6 +67,10 @@ func (n *Node) flex(in input) output {
 		in.known[X] = c.fitted(c.rowWidths(room))
 		return n.compute(in)
 	}
+	if in.natural() && c.main == Y {
+		size[Y] = c.longest() + c.inset[Y]
+		return output{size: size, baseline: unknown}
+	}
 	if !known(size[Y]) && c.main == Y {
 		size = c.columnHeight(size, room)
 	}
@@ -74,6 +78,10 @@ func (n *Node) flex(in input) output {
 		c.flexible(l)
 	}
 	c.crossSizes(c.room(size))
+	if in.natural() {
+		size[Y] = c.linesSize() + c.inset[Y]
+		return output{size: size, baseline: unknown}
+	}
 	size[c.over] = c.closeLines(size[c.over])
 	c.usedCross()
 	if in.final || in.baseline {
@@ -154,16 +162,14 @@ func (c *flexer) collect(room pair) {
 
 func (c *flexer) newItem(n *Node, room pair) item {
 	i := item{Node: n, frame: box(n, c.percent, room), auto: mirror(autos(n.Style.Margin), c.flip)}
-	i.own = i.size
-	i.size = n.fill(&i.frame, i.size)
+	i.own, i.size = i.size, n.sized(&i.frame)
 	i.margin, i.padding, i.border = mirror(i.margin, c.flip), mirror(i.padding, c.flip), mirror(i.border, c.flip)
 	i.align = c.along(c.over, n.Style.RTL).resolve(own(n.Style.AlignSelf, c.Style.AlignItems)).or(stretch)
-	if n.Style.Ratio > 0 && c.stretches(&i) {
-		// The size of the line gives the cross size, so the ratio does not bring the limits over.
-		plain := plain(n, c.percent)
-		i.min[c.over], i.max[c.over] = plain.min[c.over], plain.max[c.over]
-		if c.firmCross() {
-			i.min, i.max = plain.min, plain.max
+	if own := plain(n, c.percent); n.share() > 0 {
+		// The ratio brings no limits to the main size, and none to the width that the column gives.
+		i.min[c.main], i.max[c.main] = own.min[c.main], own.max[c.main]
+		if c.main == Y && !c.wrap && c.stretches(&i) {
+			i.min[X], i.max[X] = own.min[X], own.max[X]
 		}
 	}
 	return i
@@ -238,10 +244,8 @@ func (c *flexer) baseSize(i *item, ask input, room pair) float64 {
 			basis += i.edge[m]
 		}
 		basis = atLeast(basis, i.edge[m])
-	case word <= Auto && (known(i.own[m]) || c.stretches(i)):
-		basis = i.own[m]
 	case word <= Auto:
-		basis = i.size[m]
+		basis = i.own[m]
 	case word == Stretch || m == X && word >= MinContent && word < Stretch:
 		basis = atLeast(i.word(word, m, roomOr(room[m], c.percent[m])-i.margin.sum()[m]), i.edge[m])
 	}
@@ -265,11 +269,8 @@ func (c *flexer) leastSize(i *item, ask input) float64 {
 		return i.edge[m]
 	}
 	ask.room[m] = minContent
-	least := i.Node.compute(ask).size[m]
-	if !known(i.size[m]) {
-		least = atLeast(least, i.ratio(&i.frame, o, ask.known[o]))
-	}
-	return atLeast(atMost(atMost(least, i.size[m]), i.max[m]), i.edge[m])
+	least := atLeast(i.Node.compute(ask).size[m], i.ratio(&i.frame, o, ask.known[o]))
+	return atLeast(atMost(atMost(least, i.own[m]), i.max[m]), i.edge[m])
 }
 
 // breakLines fills the lines by the hypothetical sizes. The room never breaks a column, only its own height does.
@@ -393,11 +394,7 @@ func (c *flexer) wanted(i *item, width float64) float64 {
 
 // columnHeight gives a column the height of its longest line, and breaks the lines anew when a limit has cut it.
 func (c *flexer) columnHeight(size, room pair) pair {
-	longest := 0.0
-	for _, l := range c.lines {
-		longest = math.Max(longest, c.length(l, func(i *item) float64 { return i.hypothetical }))
-	}
-	size[Y] = c.limit(Y, longest+c.inset[Y])
+	size[Y] = c.limit(Y, c.longest()+c.inset[Y])
 	before := room[Y]
 	room = c.room(size)
 	if c.wrap && room[Y] != before {
@@ -407,6 +404,23 @@ func (c *flexer) columnHeight(size, room pair) pair {
 		size = c.fill(&c.frame, size)
 	}
 	return size
+}
+
+// longest gives the main size of the longest line, before its items grow or shrink.
+func (c *flexer) longest() (longest float64) {
+	for _, l := range c.lines {
+		longest = math.Max(longest, c.length(l, func(i *item) float64 { return i.hypothetical }))
+	}
+	return longest
+}
+
+// linesSize gives the cross size of all lines with their gaps.
+func (c *flexer) linesSize() float64 {
+	total := c.gap[c.over] * float64(max(0, len(c.lines)-1))
+	for _, l := range c.lines {
+		total += l.cross
+	}
+	return total
 }
 
 // length gives the main size of a line with its margins and gaps.
@@ -528,7 +542,7 @@ func (c *flexer) crossSize(i *item, room pair) {
 	ask.known[m], ask.known[o] = i.target, i.size[o]
 	ask.room[m], ask.room[o] = i.target, i.roomIn(room[o], o)
 	ask.loose[m] = c.looseMain(i)
-	if i.Style.Ratio > 0 && !known(i.own[o]) {
+	if i.share() > 0 && !known(i.own[o]) {
 		ask.known[o] = i.ratio(&i.frame, m, i.target)
 	}
 	if !c.wrap && c.stretches(i) {
@@ -563,10 +577,7 @@ func (c *flexer) aligned(i *item) bool {
 func (c *flexer) closeLines(size float64) float64 {
 	o := c.over
 	gaps := c.gap[o] * float64(max(0, len(c.lines)-1))
-	total := gaps
-	for _, l := range c.lines {
-		total += l.cross
-	}
+	total := c.linesSize()
 	if !known(size) {
 		size = c.limit(o, total+c.inset[o])
 		c.inner[o] = positive(size - c.inset[o])
@@ -678,7 +689,7 @@ func (c *flexer) used(i *item) input {
 	in := input{parent: c.percent}
 	in.known[m], in.known[o] = i.target, i.cross
 	in.room = in.known
-	in.loose[m], in.loose[o] = c.looseMain(i), !c.stretches(i) && !known(i.size[o])
+	in.loose[m], in.loose[o] = c.looseMain(i), !c.stretches(i) && !known(i.own[o])
 	in.again = in.loose[Y] && (o == Y || i.target == i.limit(Y, or(i.own[Y], i.base)) && i.cross == i.asked) // else it is laid out anew in a fixed height
 	return in
 }
