@@ -24,6 +24,7 @@ type item struct {
 	cross          float64 // the used cross size
 	line           float64 // from the start of the cross axis to what the baseline alignment brings together
 	at             pair
+	measured       float64 // the cross size that the content gave
 	asked          float64 // the cross size under which the content gave the main size
 }
 
@@ -189,7 +190,9 @@ func (c *flexer) stretches(i *item) bool {
 }
 
 // firmCross says whether the cross size of the container decides the one of an item. A height that the content gave does not.
-func (c *flexer) firmCross() bool { return known(c.inner[c.over]) && !(c.over == Y && c.in.loose[Y]) }
+func (c *flexer) firmCross() bool {
+	return known(c.inner[c.over]) && !(c.over == Y && c.in.loose[Y] && !known(c.percent[Y]))
+}
 
 // content gives the input that asks an item for the size of its content along the main axis.
 func (c *flexer) content(i *item, room pair) input {
@@ -560,6 +563,9 @@ func (c *flexer) crossSize(i *item, room pair) {
 	ask.known[o] = f.limit(o, ask.known[o])
 	out := i.Node.compute(ask)
 	i.cross = f.limit(o, out.size[o])
+	if i.measured = i.cross; c.firmCross() && !c.wrap && c.stretches(i) {
+		i.measured = unknown
+	}
 	c.stand(i, or(out.baseline, out.size[Y]))
 }
 
@@ -621,6 +627,10 @@ func (c *flexer) usedCross() {
 		for _, i := range l.items {
 			room := l.cross - i.margin.sum()[o]
 			if c.stretches(i) {
+				if i.share() > 0 { // the ratio brings no limits to what the line gives
+					own := plain(i.Node, c.percent)
+					i.min[o], i.max[o] = own.min[o], own.max[o]
+				}
 				i.cross = i.limit(o, room)
 			} else if o == X && c.wrap && !known(i.size[X]) && i.cross < room {
 				// The widest item has decided the column, and the others may be as wide.
@@ -698,7 +708,7 @@ func (c *flexer) used(i *item) input {
 	in := input{parent: c.percent}
 	in.known[m], in.known[o] = i.target, i.cross
 	in.room = in.known
-	in.loose[m], in.loose[o] = c.looseMain(i), !c.stretches(i) && !known(i.own[o])
+	in.loose[m], in.loose[o] = c.looseMain(i), !known(i.own[o]) && (!c.stretches(i) || i.share() > 0 && i.cross == i.measured)
 	in.again = in.loose[Y] && (o == Y || i.target == i.limit(Y, or(i.own[Y], i.base)) && i.cross == i.asked) // else it is laid out anew in a fixed height
 	return in
 }

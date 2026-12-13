@@ -481,18 +481,18 @@ func (c *cell) fillsArea(a int, f *frame) bool {
 	if !c.stretches(a) || c.share() == 0 {
 		return c.stretches(a)
 	}
-	if known(f.size[1-a]) {
-		return false
+	if c.align[a].place == stretch || known(f.size[1-a]) {
+		return c.align[a].place == stretch
 	}
 	if a == X {
-		return c.align[X].place == stretch || c.align[Y].place != stretch || !c.stretches(Y)
+		return c.align[Y].place != stretch || !c.stretches(Y)
 	}
-	return c.align[Y].place == stretch || !c.stretches(X)
+	return !c.stretches(X)
 }
 
 // loose says whether the height of an item is no base for percentages, since its content gives it.
 func (c *cell) loose(f frame) bool {
-	return !known(f.size[Y]) && !c.stretches(Y)
+	return !known(f.size[Y]) && !c.fillsArea(Y, &f)
 }
 
 func (g *gridder) finish() {
