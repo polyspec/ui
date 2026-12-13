@@ -167,7 +167,10 @@ impl OutOfFlow<'_> {
         }
         // What is aligned and does not fit moves into the box of the parent, as far as it can.
         let [start, end] = self.holder.limits[a];
-        at = smaller(at, larger(end, larger(low, high)) - outer);
+        // Of one in the middle, rounding has cut both sides.
+        let edge = larger(low, high);
+        let far = if own.place == Place::Center { edge - unit(free / 2.0) } else { edge + at - low - free };
+        at -= positive(far - larger(end, edge));
         larger(at, smaller(start, low))
     }
 }

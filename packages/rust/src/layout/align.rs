@@ -152,7 +152,8 @@ impl Alignment {
             Place::End => (free, 0.0),
             Place::Center => (unit(free / 2.0), 0.0),
             Place::Between if n > 1 => (0.0, free / (count - 1.0)),
-            Place::Around if n > 0 => (unit(free / count / 2.0), free / count),
+            Place::Around if n == 0 => (unit(free / 2.0), 0.0),
+            Place::Around => (unit(free / count / 2.0), free / count),
             Place::Evenly => (unit(free / (count + 1.0)), free / (count + 1.0)),
             _ => (0.0, 0.0),
         }

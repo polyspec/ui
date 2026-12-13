@@ -215,7 +215,8 @@ impl Gridder<'_> {
             return normal;
         }
         if list.is_empty() {
-            return start;
+            // The only line stands where the tracks would begin.
+            return start + self.spread(a).fitting(self.area[a], false).spread(self.area[a], 0).0;
         }
         if i == list.len() || !opens && i > 0 {
             return start + list[i - 1].at + list[i - 1].base;

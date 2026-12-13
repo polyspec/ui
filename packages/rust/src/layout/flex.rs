@@ -666,10 +666,14 @@ impl<'a> Flexer<'a> {
         if count == 0 || free <= 0.0 {
             return;
         }
+        // The steps that rounding leaves over are spread among them, from the start of the writing.
+        let up_to = |k: usize| nearest(free / count as f64 * k as f64);
+        let (mut k, reversed) = (0, self.reversed[m]);
         for i in &mut self.items[items.clone()] {
             for s in 0..2 {
                 if i.auto[m][s] {
-                    i.frame.margin[m][s] = unit(free / count as f64);
+                    i.frame.margin[m][s] = if reversed { up_to(count - k) - up_to(count - k - 1) } else { up_to(k + 1) - up_to(k) };
+                    k += 1;
                 }
             }
         }
@@ -683,7 +687,7 @@ impl<'a> Flexer<'a> {
         input.room = input.known;
         (input.loose[m], input.loose[o]) = (self.loose_main(i), !self.stretches(i) && !known(i.frame.size[o]));
         // Else it is laid out anew in a fixed height.
-        let same = o == Y || i.target == i.frame.limit(Y, i.base) && i.cross == i.asked;
+        let same = o == Y || i.target == i.frame.limit(Y, or(i.own[Y], i.base)) && i.cross == i.asked;
         input.again = input.loose[Y] && same;
         input
     }

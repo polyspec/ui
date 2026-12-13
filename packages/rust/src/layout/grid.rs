@@ -42,7 +42,7 @@ pub(super) struct Gridder<'a> {
     /// The rows have their sizes.
     pub sized: bool,
     /// The content box, as far as it is known.
-    area: Pair,
+    pub area: Pair,
     pub percent: Pair,
 }
 
