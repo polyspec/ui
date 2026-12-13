@@ -277,7 +277,7 @@ func (c *flexer) breakLines(room pair) {
 	m := c.main
 	c.lines = nil
 	limit := room[m]
-	if m == Y && (!known(c.inner[Y]) || c.in.again) {
+	if m == Y && (!known(c.inner[Y]) || c.in.again || c.in.loose[Y] && c.wide != nil) {
 		limit = or(c.mostHeight()-c.inset[Y], maxContent)
 	}
 	if !c.wrap || limit == maxContent {
@@ -301,11 +301,8 @@ func (c *flexer) breakLines(room pair) {
 	}
 }
 
-// mostHeight gives the height that the style allows, also when the parent asks for the content alone.
+// mostHeight gives the height that the style allows, also when the parent has given another one or asks for the content alone.
 func (c *flexer) mostHeight() float64 {
-	if !c.in.content {
-		return c.max[Y]
-	}
 	own := plain(c.Node, c.in.parent)
 	return clamp(or(own.size[Y], own.max[Y]), own.min[Y], own.max[Y])
 }

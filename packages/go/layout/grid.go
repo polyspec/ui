@@ -121,25 +121,25 @@ func (g *gridder) repeats(l *trackList, a int) int {
 		own := plain(g.Node, g.in.parent) // the limits count for this also when the parent asks for the content alone
 		low, high = own.min[a], own.max[a]
 	}
-	size, round := or(g.area[a], high-g.inset[a]), func(n float64) float64 { return math.Floor(n + epsilon) }
+	size, round := or(g.area[a], high-g.inset[a]), math.Floor
 	if !known(size) {
-		size, round = low-g.inset[a], func(n float64) float64 { return math.Ceil(n - epsilon) }
+		size, round = low-g.inset[a], math.Ceil
 	}
 	if !known(size) {
 		return 1
 	}
-	fixed := func(list []track) (sum float64) {
+	fixed := func(list []track, least float64) (sum float64) {
 		for _, t := range list {
 			low := t.low.of(size)
-			sum += positive(atLeast(or(t.high.of(size), low), low)) + g.gap[a]
+			sum += math.Max(least, atLeast(or(t.high.of(size), low), low)) + g.gap[a]
 		}
 		return sum
 	}
-	part := fixed(l.repeat)
-	if !(part > 0) {
+	part := fixed(l.repeat, 1) // a track of no size counts as 1 px
+	if !known(part) {
 		return 1
 	}
-	n := round((size + g.gap[a] - fixed(l.before) - fixed(l.after)) / part)
+	n := round(unit((size + g.gap[a] - fixed(l.before, 0) - fixed(l.after, 0)) / part))
 	return int(math.Max(1, math.Min(n, float64(maxTracks/len(l.repeat)))))
 }
 
