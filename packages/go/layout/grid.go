@@ -52,26 +52,18 @@ func (n *Node) grid(in input) output {
 	g.collect()
 	g.autoPlace()
 	g.implicit()
-	free := !known(g.used[X])
-	g.columns(free)
+	if !known(g.used[X]) {
+		return output{size: pair{g.widths(in.room[X]) + g.inset[X], g.used[Y]}, baseline: unknown}
+	}
+	g.columns()
 	g.rows()
-	if g.again(free) {
-		if !known(g.area[Y]) {
-			g.close() // the height stays, whatever the rows take then
-		}
-		g.columns(free)
-		g.rows()
-	}
-	if free {
-		return output{size: g.used, baseline: unknown}
-	}
 	if in.natural {
 		return output{size: pair{g.used[X], g.sum(Y) + g.inset[Y]}, baseline: unknown}
 	}
-	if !known(g.area[Y]) {
-		g.closeRows()
+	if again := g.again(false); g.closeRows() || again {
+		g.columns()
+		g.rows()
 	}
-	g.place(Y)
 	g.baselines(true)
 	if in.final {
 		g.finish()
@@ -85,13 +77,8 @@ func (n *Node) gridder(in input) *gridder {
 	g.frame, g.used = f, size
 	g.flip[X] = n.Style.RTL
 	g.padding, g.border, g.gutter = mirror(g.padding, g.flip), mirror(g.border, g.flip), mirror(g.gutter, g.flip)
-	for a := range g.area {
-		g.area[a] = positive(g.used[a] - g.inset[a])
-	}
-	g.percent = pair{g.area[X], n.base(&f, in, g.used)[Y]}
-	if in.loose[Y] {
-		g.area[Y] = unknown // the content has decided the height, and does so again
-	}
+	g.area = n.base(&f, in, g.used)
+	g.percent = g.area
 	for a := range g.gap {
 		g.gap[a] = orZero(n.Style.Gap[a].of(orZero(g.percent[a])))
 	}
@@ -237,7 +224,7 @@ func (g *gridder) positions(axis int) {
 
 func (g *gridder) sum(axis int) float64 {
 	if n := len(g.tracks[axis]); n > 0 {
-		return g.tracks[axis][n-1].at + g.tracks[axis][n-1].base
+		return g.tracks[axis][n-1].at + g.tracks[axis][n-1].base - g.tracks[axis][0].at
 	}
 	return 0
 }
@@ -264,57 +251,42 @@ func (g *gridder) size(axis int, room, percent float64) {
 	g.positions(axis)
 }
 
-// columns sizes the columns, after the width of the grid itself when its content and its room decide it.
-func (g *gridder) columns(free bool) {
-	if free {
-		g.used[X] = g.width()
-		g.area[X] = positive(g.used[X] - g.inset[X])
-		g.percent[X] = g.area[X]
-		g.gap[X] = orZero(g.Style.Gap[X].of(g.area[X]))
+// widths is ComputeMinMaxSizes: the width that the items want when the columns have no room, or all that they want. An item whose
+// width follows from its height asks again when the rows have theirs.
+func (g *gridder) widths(room float64) float64 {
+	g.size(X, room, unknown)
+	g.rows()
+	if g.again(true) {
+		g.size(X, room, unknown)
 	}
+	return g.sum(X)
+}
+
+func (g *gridder) columns() {
 	g.size(X, g.area[X], g.area[X])
 	g.place(X) // the room between the columns belongs to what spans them, and may change its height
 }
 
-func (g *gridder) width() float64 {
-	under := func(room float64) float64 {
-		g.size(X, room, unknown)
-		return g.sum(X)
+// closeRows is the second half of ComputeGridGeometry: the height of the box, when the content has a say in it. It says whether the
+// tracks are sized once more.
+func (g *gridder) closeRows() (again bool) {
+	if known(g.area[Y]) && (g.Style.Ratio == 0 || cuts(g.Style.Overflow[Y]) || g.Style.Min[Y].Unit > Auto) {
+		return false
 	}
-	content, room := 0.0, g.in.room[X]
-	if definite(room) {
-		content = fit(atMost(room, g.max[X])-g.inset[X], under)
-	} else {
-		content = under(room)
-	}
-	size := g.limit(X, content+g.inset[X])
-	return size
-}
-
-// closeRows gives the grid the height of its rows. Where that height changes a row, the rows are sized again.
-func (g *gridder) closeRows() {
-	total := g.sum(Y)
-	g.close()
-	again := g.area[Y]-total > epsilon || known(g.in.known[Y]) && g.in.loose[Y] && !g.in.again // a parent has fixed the height
-	for _, t := range g.tracks[Y] {
-		again = again || t.flexible() || t.low.Unit == Percent || t.high.Unit == Percent || t.fit.Unit == Percent
-	}
-	if again {
-		g.size(Y, g.area[Y], g.area[Y])
-	}
-	if g.in.content && !known(g.in.known[Y]) {
-		g.used[Y] = g.sum(Y) + g.inset[Y]
-	}
-}
-
-// close gives the grid the height of its rows as they are.
-func (g *gridder) close() {
 	if !known(g.used[Y]) {
 		g.used[Y] = g.limit(Y, g.sum(Y)+g.inset[Y])
 	}
 	g.area[Y] = positive(g.used[Y] - g.inset[Y])
 	g.percent[Y] = g.area[Y]
 	g.gap[Y] = orZero(g.Style.Gap[Y].of(g.area[Y]))
+	again = g.Style.Gap[Y].Unit == Percent || known(g.in.known[Y]) && g.in.loose[Y] && !g.in.again // a parent has fixed the height
+	for _, t := range g.tracks[Y] {
+		again = again || t.flexible() || t.low.Unit == Percent || t.high.Unit == Percent || t.fit.Unit == Percent
+	}
+	if !again {
+		g.place(Y)
+	}
+	return again
 }
 
 func (g *gridder) rows() {
@@ -324,6 +296,7 @@ func (g *gridder) rows() {
 		room = maxContent
 	}
 	g.size(Y, room, g.percent[Y])
+	g.place(Y)
 	g.sized = true
 }
 
@@ -407,20 +380,24 @@ func (g *gridder) baselines(final bool) {
 	}
 }
 
-// place sets the places of the tracks in the content box.
+// place is FinalizeSetsGeometry: it spreads the tracks in the content box. A second call finds the room between the tracks that the
+// first has given them, and adds to it, as in browsers.
 func (g *gridder) place(axis int) {
-	n := 0
-	for i := range g.tracks[axis] {
-		if !g.tracks[axis][i].empty {
+	tracks, n := g.tracks[axis], 0
+	for i := range tracks {
+		if !tracks[i].empty {
 			n++
 		}
 	}
-	g.positions(axis)
 	free := g.area[axis] - g.sum(axis)
+	if !known(free) || len(tracks) == 0 {
+		return
+	}
 	at, between := g.spread(axis).fitting(free, false).spread(free, n)
 	k := 0
-	for i := range g.tracks[axis] {
-		t := &g.tracks[axis][i]
+	at -= tracks[0].at
+	for i := range tracks {
+		t := &tracks[i]
 		t.at += at + unit(between)*float64(k)
 		if !t.empty {
 			k++
