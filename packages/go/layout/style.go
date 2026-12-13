@@ -119,6 +119,17 @@ func tracksOf(field func(*gridStyle) *trackList) setter {
 	return func(s *Style, value string) (err error) { *field(s.ownGrid()), err = parseTracks(value); return }
 }
 
+// autoTracksOf is for the tracks that a grid adds by itself: these have no repeat().
+func autoTracksOf(field func(*gridStyle) *trackList) setter {
+	set := tracksOf(field)
+	return func(s *Style, value string) error {
+		if strings.Contains(value, "repeat(") {
+			return fmt.Errorf("layout: '%s' repeats tracks that repeat by themselves", value)
+		}
+		return set(s, value)
+	}
+}
+
 func spotOf(field func(*gridStyle) *spot) setter {
 	return func(s *Style, value string) (err error) { *field(s.ownGrid()), err = parseSpot(value); return }
 }
@@ -165,8 +176,8 @@ var properties = map[string]setter{
 	"flex-shrink":           numberOf(func(s *Style) *float64 { return &s.Shrink }),
 	"grid-template-columns": tracksOf(func(g *gridStyle) *trackList { return &g.template[X] }),
 	"grid-template-rows":    tracksOf(func(g *gridStyle) *trackList { return &g.template[Y] }),
-	"grid-auto-columns":     tracksOf(func(g *gridStyle) *trackList { return &g.auto[X] }),
-	"grid-auto-rows":        tracksOf(func(g *gridStyle) *trackList { return &g.auto[Y] }),
+	"grid-auto-columns":     autoTracksOf(func(g *gridStyle) *trackList { return &g.auto[X] }),
+	"grid-auto-rows":        autoTracksOf(func(g *gridStyle) *trackList { return &g.auto[Y] }),
 	"grid-column-start":     spotOf(func(g *gridStyle) *spot { return &g.start[X] }),
 	"grid-column-end":       spotOf(func(g *gridStyle) *spot { return &g.end[X] }),
 	"grid-row-start":        spotOf(func(g *gridStyle) *spot { return &g.start[Y] }),

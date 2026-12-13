@@ -1,30 +1,50 @@
 package layout
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 )
 
-// track is one column or row. Its size runs from base to limit.
+// track stands for all columns or rows of one kind between two edges of items, as browsers size them. Its size runs from base to
+// limit. None of them is ever stored on its own, so a grid may have as many as browsers allow.
 type track struct {
 	low, high   Length
 	fit         Length // the argument of fit-content()
+	count       int
 	base, limit float64
 	unbounded   bool // its limit may grow with the next items although it is known now
 	at          float64
 	empty       bool    // an auto-fit track without items: it and its gap take no room
-	list, place int     // the repeat() that wrote it, and its place there
-	count       int     // how many tracks this one stands for while they are sized
 	most        float64 // the argument of fit-content() in px
 }
 
-type trackList struct {
-	before, repeat, after []track
-	fit                   bool // auto-fit and not auto-fill
+// run is a list of tracks that repeats itself.
+type run struct {
+	tracks []track
+	count  int  // of the tracks, with the repeated ones
+	phase  int  // the place in the list where the run begins
+	fit    bool // its tracks are empty until an item stands in them
 }
 
-const maxTracks = 1000
+type trackList struct {
+	before, after []run
+	repeat        []track // by the room
+	fit           bool    // auto-fit and not auto-fill
+}
+
+// maxTracks is kGridMaxTracks of browsers. What goes beyond is cut to it, and is no error.
+const maxTracks = 10_000_000
+
+// count reads a whole number, and cuts one that is too large.
+func count(s string) (int, error) {
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	if errors.Is(err, strconv.ErrRange) {
+		err = nil
+	}
+	return max(-maxTracks, min(n, maxTracks)), err
+}
 
 // parseTracks reads the value of grid-template-columns or of grid-auto-columns. Lines have numbers, no names.
 func parseTracks(s string) (l trackList, err error) {
@@ -32,53 +52,47 @@ func parseTracks(s string) (l trackList, err error) {
 	if s == "" || s == "none" {
 		return l, nil
 	}
-	into, lists := &l.before, 0
-	write := func(to *[]track, part []track) {
-		for i, t := range part {
-			t.list, t.place = lists, i
-			*to = append(*to, t)
-		}
-	}
+	into := &l.before
 	for _, word := range split(s, ' ') {
 		if inner, ok := call(word, "repeat"); ok {
-			count, list, ok := strings.Cut(inner, ",")
+			times, list, ok := strings.Cut(inner, ",")
 			if !ok {
 				return l, fmt.Errorf("layout: '%s' repeats nothing", word)
 			}
-			part, err := parseTracks(list)
+			if strings.Contains(list, "repeat(") {
+				return l, fmt.Errorf("layout: '%s' has a repeat in a repeat", word)
+			}
+			inside, err := parseTracks(list)
 			if err != nil {
 				return l, err
 			}
-			count = strings.TrimSpace(count)
-			lists++
-			if count == "auto-fill" || count == "auto-fit" {
+			var part []track
+			for _, r := range inside.before {
+				part = append(part, r.tracks...)
+			}
+			if len(part) == 0 {
+				return l, fmt.Errorf("layout: '%s' repeats nothing", word)
+			}
+			times = strings.TrimSpace(times)
+			if times == "auto-fill" || times == "auto-fit" {
 				if l.repeat != nil {
 					return l, fmt.Errorf("layout: '%s' repeats twice by the room", s)
 				}
-				write(&l.repeat, part.before)
-				l.fit, into = count == "auto-fit", &l.after
-				lists++
+				l.repeat, l.fit, into = part, times == "auto-fit", &l.after
 				continue
 			}
-			n, err := strconv.Atoi(count)
-			if err != nil || n < 1 || n*len(part.before) > maxTracks {
-				return l, fmt.Errorf("layout: '%s' is no number of tracks", count)
+			n, err := count(times)
+			if err != nil || n < 1 {
+				return l, fmt.Errorf("layout: '%s' is no number of tracks", times)
 			}
-			for range n {
-				write(into, part.before)
-			}
-			lists++
+			*into = append(*into, run{tracks: part, count: min(n, maxTracks/len(part)) * len(part)})
 			continue
 		}
 		t, err := parseTrack(word)
 		if err != nil {
 			return l, err
 		}
-		write(into, []track{t})
-		lists++
-	}
-	if len(l.before)+len(l.after) > maxTracks {
-		return l, fmt.Errorf("layout: more than %d tracks", maxTracks)
+		*into = append(*into, run{tracks: []track{t}, count: 1})
 	}
 	return l, nil
 }

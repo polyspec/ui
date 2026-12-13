@@ -8,8 +8,7 @@ import (
 // sizing finds the sizes of the tracks of one axis, by the steps that CSS gives for it.
 type sizing struct {
 	*gridder
-	list       []track // each stands for all tracks of one kind between two edges of items, as browsers size them
-	of         []int   // which one stands for a track
+	list       []track
 	axis, over int
 	between    float64 // the gap
 	space      float64 // the size of the content box, or what it is sized under: maxContent or minContent
@@ -21,32 +20,6 @@ func (z *sizing) resolve(l Length) Length {
 		return Length{Unit: Auto}
 	}
 	return l
-}
-
-// join makes one track of those that the same word of a repeat() gives, or the same word of the automatic tracks, as far as no item
-// begins or ends between them.
-func (z *sizing) join(tracks []track) {
-	edge := make([]bool, len(tracks)+1)
-	for _, c := range z.cells {
-		edge[c.from[z.axis]], edge[c.from[z.axis]+c.span[z.axis]] = true, true
-	}
-	z.of = make([]int, len(tracks))
-	first := 0 // of the tracks since the last edge
-	for i, t := range tracks {
-		if edge[i] || i == 0 || t.list != tracks[i-1].list || t.empty != tracks[i-1].empty {
-			first = len(z.list)
-		}
-		n := first
-		for n < len(z.list) && z.list[n].place != t.place {
-			n++
-		}
-		if n == len(z.list) {
-			t.count = 0
-			z.list = append(z.list, t)
-		}
-		z.list[n].count++
-		z.of[i] = n
-	}
 }
 
 func (z *sizing) run() {
@@ -70,14 +43,12 @@ func (z *sizing) run() {
 	z.stretch()
 }
 
-// tracksOf gives the tracks of an item that have room, and gaps the room between some tracks.
-func (z *sizing) tracksOf(c *cell) []*track {
-	out, last := make([]*track, 0, c.span[z.axis]), -1
-	for _, n := range z.of[c.from[z.axis] : c.from[z.axis]+c.span[z.axis]] {
-		if n > last && !z.list[n].empty {
-			out = append(out, &z.list[n])
+// held gives the tracks of an item that have room, and gaps the room between some tracks.
+func (z *sizing) held(c *cell) (out []*track) {
+	for i := c.over[z.axis][0]; i < c.over[z.axis][1]; i++ {
+		if !z.list[i].empty {
+			out = append(out, &z.list[i])
 		}
-		last = max(last, n)
 	}
 	return out
 }
@@ -115,7 +86,7 @@ func (z *sizing) content() {
 	var flexible []*cell
 	for _, c := range z.cells {
 		spans, flex := false, false
-		for _, t := range z.tracksOf(c) {
+		for _, t := range z.held(c) {
 			spans = spans || t.intrinsic()
 			flex = flex || t.flexible()
 		}
@@ -177,7 +148,7 @@ func (z *sizing) group(items []*cell, flex bool) {
 	}
 	wants := make([]*want, len(items))
 	for i, c := range items {
-		wants[i] = &want{c, z.least(c), z.measure(c, false), z.measure(c, true), z.tracksOf(c)}
+		wants[i] = &want{c, z.least(c), z.measure(c, false), z.measure(c, true), z.held(c)}
 	}
 	for _, s := range baseSteps {
 		z.grow(wants, s, flex)
@@ -424,7 +395,7 @@ func (z *sizing) freeFraction(all []*track) (fr float32) {
 		}
 	}
 	for _, c := range z.cells {
-		if tracks := z.tracksOf(c); crosses(tracks) {
+		if tracks := z.held(c); crosses(tracks) {
 			fr = max(fr, fraction(tracks, z.measure(c, true)-z.gaps(tracks)))
 		}
 	}
@@ -467,11 +438,11 @@ func (z *sizing) crossOf(c *cell) float64 {
 		return z.span(c, z.over)
 	}
 	sum := z.gap[Y] * float64(c.span[Y]-1)
-	for _, t := range z.tracks[Y][c.from[Y] : c.from[Y]+c.span[Y]] {
+	for _, t := range z.tracksOf(c, Y) {
 		if t.empty {
 			return unknown
 		}
-		sum += atLeast(t.high.of(z.percent[Y]), t.low.of(z.percent[Y]))
+		sum += atLeast(t.high.of(z.percent[Y]), t.low.of(z.percent[Y])) * float64(t.count)
 	}
 	return sum
 }
@@ -528,7 +499,7 @@ func (z *sizing) least(c *cell) float64 {
 	if c.Style.Min[a].Unit > Auto || c.hides() || !z.automatic(c) {
 		return z.limit(c, &f, s) + f.margin.sum()[a]
 	}
-	tracks := z.tracksOf(c)
+	tracks := z.held(c)
 	fixed := z.gaps(tracks)
 	for _, t := range tracks {
 		fixed += t.high.of(z.base) * float64(t.count) // not known as soon as one is not fixed
@@ -539,7 +510,7 @@ func (z *sizing) least(c *cell) float64 {
 // automatic says whether the tracks of an item give it an automatic least size.
 func (z *sizing) automatic(c *cell) bool {
 	some, flexible := false, false
-	for _, t := range z.tracksOf(c) {
+	for _, t := range z.held(c) {
 		some, flexible = some || t.lowAuto(), flexible || t.flexible()
 	}
 	return some && !(flexible && c.span[z.axis] > 1)

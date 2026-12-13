@@ -2,7 +2,7 @@ package layout
 
 import (
 	"fmt"
-	"strconv"
+	"slices"
 	"strings"
 )
 
@@ -18,15 +18,21 @@ func parseSpot(s string) (p spot, err error) {
 	if rest, ok := strings.CutPrefix(s, "span "); ok {
 		s, to = strings.TrimSpace(rest), &p.span
 	}
-	*to, err = strconv.Atoi(s)
-	if err != nil || *to == 0 || p.span < 0 || *to > maxTracks || *to < -maxTracks {
-		return p, fmt.Errorf("layout: '%s' is no line of a grid; lines have numbers from 1 to %d", s, maxTracks)
+	*to, err = count(s)
+	if err != nil || *to == 0 || p.span < 0 {
+		return p, fmt.Errorf("layout: '%s' is no line of a grid", s)
 	}
 	return p, nil
 }
 
 // lines gives the first track and the span of an item in an axis of n explicit tracks; open says that the place is free.
 func lines(a, b spot, n int) (from, span int, open bool) {
+	from, span, open = spots(a, b, n)
+	from = max(-maxTracks, min(from, maxTracks-1))
+	return from, max(1, min(span, maxTracks-from)), open
+}
+
+func spots(a, b spot, n int) (from, span int, open bool) {
 	at := func(l int) int {
 		if l > 0 {
 			return l - 1
@@ -57,42 +63,46 @@ type placer struct {
 	cells       []*cell
 	main, over  int
 	dense       bool
-	taken       map[[2]int]bool
-	first, last int // the tracks of the main axis
-	low         int // the first track of the other one
+	taken       []*cell // those that stand and may still be in the way
+	first, last int     // the tracks of the main axis
+	low         int     // the first track of the other one
 }
 
 func (p *placer) mark(c *cell) {
 	c.placed = [2]bool{true, true}
-	for i := range c.span[X] {
-		for j := range c.span[Y] {
-			p.taken[[2]int{c.from[X] + i, c.from[Y] + j}] = true
-		}
-	}
+	p.taken = append(p.taken, c)
 }
 
-func (p *placer) free(c *cell) bool {
-	for i := range c.span[X] {
-		for j := range c.span[Y] {
-			if p.taken[[2]int{c.from[X] + i, c.from[Y] + j}] {
-				return false
-			}
+// blocks gives an item that stands where another one wants to.
+func (p *placer) blocks(c *cell) *cell {
+	for _, t := range p.taken {
+		if t.from[X] < c.from[X]+c.span[X] && c.from[X] < t.from[X]+t.span[X] && t.from[Y] < c.from[Y]+c.span[Y] && c.from[Y] < t.from[Y]+t.span[Y] {
+			return t
 		}
 	}
-	return true
+	return nil
 }
 
 // seek moves an item along an axis until it stands free.
 func (p *placer) seek(c *cell, axis, from int) {
-	for c.from[axis] = from; !p.free(c); c.from[axis]++ {
+	c.from[axis] = from
+	for t := p.blocks(c); t != nil; t = p.blocks(c) {
+		c.from[axis] = t.from[axis] + t.span[axis]
 	}
 	p.mark(c)
+}
+
+// pass forgets the items that end before a line. Where the places are filled in order, none of them is in the way again.
+func (p *placer) pass(line int) {
+	if !p.dense {
+		p.taken = slices.DeleteFunc(p.taken, func(c *cell) bool { return c.from[p.over]+c.span[p.over] <= line })
+	}
 }
 
 // autoPlace places the items: those that name their lines, those that name a line of the second axis, and then all others.
 func (g *gridder) autoPlace() {
 	s := g.Style.gridded()
-	p := &placer{cells: g.cells, main: X, over: Y, dense: s.dense, taken: map[[2]int]bool{}}
+	p := &placer{cells: g.cells, main: X, over: Y, dense: s.dense}
 	if s.column {
 		p.main, p.over = Y, X
 	}
@@ -168,13 +178,15 @@ func (p *placer) flow(c *cell, at, line int) {
 	for {
 		if at+c.span[p.main] > p.last {
 			at, line = p.first, line+1
+			p.pass(line)
 		}
 		c.from[p.main], c.from[p.over] = at, line
-		if p.free(c) {
+		t := p.blocks(c)
+		if t == nil {
 			p.mark(c)
 			return
 		}
-		at++
+		at = t.from[p.main] + t.span[p.main]
 	}
 }
 
@@ -221,23 +233,20 @@ func (g *gridder) edge(p spot, a int, normal float64, opens bool) float64 {
 	if p.line == 0 {
 		return normal
 	}
-	i, list := p.line-1+g.origin[a], g.tracks[a]
+	i, l := p.line-1+g.origin[a], &g.lines[a]
 	if p.line < 0 {
 		i = g.explicit[a] + 1 + p.line + g.origin[a]
 	}
 	switch {
-	case i < 0 || i > len(list):
+	case i < 0 || i > l.count:
 		return normal
-	case len(list) == 0: // the only line stands where the tracks would begin
+	case l.count == 0: // the only line stands where the tracks would begin
 		at, _ := g.spread(a).fitting(g.area[a], false).spread(g.area[a], 0)
 		return g.padding[a][0] + at
-	case i == len(list) || !opens && i > 0:
-		return g.padding[a][0] + list[i-1].at + list[i-1].base
+	case i == l.count || !opens && i > 0:
+		return g.padding[a][0] + g.behind(a, i)
 	}
-	for i < len(list)-1 && list[i].empty {
-		i++ // an empty track has no room of its own: the line stands after the gap
-	}
-	return g.padding[a][0] + list[i].at
+	return g.padding[a][0] + g.before(a, i)
 }
 
 // after gives the number of the line that stands some tracks after another one, counted from the first line.
