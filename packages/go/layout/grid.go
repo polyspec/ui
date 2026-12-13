@@ -67,7 +67,7 @@ func (n *Node) grid(in input) output {
 		return n.compute(in) // percentages have a base now
 	}
 	if in.natural {
-		return output{size: pair{g.used[X], g.sum(Y) + g.inset[Y]}, baseline: unknown}
+		return output{size: pair{g.used[X], g.filled(Y, g.sum(Y)+g.inset[Y])}, baseline: unknown}
 	}
 	if !known(g.area[Y]) {
 		g.closeRows()

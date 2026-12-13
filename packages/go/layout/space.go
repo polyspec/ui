@@ -247,7 +247,8 @@ func (n *Node) contribution(f *frame, s space) span {
 
 // contentWidths asks the layout of the content for its widths, with the height that it sees.
 func (n *Node) contentWidths(f *frame, s space, height float64) span {
-	in := input{known: pair{unknown, height}, parent: s.percent, room: pair{minContent, maxContent}, content: true, exact: true, seen: height, extent: n.extent(f, s, unknown)}
+	_, most := n.heightLimits(f, s, false, unknown)
+	in := input{known: pair{unknown, height}, parent: s.percent, room: pair{minContent, maxContent}, content: true, exact: true, seen: height, extent: or(height, most)}
 	in.parent[X] = or(in.parent[X], unknown)
 	least := n.compute(in).size[X]
 	in.room[X] = maxContent
@@ -280,13 +281,11 @@ func (n *Node) inside(in input) float64 {
 // lay is BlockNode::Layout: it finds the width, lays the content out in the height that it sees, and then finds the height.
 func (n *Node) lay(f *frame, s space, in input) (input, output) {
 	in = n.enter(f, s, in)
-	word := n.Style.Size[Y].Unit
-	switch {
-	case s.fixed[Y]:
-		in.known[Y] = s.room[Y]
-	case n.Style.Ratio > 0 && (word <= Auto || isContent(word)): // only a height that follows from the width may be too low
-		in.known[Y] = n.height(f, s, n.inside(in), in.known[X])
+	content := unknown
+	if word := n.Style.Size[Y].Unit; n.Style.Ratio > 0 && (word <= Auto || isContent(word)) {
+		content = n.inside(in) // only a height that follows from the width may be too low for it
 	}
+	in.known[Y] = n.height(f, s, content, in.known[X])
 	out := n.compute(in)
 	in.known[Y] = out.size[Y]
 	return in, out

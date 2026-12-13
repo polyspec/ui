@@ -65,7 +65,7 @@ func (n *Node) block(in input) output {
 	}
 	b.close(size[Y])
 	if in.natural {
-		size[Y] = b.y + b.inset[Y]
+		size[Y] = positive(b.y) + b.inset[Y]
 	} else if !known(size[Y]) {
 		size[Y] = b.limit(Y, b.y+b.inset[Y])
 	}
