@@ -4,6 +4,7 @@
 use super::align::{Alignment, Direction, Overflow, Place};
 use super::compute::{Frame, Input, Node};
 use super::number::*;
+use super::space::{Space, Way};
 use super::style::{X, Y, autos, lengths};
 
 /// Holder is what a parent gives to a box out of the flow.
@@ -55,7 +56,7 @@ impl Node {
         let mut b = OutOfFlow {
             node: self,
             holder: h,
-            frame: self.frame(h.area, room),
+            frame: self.plain(h.area),
             auto: mirror(autos(&self.style.margin), backwards),
             inset,
             own: [along(false).resolve(&self.style.justify_self), along(true).resolve(&self.style.align_self)],
@@ -105,27 +106,18 @@ impl OutOfFlow<'_> {
 
     /// measure gives the used size and lays out what is inside.
     fn measure(&self, room: Pair) -> Pair {
-        let (n, f, margin) = (self.node, &self.frame, sum(&self.frame.margin));
-        let mut size = n.fill(f, f.size);
-        size = [X, Y].map(|a| f.clamp(a, size[a]));
+        let (n, f, mut s) = (self.node, &self.frame, Space::new(room.map(positive), self.holder.area));
         for a in [X, Y] {
-            let ratio = a == Y && n.style.ratio > 0.0 && known(size[X]);
-            if !known(size[a]) && self.held(a) && self.own[a].fills() && !ratio {
-                size[a] = f.clamp(a, positive(positive(room[a]) - margin[a]));
-                size = n.fill(f, size);
-            }
+            s.auto[a] = match self.own[a].place {
+                Place::Normal if self.held(a) => Way::FillsRoom,
+                Place::Stretch if self.held(a) => Way::Stretched,
+                _ => Way::FitsContent,
+            };
         }
-        size = [X, Y].map(|a| f.limit(a, size[a]));
-        let room = [X, Y].map(|a| positive(room[a] - margin[a]));
-        let mut input = Input { known: size, parent: self.holder.area, room, ..Input::default() };
-        let loose = !known(size[Y]);
-        if !known(size[X]) || loose {
-            let got = n.compute(input).size;
-            size = [X, Y].map(|a| or(size[a], f.limit(a, got[a])));
-        }
-        (input.known, input.loose[Y], input.again, input.last) = (size, loose, loose, true);
-        n.compute(input);
-        size
+        s.fix(X, n.width_out_of_flow(f, &s));
+        let (input, _) = n.lay(f, &s, Input::default());
+        n.compute(Input { last: true, ..input });
+        input.known
     }
 
     /// at gives the place of the margin box, of the size outer, from the start of the area.
@@ -159,6 +151,7 @@ impl OutOfFlow<'_> {
         match self.auto[a] {
             [true, false] => return low + free, // this margin may be negative
             [false, false] => {}
+            [true, true] if a == Y => return low + unit(free / 2.0), // they share what lacks, too
             auto => return low + own.within(free, auto, false),
         }
         let mut at = low + own.offset(free, false);

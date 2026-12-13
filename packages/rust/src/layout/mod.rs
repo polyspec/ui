@@ -9,6 +9,7 @@ mod grid;
 mod number;
 mod placement;
 mod sizing;
+mod space;
 mod style;
 mod tracks;
 

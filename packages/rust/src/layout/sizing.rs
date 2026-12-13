@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use super::compute::{Frame, Input};
 use super::grid::{Cell, Gridder};
 use super::number::*;
-use super::style::{Length, Unit, Y};
+use super::space::{Space, is_content};
+use super::style::{Length, Unit, X, Y};
 use super::tracks::Track;
 
 /// Sizing finds the sizes of the tracks of one axis, by the steps that CSS gives for it.
@@ -69,15 +70,6 @@ fn low_words(t: &Track) -> bool {
 
 fn none(_: &Track) -> bool {
     false
-}
-
-/// Asked is an item whose size in the other axis is known as far as it can be.
-struct Asked {
-    frame: Frame,
-    size: Pair,
-    parent: Pair,
-    /// The margins, and how far the item goes down to its baseline.
-    around: f64,
 }
 
 impl<'a> Sizing<'a> {
@@ -157,8 +149,8 @@ impl<'a> Sizing<'a> {
         (0..self.list.len()).filter(|k| !self.list[*k].empty).collect()
     }
 
-    fn left(&self, tracks: &[usize]) -> f64 {
-        tracks.iter().fold(self.space - self.gaps(tracks), |left, k| left - self.list[*k].base)
+    fn left(&self, room: f64, tracks: &[usize]) -> f64 {
+        tracks.iter().fold(room - self.gaps(tracks), |left, k| left - self.list[*k].base)
     }
 
     /// crosses says whether one of some tracks is flexible.
@@ -197,7 +189,7 @@ impl<'a> Sizing<'a> {
         }
         let want = |cell| {
             let tracks = self.tracks_of(cell);
-            let (least, low, high) = (self.least(cell), self.measure(cell, MIN_CONTENT), self.measure(cell, MAX_CONTENT));
+            let (least, low, high) = (self.least(cell), self.measure(cell, false), self.measure(cell, true));
             Want { least, low, high, tracks }
         };
         let wants: Vec<Want> = items.iter().copied().map(want).collect();
@@ -328,7 +320,7 @@ impl<'a> Sizing<'a> {
     /// maximize gives the tracks the room that is left, up to their limits.
     fn maximize(&mut self) {
         let mut tracks = self.open();
-        let space = if definite(self.space) { self.left(&tracks) } else { self.space };
+        let space = if definite(self.space) { self.left(self.space, &tracks) } else { self.space };
         tracks.retain(|k| {
             let t = &self.list[*k];
             !t.flexible() && t.limit > t.base + EPSILON && (t.limit != MAX_CONTENT || definite(self.space))
@@ -346,11 +338,12 @@ impl<'a> Sizing<'a> {
 
     /// stretch gives what is still left to the automatic tracks.
     fn stretch(&mut self) {
-        if !self.grid.spread(self.axis).fills() || !definite(self.space) {
+        if !self.grid.spread(self.axis).fills() || self.space == MIN_CONTENT {
             return;
         }
         let mut tracks = self.open();
-        let mut free = positive(self.left(&tracks));
+        let room = if self.space == MAX_CONTENT { or_zero(self.grid.available(self.axis).0) } else { self.space };
+        let mut free = positive(self.left(room, &tracks));
         tracks.retain(|k| self.list[*k].stretches());
         let mut count: usize = tracks.iter().map(|k| self.list[*k].count).sum();
         for k in tracks {
@@ -386,7 +379,7 @@ impl<'a> Sizing<'a> {
         for c in &self.grid.cells {
             let tracks = self.tracks_of(c);
             if self.crosses(&tracks) {
-                fr = fr.max(self.fraction(&tracks, self.measure(c, MAX_CONTENT) - self.gaps(&tracks)));
+                fr = fr.max(self.fraction(&tracks, self.measure(c, true) - self.gaps(&tracks)));
             }
         }
         fr
@@ -420,24 +413,6 @@ impl<'a> Sizing<'a> {
         }
     }
 
-    fn ask(&self, c: &Cell) -> Asked {
-        let (n, a, o) = (c.node, self.axis, self.over);
-        let mut parent = [UNKNOWN; 2];
-        parent[o] = self.cross_of(c);
-        let frame = n.frame(parent, [MAX_CONTENT; 2]);
-        let (ratio, margin) = (n.style.ratio > 0.0, sum(&frame.margin));
-        let mut size = n.fill(&frame, frame.size);
-        if !known(frame.size[o]) && c.stretches(o) && known(parent[o]) && !(ratio && known(frame.size[a])) {
-            size[o] = frame.limit(o, parent[o] - margin[o]);
-            if ratio {
-                size[a] = n.ratio(&frame, o, size[o]);
-            }
-        }
-        size[o] = frame.clamp(o, size[o]);
-        let around = margin[a] + if a == Y { c.shim } else { 0.0 };
-        Asked { frame, size, parent, around }
-    }
-
     /// cross_of gives the size of the area of an item in the other axis. Before the rows are sized, those with a fixed size are known.
     fn cross_of(&self, c: &Cell) -> f64 {
         let g = self.grid;
@@ -448,46 +423,53 @@ impl<'a> Sizing<'a> {
         g.tracks[Y][c.over(Y)].iter().map(size).fold(g.gap[Y] * (c.span[Y] - 1) as f64, |sum, size| sum + size)
     }
 
-    /// measure gives the outer size of an item in a room.
-    fn measure(&self, c: &Cell, room: f64) -> f64 {
-        let q = self.ask(c);
-        let mut size = q.size[self.axis];
-        if !known(size) {
-            size = self.inside(c, &q, room);
-        }
-        q.frame.limit(self.axis, size) + q.around
+    /// outer gives an item as its parent sees it: the sizes of its style, the space of its area, and what stands around it, with how
+    /// far it goes down to its baseline.
+    fn outer(&self, c: &Cell) -> (Frame, Space, f64) {
+        let mut area = [UNKNOWN; 2];
+        area[self.over] = self.cross_of(c);
+        let f = c.node.plain(area);
+        let around = sum(&f.margin)[self.axis] + if self.axis == Y { c.shim } else { 0.0 };
+        (f, c.offer(area), around)
     }
 
-    /// inside gives the size that the content of an item wants.
-    fn inside(&self, c: &Cell, q: &Asked, room: f64) -> f64 {
-        let (a, o) = (self.axis, self.over);
-        let mut input = Input { known: q.size, parent: q.parent, room: [MAX_CONTENT; 2], ..Input::default() };
-        (input.known[a], input.room[a]) = (UNKNOWN, room);
-        if !known(input.known[o]) && known(q.parent[o]) {
-            input.room[o] = positive(q.parent[o] - sum(&q.frame.margin)[o]);
+    /// measure is ContributionSizeForGridItem: the outer size of an item, as small as its content allows or as large as it wants.
+    fn measure(&self, c: &Cell, most: bool) -> f64 {
+        let (f, s, around) = self.outer(c);
+        if self.axis == Y {
+            return c.node.lay(&f, &s, Input::default()).0.known[Y] + around;
         }
-        c.node.compute(input).size[a]
+        let part = c.node.contribution(&f, &s);
+        if most { part.most + around } else { part.least + around }
+    }
+
+    /// limit gives the least size of the style.
+    fn limit(&self, c: &Cell, f: &Frame, s: &Space) -> f64 {
+        let n = c.node;
+        if self.axis == X {
+            return n.width_limits(f, s, false, false, &|alone| n.wants(f, s, alone)).0;
+        }
+        let asks = is_content(n.style.min[Y].unit);
+        let content = if asks { n.inside(&n.enter(f, s, Input::default())) } else { UNKNOWN };
+        n.height_limits(f, s, false, content).0
     }
 
     /// least gives the smallest outer size of an item: what its content needs where an automatic track holds it, and else its least
     /// size, which knows of no baseline.
     fn least(&self, c: &Cell) -> f64 {
-        let a = self.axis;
-        match c.node.style.size[a].unit {
-            Unit::MaxContent => return self.measure(c, MAX_CONTENT),
-            Unit::Px | Unit::MinContent => return self.measure(c, MIN_CONTENT),
-            _ => {}
+        let (a, unit) = (self.axis, c.node.style.size[self.axis].unit);
+        if matches!(unit, Unit::Px | Unit::MinContent | Unit::MaxContent) {
+            return self.measure(c, unit == Unit::MaxContent);
         }
-        let q = self.ask(c);
-        let f = &q.frame;
+        let (f, s, around) = self.outer(c);
         if c.node.style.min[a].unit > Unit::Auto || c.node.hides() || !self.automatic(c) {
-            return at_least(f.edge[a], f.min[a]) + sum(&f.margin)[a];
+            return self.limit(c, &f, &s) + sum(&f.margin)[a];
         }
         let tracks = self.tracks_of(c);
         // Not known as soon as one track is not fixed.
         let most = |sum, k: &usize| sum + self.list[*k].high.of(self.base) * self.list[*k].count as f64;
         let fixed = tracks.iter().fold(self.gaps(&tracks), most);
-        at_least(at_most(self.measure(c, MIN_CONTENT), fixed), f.edge[a] + q.around)
+        at_least(at_most(self.measure(c, false), fixed), f.edge[a] + around)
     }
 
     /// automatic says whether the tracks of an item give it an automatic least size.

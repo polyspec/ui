@@ -4,7 +4,8 @@ use std::rc::Rc;
 use super::align::Direction;
 use super::block::Strut;
 use super::number::*;
-use super::style::{Length, Style, Unit, X, Y, lengths, resolve};
+use super::space::{Space, Way};
+use super::style::{Length, Style, X, Y, lengths, resolve};
 use crate::deep;
 
 /// Measure gives the width, the height and the first baseline of the content of a node without children, such as text, for a width.
@@ -33,8 +34,8 @@ pub(super) struct Input {
     pub known: Pair,
     pub parent: Pair,
     pub room: Pair,
-    /// Known, but no base for the percentages of the children.
-    pub loose: [bool; 2],
+    /// The height is known, but no base for the percentages of the children.
+    pub loose: bool,
     /// The content has given the height and gives it anew: it breaks no columns.
     pub again: bool,
     /// The parent stacks blocks: margins collapse with those of the children.
@@ -45,12 +46,19 @@ pub(super) struct Input {
     pub baseline: bool,
     /// The children get their places too.
     pub last: bool,
+    /// The height of the content is asked, whatever height is known.
+    pub natural: bool,
+    /// The height that the children see, not known where the content decides it.
+    pub seen: f64,
+    /// The height at which a column breaks, not known without one.
+    pub extent: f64,
 }
 
 impl Default for Input {
     fn default() -> Input {
         let (known, parent, room) = ([UNKNOWN; 2], [UNKNOWN; 2], [0.0; 2]);
-        Input { known, parent, room, loose: [false; 2], again: false, collapse: false, content: false, baseline: false, last: false }
+        let (loose, again, collapse, content, baseline, last, natural) = (false, false, false, false, false, false, false);
+        Input { known, parent, room, loose, again, collapse, content, baseline, last, natural, seen: UNKNOWN, extent: UNKNOWN }
     }
 }
 
@@ -60,6 +68,7 @@ impl Input {
         for p in [&mut self.known, &mut self.parent, &mut self.room] {
             *p = p.map(|v| or(v, f64::MIN));
         }
+        (self.seen, self.extent) = (or(self.seen, f64::MIN), or(self.extent, f64::MIN));
         self
     }
 }
@@ -92,19 +101,15 @@ impl Output {
 pub fn compute(root: &mut Node, width: f64, height: f64) {
     root.forget();
     let root = &*root;
-    let mut room = [width, height];
-    let parent = room.map(|v| if definite(v) { v } else { UNKNOWN });
-    let b = root.frame(parent, room);
-    let (mut input, margin) = (Input { parent, last: true, ..Input::default() }, sum(&b.margin));
-    if !known(b.size[X]) && definite(width) && root.style.position != "absolute" && root.style.display != "inline-block" {
-        input.known[X] = clamp(width - margin[X], b.min[X], b.max[X]);
+    let room = [width, height].map(|v| if definite(v) { v } else { UNKNOWN });
+    let (f, mut s) = (root.plain(room), Space::new(room, room));
+    if root.style.position != "absolute" && root.style.display != "inline-block" {
+        s.auto[X] = Way::FillsRoom;
+    } else {
+        s.fix(X, root.width_out_of_flow(&f, &s));
     }
-    for a in [X, Y] {
-        room[a] -= margin[a];
-    }
-    input.room = room;
-    let size = root.compute(input).size;
-    root.set([b.margin[X][0], b.margin[Y][0]], size);
+    let (_, out) = root.lay(&f, &s, Input { last: true, ..Input::default() });
+    root.set([f.margin[X][0], f.margin[Y][0]], out.size);
 }
 
 /// Frame holds the sizes of one node, all of the border box.
@@ -158,12 +163,8 @@ pub(super) fn own<'a>(word: &'a str, parent: &'a str) -> &'a str {
     if word.is_empty() || word == "auto" { parent } else { word }
 }
 
-fn cuts(overflow: &str) -> bool {
+pub(super) fn cuts(overflow: &str) -> bool {
     matches!(overflow, "hidden" | "scroll" | "auto")
-}
-
-fn room_or(room: f64, parent: f64) -> f64 {
-    if definite(room) && known(room) || !known(parent) { room } else { parent }
 }
 
 impl Drop for Node {
@@ -202,14 +203,6 @@ impl Node {
         }
     }
 
-    /// frame gives the frame with the sizes that the content or the room decides.
-    pub(super) fn frame(&self, parent: Pair, room: Pair) -> Frame {
-        let mut f = self.plain(parent);
-        self.words(&mut f, parent, room);
-        self.transfer(&mut f);
-        f
-    }
-
     pub(super) fn plain(&self, parent: Pair) -> Frame {
         let s = &self.style;
         let (margin, padding, border) = (resolve(&s.margin, parent[X]), resolve(&s.padding, parent[X]), resolve(&s.border, parent[X]));
@@ -232,63 +225,9 @@ impl Node {
         Frame { size, min, max, margin, padding, border, gutter, inset: [edge[X] + g[X], edge[Y] + g[Y]], edge }
     }
 
-    /// transfer brings the limits of one axis to the other when the ratio decides both sizes.
-    fn transfer(&self, f: &mut Frame) {
-        if self.style.ratio == 0.0 || known(f.size[X]) || known(f.size[Y]) {
-            return;
-        }
-        let (low, high) = (f.min, f.max);
-        for a in [X, Y] {
-            let most = self.ratio(f, 1 - a, high[1 - a]);
-            if known(most) {
-                f.max[a] = at_least(at_most(most, high[a]), low[a]);
-            }
-            let least = self.ratio(f, 1 - a, low[1 - a]);
-            if known(least) {
-                f.min[a] = at_least(at_most(least, high[a]), low[a]);
-            }
-        }
-    }
-
-    /// words resolves the sizes that the content or the room decides.
-    fn words(&self, f: &mut Frame, parent: Pair, room: Pair) {
-        let (s, margin) = (&self.style, sum(&f.margin));
-        for (length, to) in [(s.size, &mut f.size), (s.min, &mut f.min), (s.max, &mut f.max)] {
-            for a in [X, Y] {
-                if (Unit::MinContent..=Unit::Stretch).contains(&length[a].unit) {
-                    to[a] = self.word(length[a].unit, a, room_or(room[a], parent[a]) - margin[a]);
-                }
-            }
-        }
-    }
-
-    pub(super) fn word(&self, unit: Unit, axis: usize, room: f64) -> f64 {
-        if unit == Unit::Stretch {
-            return if definite(room) { positive(room) } else { UNKNOWN };
-        }
-        if axis == Y {
-            return UNKNOWN; // the height of the content is the automatic one
-        }
-        let measure = |width| {
-            let input = Input { room: [width, MAX_CONTENT], content: true, ..Input::default() };
-            self.compute(input).size[X]
-        };
-        match unit {
-            Unit::MinContent => measure(MIN_CONTENT),
-            Unit::FitContent if !definite(room) => measure(room),
-            Unit::FitContent => smaller(measure(MAX_CONTENT), larger(measure(MIN_CONTENT), room)),
-            _ => measure(MAX_CONTENT),
-        }
-    }
-
-    /// base gives the content box as the base of percentages.
+    /// base gives the content box as the base of percentages: the height is the one that the children see.
     pub(super) fn base(&self, f: &Frame, input: &Input, size: Pair) -> Pair {
-        let mut base = [X, Y].map(|a| positive(size[a] - f.inset[a]));
-        // A height that the content gave is none to take a percentage of.
-        if (input.loose[Y] || !known(f.size[Y]) && !known(input.known[Y])) && self.style.ratio == 0.0 {
-            base[Y] = UNKNOWN;
-        }
-        base
+        [positive(size[X] - f.inset[X]), positive(input.seen - f.inset[Y])]
     }
 
     /// ratio gives the size of one axis from the one of the other.
@@ -300,15 +239,6 @@ impl Node {
         let edge = if self.style.content_box { f.edge } else { [0.0; 2] };
         let (to, size) = (1 - from, size - edge[from]);
         at_least(unit(if from == X { size / r } else { size * r }) + edge[to], f.edge[to])
-    }
-
-    pub(super) fn fill(&self, f: &Frame, mut size: Pair) -> Pair {
-        if known(size[X]) && !known(size[Y]) {
-            size[Y] = self.ratio(f, X, size[X]);
-        } else if known(size[Y]) && !known(size[X]) {
-            size[X] = self.ratio(f, Y, size[Y]);
-        }
-        size
     }
 
     pub(super) fn compute(&self, input: Input) -> Output {
@@ -382,23 +312,14 @@ impl Node {
         self.children.iter().for_each(|c| deep(|| c.hide()));
     }
 
-    /// outer gives the known sizes of a node from its style and its parent, and its limits.
+    /// outer gives the edges and the limits of a box whose sizes space.rs has found. The limits do not count while the content is asked.
     pub(super) fn outer(&self, input: &Input) -> (Frame, Pair) {
-        if input.content {
-            let mut f = self.plain(input.parent);
-            (f.size, f.min, f.max) = ([UNKNOWN; 2], [UNKNOWN; 2], [UNKNOWN; 2]);
-            return (f, self.fill(&f, input.known));
+        let mut f = self.plain(input.parent);
+        f.size = input.known;
+        if input.content || input.natural {
+            (f.min, f.max) = ([UNKNOWN; 2], [UNKNOWN; 2]);
         }
-        let f = self.frame(input.parent, input.room);
-        let own = self.fill(&f, f.size);
-        let size = [X, Y].map(|a| {
-            let mut size = or(input.known[a], f.clamp(a, own[a]));
-            if !known(size) && f.max[a] <= f.min[a] {
-                size = f.min[a];
-            }
-            at_least(size, if known(size) { f.edge[a] } else { UNKNOWN })
-        });
-        (f, size)
+        (f, input.known)
     }
 
     /// items gives the children of a flex or a grid box. Its own text is one item without a style, as browsers have it.
@@ -416,19 +337,17 @@ impl Node {
     /// leaf gives the size of a box without children: the one of its text, or of its padding and border.
     fn leaf(&self, input: &Input) -> Output {
         let (f, size) = self.outer(input);
-        let mut size = self.fill(&f, size);
-        let tied = self.style.ratio > 0.0 && !known(input.known[Y]) && !known(f.size[Y]); // the ratio gives the height
         if let Some(measure) = &self.measure {
-            return self.measured(measure, input, &f, size, tied);
+            return self.measured(measure, input, &f, size);
         }
-        size = [X, Y].map(|a| or(size[a], f.limit(a, f.inset[a])));
-        if tied {
-            size[Y] = f.clamp(Y, self.ratio(&f, X, size[X]));
+        let mut size = [X, Y].map(|a| or(size[a], f.limit(a, f.inset[a])));
+        if input.natural {
+            size[Y] = f.inset[Y];
         }
         Output::new(size, UNKNOWN)
     }
 
-    fn measured(&self, measure: &Measure, input: &Input, f: &Frame, mut size: Pair, tied: bool) -> Output {
+    fn measured(&self, measure: &Measure, input: &Input, f: &Frame, mut size: Pair) -> Output {
         if !known(size[X]) {
             // Text that breaks is as wide as its room, and not as its longest line; but never narrower than its longest word.
             let width = fit(input.room[X] - f.inset[X], |room| measure(if room == MIN_CONTENT { 0.0 } else { room }).0);
@@ -436,12 +355,8 @@ impl Node {
         }
         let (_, height, first) = measure(positive(size[X] - f.inset[X]));
         let content = height + f.inset[Y];
-        if tied {
-            size[Y] = f.clamp(Y, self.ratio(f, X, size[X]));
-            if !cuts(&self.style.overflow[Y]) {
-                // A box is never lower than its text, unless its own limits say so.
-                size[Y] = self.plain(input.parent).clamp(Y, larger(size[Y], content));
-            }
+        if input.natural {
+            size[Y] = content;
         } else if !known(size[Y]) {
             size[Y] = f.limit(Y, content);
         }

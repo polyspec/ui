@@ -42,9 +42,8 @@ pub fn parse_tracks(s: &str) -> Result<TrackList, String> {
         return Ok(l);
     }
     for (list, word) in (0..).zip(split(s, ' ')) {
-        let part = |tracks: Vec<Track>| -> Vec<Track> {
-            tracks.into_iter().enumerate().map(|(place, t)| Track { list, place, ..t }).collect()
-        };
+        let part =
+            |tracks: Vec<Track>| -> Vec<Track> { tracks.into_iter().enumerate().map(|(place, t)| Track { list, place, ..t }).collect() };
         if let Some(inner) = call(word, "repeat") {
             let (count, tracks) = inner.split_once(',').ok_or_else(|| format!("layout: '{word}' repeats nothing"))?;
             let (part, count) = (part(parse_tracks(tracks)?.before), count.trim());
