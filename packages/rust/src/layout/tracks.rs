@@ -1,6 +1,9 @@
+use std::num::IntErrorKind;
+
 use super::style::{Length, Unit};
 
-/// Track is one column or row. Its size runs from base to limit.
+/// Track stands for all columns or rows of one kind between two edges of items, as browsers size them. Its size runs from base to
+/// limit. None of them is ever stored on its own, so a grid may have as many as browsers allow.
 #[derive(Clone, Copy, Default)]
 pub struct Track {
     pub low: Length,
@@ -14,25 +17,54 @@ pub struct Track {
     pub at: f64,
     /// An auto-fit track without items: it and its gap take no room.
     pub empty: bool,
-    /// The repeat() that wrote it, and its place there.
-    pub list: isize,
-    pub place: usize,
-    /// How many tracks this one stands for while they are sized.
     pub count: usize,
     /// The argument of fit-content() in px.
     pub most: f64,
 }
 
+/// Run is a list of tracks that repeats itself.
+#[derive(Clone, Default)]
+pub struct Run {
+    pub tracks: Vec<Track>,
+    /// Of the tracks, with the repeated ones.
+    pub count: usize,
+    /// The place in the list where the run begins.
+    pub phase: usize,
+    /// Its tracks are empty until an item stands in them.
+    pub fit: bool,
+}
+
 #[derive(Clone, Default)]
 pub struct TrackList {
-    pub before: Vec<Track>,
+    pub before: Vec<Run>,
+    /// By the room.
     pub repeat: Vec<Track>,
-    pub after: Vec<Track>,
+    pub after: Vec<Run>,
     /// auto-fit and not auto-fill
     pub fit: bool,
 }
 
-pub const MAX_TRACKS: usize = 1000;
+/// kGridMaxTracks of browsers. What goes beyond is cut to it, and is no error.
+pub const MAX_TRACKS: usize = 10_000_000;
+
+/// count reads a whole number, and cuts one that is too large.
+pub fn count(s: &str) -> Option<isize> {
+    let most = MAX_TRACKS as isize;
+    let n = s.trim().parse::<isize>().or_else(|e| match e.kind() {
+        IntErrorKind::PosOverflow => Ok(most),
+        IntErrorKind::NegOverflow => Ok(-most),
+        _ => Err(e),
+    });
+    Some(n.ok()?.clamp(-most, most))
+}
+
+/// parse_auto_tracks reads the tracks that a grid adds by itself: these have no repeat().
+pub fn parse_auto_tracks(s: &str) -> Result<TrackList, String> {
+    if s.contains("repeat(") {
+        return Err(format!("layout: '{s}' repeats tracks that repeat by themselves"));
+    }
+    parse_tracks(s)
+}
 
 /// parse_tracks reads the value of grid-template-columns or of grid-auto-columns. Lines have numbers, no names.
 pub fn parse_tracks(s: &str) -> Result<TrackList, String> {
@@ -41,38 +73,37 @@ pub fn parse_tracks(s: &str) -> Result<TrackList, String> {
     if s.is_empty() || s == "none" {
         return Ok(l);
     }
-    for (list, word) in (0..).zip(split(s, ' ')) {
-        let part =
-            |tracks: Vec<Track>| -> Vec<Track> { tracks.into_iter().enumerate().map(|(place, t)| Track { list, place, ..t }).collect() };
-        if let Some(inner) = call(word, "repeat") {
-            let (count, tracks) = inner.split_once(',').ok_or_else(|| format!("layout: '{word}' repeats nothing"))?;
-            let (part, count) = (part(parse_tracks(tracks)?.before), count.trim());
-            if count == "auto-fill" || count == "auto-fit" {
-                if !l.repeat.is_empty() {
-                    return Err(format!("layout: '{s}' repeats twice by the room"));
-                }
-                (l.repeat, l.fit) = (part, count == "auto-fit");
-                continue;
+    for word in split(s, ' ') {
+        let Some(inner) = call(word, "repeat") else {
+            let tracks = vec![parse_track(word)?];
+            l.last().push(Run { tracks, count: 1, ..Run::default() });
+            continue;
+        };
+        let (times, list) = inner.split_once(',').ok_or_else(|| format!("layout: '{word}' repeats nothing"))?;
+        if list.contains("repeat(") {
+            return Err(format!("layout: '{word}' has a repeat in a repeat"));
+        }
+        let (tracks, times) = (parse_tracks(list)?.before.into_iter().flat_map(|r| r.tracks).collect::<Vec<_>>(), times.trim());
+        if tracks.is_empty() {
+            return Err(format!("layout: '{word}' repeats nothing"));
+        }
+        if times == "auto-fill" || times == "auto-fit" {
+            if !l.repeat.is_empty() {
+                return Err(format!("layout: '{s}' repeats twice by the room"));
             }
-            let n = count.parse::<usize>().ok().filter(|n| (1..=MAX_TRACKS).contains(n) && n * part.len() <= MAX_TRACKS);
-            let n = n.ok_or_else(|| format!("layout: '{count}' is no number of tracks"))?;
-            for _ in 0..n {
-                l.last().extend_from_slice(&part);
-            }
+            (l.repeat, l.fit) = (tracks, times == "auto-fit");
             continue;
         }
-        let track = part(vec![parse_track(word)?]);
-        l.last().extend(track);
-    }
-    if l.before.len() + l.after.len() > MAX_TRACKS {
-        return Err(format!("layout: more than {MAX_TRACKS} tracks"));
+        let n = count(times).filter(|n| *n > 0).ok_or_else(|| format!("layout: '{times}' is no number of tracks"))?;
+        let count = (n as usize).min(MAX_TRACKS / tracks.len()) * tracks.len();
+        l.last().push(Run { tracks, count, ..Run::default() });
     }
     Ok(l)
 }
 
 impl TrackList {
     /// last gives the part that the next track belongs to.
-    fn last(&mut self) -> &mut Vec<Track> {
+    fn last(&mut self) -> &mut Vec<Run> {
         if self.repeat.is_empty() { &mut self.before } else { &mut self.after }
     }
 }
@@ -116,6 +147,11 @@ fn split(s: &str, at: char) -> Vec<&str> {
 }
 
 impl Track {
+    /// end gives the place where the track ends, with the room between those that it stands for.
+    pub fn end(&self, between: f64) -> f64 {
+        if self.empty { self.at } else { self.at + self.base + between * (self.count - 1) as f64 }
+    }
+
     pub fn low_auto(&self) -> bool {
         self.low.unit <= Unit::Auto
     }

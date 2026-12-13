@@ -157,9 +157,9 @@ func TestFixtures(t *testing.T) {
 	}
 }
 
-var named = regexp.MustCompile(`\[|^-?\d{4,}$|repeat\(\d{4,}|^[a-ce-z]\w*( \d+)?$`)
+var named = regexp.MustCompile(`\[|^[a-ce-z]\w*( \d+)?$`)
 
-// outside says what no component does: text from top to bottom, floats, the old alignment of HTML, named or thousands of grid lines,
+// outside says what no component does: text from top to bottom, floats, the old alignment of HTML, named grid lines,
 // and a box placed in another one than its parent.
 func outside(e element) bool {
 	if e.Style["writing-mode"] != "" || e.Style["float"] != "" || strings.HasPrefix(e.Style["text-align"], "-webkit") {

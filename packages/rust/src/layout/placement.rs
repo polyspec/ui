@@ -1,10 +1,11 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::ops::Range;
 
 use super::compute::Node;
 use super::grid::{Cell, Gridder};
 use super::number::{Pair, positive};
 use super::style::{X, Y};
-use super::tracks::MAX_TRACKS;
+use super::tracks::{MAX_TRACKS, count};
 
 /// Spot is grid-column-start and its like: a line, a span, or neither.
 #[derive(Clone, Copy, Default)]
@@ -25,15 +26,19 @@ pub fn parse_spot(s: &str) -> Result<Spot, String> {
         return Ok(Spot::default());
     }
     let (digits, spans) = s.strip_prefix("span ").map_or((s, false), |rest| (rest.trim(), true));
-    let most = MAX_TRACKS as isize;
-    let good = |n: &isize| *n != 0 && (if spans { 1 } else { -most }..=most).contains(n);
-    let wrong = || format!("layout: '{s}' is no line of a grid; lines have numbers from 1 to {MAX_TRACKS}");
-    let n = digits.parse().ok().filter(good).ok_or_else(wrong)?;
+    let good = |n: &isize| *n > 0 || *n < 0 && !spans;
+    let n = count(digits).filter(good).ok_or_else(|| format!("layout: '{s}' is no line of a grid"))?;
     Ok(if spans { Spot { line: 0, span: n } } else { Spot::at(n) })
 }
 
 /// lines gives the first track and the span of an item in an axis of n explicit tracks, and whether the place is free.
 fn lines(a: Spot, b: Spot, n: isize) -> (isize, isize, bool) {
+    let ((from, span, open), most) = (spots(a, b, n), MAX_TRACKS as isize);
+    let from = from.clamp(-most, most - 1);
+    (from, span.clamp(1, most - from), open)
+}
+
+fn spots(a: Spot, b: Spot, n: isize) -> (isize, isize, bool) {
     let at = |l: isize| if l > 0 { l - 1 } else { n + 1 + l };
     match (a.line != 0, b.line != 0) {
         (true, true) => {
@@ -55,7 +60,8 @@ struct Placer {
     main: usize,
     over: usize,
     dense: bool,
-    taken: HashSet<[isize; 2]>,
+    /// Where those stand that may still be in the way.
+    taken: Vec<[Range<isize>; 2]>,
     // The tracks of the main axis.
     first: isize,
     last: isize,
@@ -63,28 +69,37 @@ struct Placer {
     low: isize,
 }
 
-fn area(c: &Cell) -> impl Iterator<Item = [isize; 2]> {
-    let (from, span) = (c.from, c.span);
-    (0..span[X]).flat_map(move |i| (0..span[Y]).map(move |j| [from[X] + i, from[Y] + j]))
+fn area(c: &Cell) -> [Range<isize>; 2] {
+    [X, Y].map(|a| c.from[a]..c.from[a] + c.span[a])
 }
 
 impl Placer {
     fn mark(&mut self, c: &mut Cell) {
         c.placed = [true; 2];
-        self.taken.extend(area(c));
+        self.taken.push(area(c));
     }
 
-    fn free(&self, c: &Cell) -> bool {
-        area(c).all(|spot| !self.taken.contains(&spot))
+    /// blocks gives the area that stands where an item wants to.
+    fn blocks(&self, c: &Cell) -> Option<&[Range<isize>; 2]> {
+        let own = area(c);
+        self.taken.iter().find(|t| [X, Y].iter().all(|a| t[*a].start < own[*a].end && own[*a].start < t[*a].end))
     }
 
     /// seek moves an item along an axis until it stands free.
     fn seek(&mut self, c: &mut Cell, axis: usize, from: isize) {
         c.from[axis] = from;
-        while !self.free(c) {
-            c.from[axis] += 1;
+        while let Some(t) = self.blocks(c) {
+            c.from[axis] = t[axis].end;
         }
         self.mark(c);
+    }
+
+    /// pass forgets the items that end before a line. Where the places are filled in order, none of them is in the way again.
+    fn pass(&mut self, line: isize) {
+        if !self.dense {
+            let over = self.over;
+            self.taken.retain(|t| t[over].end > line);
+        }
     }
 
     fn named(&mut self, cells: &mut [Cell], explicit: [isize; 2]) {
@@ -147,12 +162,13 @@ impl Placer {
         loop {
             if at + c.span[self.main] > self.last {
                 (at, line) = (self.first, line + 1);
+                self.pass(line);
             }
             (c.from[self.main], c.from[self.over]) = (at, line);
-            if self.free(c) {
-                return self.mark(c);
+            match self.blocks(c) {
+                Some(t) => at = t[self.main].end,
+                None => return self.mark(c),
             }
-            at += 1;
         }
     }
 }
@@ -162,7 +178,7 @@ impl Gridder<'_> {
     pub(super) fn auto_place(&mut self) {
         let (column, dense) = self.node.style.grid.as_ref().map_or((false, false), |g| (g.column, g.dense));
         let (main, over) = if column { (Y, X) } else { (X, Y) };
-        let mut p = Placer { main, over, dense, taken: HashSet::new(), first: 0, last: self.explicit[main], low: 0 };
+        let mut p = Placer { main, over, dense, taken: Vec::new(), first: 0, last: self.explicit[main], low: 0 };
         p.named(&mut self.cells, self.explicit);
         p.locked(&mut self.cells);
         p.others(&mut self.cells);
@@ -208,23 +224,17 @@ impl Gridder<'_> {
         if spot.line == 0 {
             return normal;
         }
-        let (list, start) = (&self.tracks[a], self.frame.padding[a][0]);
+        let (count, start) = (self.lines[a].count, self.frame.padding[a][0]);
         let line = if spot.line < 0 { self.explicit[a] + 1 + spot.line } else { spot.line - 1 };
-        let Ok(mut i) = usize::try_from(line + self.origin[a]) else { return normal };
-        if i > list.len() {
+        let Ok(i) = usize::try_from(line + self.origin[a]) else { return normal };
+        if i > count {
             return normal;
         }
-        if list.is_empty() {
+        if count == 0 {
             // The only line stands where the tracks would begin.
             return start + self.spread(a).fitting(self.area[a], false).spread(self.area[a], 0).0;
         }
-        if i == list.len() || !opens && i > 0 {
-            return start + list[i - 1].at + list[i - 1].base;
-        }
-        while i < list.len() - 1 && list[i].empty {
-            i += 1; // an empty track has no room of its own: the line stands after the gap
-        }
-        start + list[i].at
+        start + if i == count || !opens && i > 0 { self.behind(a, i) } else { self.before(a, i) }
     }
 }
 

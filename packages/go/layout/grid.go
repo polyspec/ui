@@ -49,7 +49,7 @@ type gridder struct {
 
 // section is a piece of a run between two edges of items.
 type section struct {
-	from, count int // which columns or rows it holds
+	from        int // its first column or row
 	first, last int // the tracks that stand for them; the one at k has every (last-first)th of them, from the kth on
 }
 
@@ -236,7 +236,7 @@ func (g *gridder) cutRuns(a int, runs []run) {
 				t.count, t.empty = part(n, k, len(r.tracks)), r.fit
 				g.tracks[a] = append(g.tracks[a], t)
 			}
-			l.sections = append(l.sections, section{l.count, n, first, len(g.tracks[a])})
+			l.sections = append(l.sections, section{l.count, first, len(g.tracks[a])})
 			l.count, done = l.count+n, done+n
 		}
 	}

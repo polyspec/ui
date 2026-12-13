@@ -1,6 +1,6 @@
 use super::number::{Pair, Sides, UNKNOWN, or_zero, unit};
 use super::placement::{Spot, parse_spot};
-use super::tracks::{TrackList, parse_tracks};
+use super::tracks::{TrackList, parse_auto_tracks, parse_tracks};
 
 /// Unit is the kind of a Length.
 #[derive(Clone, Copy, PartialEq, PartialOrd, Default, Debug)]
@@ -185,6 +185,8 @@ enum Field<'a> {
     Length(&'a mut Length),
     Number(&'a mut f64),
     Tracks(&'a mut TrackList),
+    /// Tracks without repeat().
+    AutoTracks(&'a mut TrackList),
     Spot(&'a mut Spot),
 }
 
@@ -209,6 +211,7 @@ impl Style {
                 Field::Length(to) => *to = Length::parse(value)?,
                 Field::Number(to) => *to = number(value)?,
                 Field::Tracks(to) => *to = parse_tracks(value)?,
+                Field::AutoTracks(to) => *to = parse_auto_tracks(value)?,
                 Field::Spot(to) => *to = parse_spot(value)?,
             },
         }
@@ -244,8 +247,8 @@ impl Style {
             "flex-shrink" => Field::Number(&mut self.shrink),
             "grid-template-columns" => Field::Tracks(&mut self.own_grid().template[X]),
             "grid-template-rows" => Field::Tracks(&mut self.own_grid().template[Y]),
-            "grid-auto-columns" => Field::Tracks(&mut self.own_grid().auto[X]),
-            "grid-auto-rows" => Field::Tracks(&mut self.own_grid().auto[Y]),
+            "grid-auto-columns" => Field::AutoTracks(&mut self.own_grid().auto[X]),
+            "grid-auto-rows" => Field::AutoTracks(&mut self.own_grid().auto[Y]),
             "grid-column-start" => Field::Spot(&mut self.own_grid().start[X]),
             "grid-column-end" => Field::Spot(&mut self.own_grid().end[X]),
             "grid-row-start" => Field::Spot(&mut self.own_grid().start[Y]),

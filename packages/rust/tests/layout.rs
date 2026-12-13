@@ -65,19 +65,16 @@ fn exact(n: &Node, line: &mut String) {
     n.children.iter().for_each(|c| exact(c, line));
 }
 
-/// named says whether a value of a grid property has names, or more than 999 tracks.
+/// named says whether a value of a grid property has names.
 fn named(value: &str) -> bool {
-    let digits = |s: &str| s.len() > 3 && s.bytes().all(|b| b.is_ascii_digit());
     let span = value.strip_prefix("span ").unwrap_or(value);
     let first = span.split(' ').next().unwrap_or("");
-    let long_repeat = value.split("repeat(").skip(1).any(|r| digits(r.split(|c: char| !c.is_ascii_digit()).next().unwrap_or("")));
     let name = first.starts_with(|c: char| matches!(c, 'a'..='c' | 'e'..='z')) && first.chars().all(|c| c.is_alphanumeric() || c == '_');
-    let rest = span[first.len()..].trim();
-    value.contains('[') || long_repeat || digits(span.trim_start_matches('-')) || name && rest.bytes().all(|b| b.is_ascii_digit())
+    value.contains('[') || name && span[first.len()..].trim().bytes().all(|b| b.is_ascii_digit())
 }
 
-/// outside says what no component does: text from top to bottom, floats, the old alignment of HTML, named or thousands of grid
-/// lines, and a box placed in another one than its parent.
+/// outside says what no component does: text from top to bottom, floats, the old alignment of HTML, named grid lines, and
+/// a box placed in another one than its parent.
 fn outside(e: &Value) -> bool {
     let grid = |(name, value): (&String, &Value)| {
         let value = value.as_str().unwrap();

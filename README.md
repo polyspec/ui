@@ -12,7 +12,7 @@ The same messages and the same data give the same tree in every language. This i
 
 - `contracts/a2ui`: schemas, catalogs and cases of the official project, unchanged.
 - `tests/oracle`: runs the official web core and writes its answers to `tests/cases`. Every language reads the same case files.
-- `contracts/layout`: the layout fixtures of Taffy. `tests/oracle/layout.mjs` has Chrome lay them out and writes the boxes to `tests/cases/layout`.
+- `contracts/layout`: the layout fixtures of Taffy, and the trees in which this project once differed. `tests/oracle/layout.mjs` has Chrome lay them out and writes the boxes to `tests/cases/layout`.
 
 ```sh
 (cd tests/oracle && npm ci --ignore-scripts)
@@ -48,8 +48,10 @@ to 10,000 children. Nothing else has a limit, and no depth of the input ends the
 ## Layout
 
 The aim is the result of Chrome, exactly: lengths are steps of 1/64 px, and every division rounds where the browser rounds.
-A box is measured from the border box of its parent. All fixtures are equal but one, `xgrid_aspect_ratio_fill_child_min_width`;
-of 20,000 random trees, 13 still differ, and 9 of these have a column that wraps (`flex-direction: column` with `flex-wrap`).
+A box is measured from the border box of its parent. The size of every box is found in one file, `space.go` and `space.rs`, whose
+functions follow the ones of Blink and name them; the layouts of blocks, lines and grids only describe the room that they offer.
+When a tree differs, one of these functions is wrong: there is no rule for a single case.
+All fixtures are equal, and so are 113,000 random trees, 40,000 of them with `aspect-ratio`, in all variants.
 Both languages have the same files with the same functions, and give the same bits for every box.
 
 Not supported: floats, `contain`, `flex-wrap: balance`, named grid lines and areas, vertical writing, `-webkit-` values of

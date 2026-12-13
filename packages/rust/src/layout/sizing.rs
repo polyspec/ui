@@ -10,10 +10,7 @@ use super::tracks::Track;
 /// Sizing finds the sizes of the tracks of one axis, by the steps that CSS gives for it.
 pub(super) struct Sizing<'a> {
     grid: &'a Gridder<'a>,
-    /// Each stands for all tracks of one kind between two edges of items, as browsers size them.
     list: Vec<Track>,
-    /// Which one stands for a track.
-    of: Vec<usize>,
     axis: usize,
     over: usize,
     /// The gap.
@@ -74,38 +71,14 @@ fn none(_: &Track) -> bool {
 
 impl<'a> Sizing<'a> {
     pub fn new(grid: &'a Gridder<'a>, axis: usize, space: f64, base: f64) -> Sizing<'a> {
-        let mut z = Sizing { grid, list: Vec::new(), of: Vec::new(), axis, over: 1 - axis, between: grid.gap[axis], space, base };
-        z.join(&grid.tracks[axis]);
-        z
-    }
-
-    /// join makes one track of those that the same word of a repeat() gives, or the same word of the automatic tracks, as far as no
-    /// item begins or ends between them.
-    fn join(&mut self, tracks: &[Track]) {
-        let mut edge = vec![false; tracks.len() + 1];
-        for c in &self.grid.cells {
-            let over = c.over(self.axis);
-            (edge[over.start], edge[over.end]) = (true, true);
-        }
-        let mut first = 0; // of the tracks since the last edge
-        for (k, t) in tracks.iter().enumerate() {
-            if edge[k] || k == 0 || t.list != tracks[k - 1].list || t.empty != tracks[k - 1].empty {
-                first = self.list.len();
-            }
-            let n = (first..self.list.len()).find(|n| self.list[*n].place == t.place).unwrap_or(self.list.len());
-            if n == self.list.len() {
-                self.list.push(Track { count: 0, ..*t });
-            }
-            self.list[n].count += 1;
-            self.of.push(n);
-        }
+        Sizing { grid, list: grid.tracks[axis].clone(), axis, over: 1 - axis, between: grid.gap[axis], space, base }
     }
 
     fn resolve(&self, l: Length) -> Length {
         if l.unit == Unit::Percent && !known(self.base) { Length::of_unit(Unit::Auto) } else { l }
     }
 
-    pub fn run(mut self) -> (Vec<Track>, Vec<usize>) {
+    pub fn run(mut self) -> Vec<Track> {
         for k in 0..self.list.len() {
             let mut t = self.list[k];
             (t.low, t.high) = (self.resolve(t.low), self.resolve(t.high));
@@ -126,18 +99,12 @@ impl<'a> Sizing<'a> {
         self.maximize();
         self.flex();
         self.stretch();
-        (self.list, self.of)
+        self.list
     }
 
     /// tracks_of gives the tracks of an item that have room, and gaps the room between some tracks.
     fn tracks_of(&self, c: &Cell) -> Vec<usize> {
-        let mut tracks: Vec<usize> = Vec::new();
-        for &n in &self.of[c.over(self.axis)] {
-            if tracks.last().is_none_or(|last| n > *last) && !self.list[n].empty {
-                tracks.push(n);
-            }
-        }
-        tracks
+        c.over(self.axis).filter(|k| !self.list[*k].empty).collect()
     }
 
     fn gaps(&self, tracks: &[usize]) -> f64 {
@@ -419,7 +386,7 @@ impl<'a> Sizing<'a> {
         if self.axis == Y || g.sized {
             return g.span(c, self.over);
         }
-        let size = |t: &Track| if t.empty { UNKNOWN } else { at_least(t.high.of(g.percent[Y]), t.low.of(g.percent[Y])) };
+        let size = |t: &Track| if t.empty { UNKNOWN } else { at_least(t.high.of(g.percent[Y]), t.low.of(g.percent[Y])) * t.count as f64 };
         g.tracks[Y][c.over(Y)].iter().map(size).fold(g.gap[Y] * (c.span[Y] - 1) as f64, |sum, size| sum + size)
     }
 

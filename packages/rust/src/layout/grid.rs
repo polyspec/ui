@@ -7,7 +7,7 @@ use super::number::*;
 use super::sizing::Sizing;
 use super::space::{Space, Span, Way};
 use super::style::{Length, Unit, X, Y, autos};
-use super::tracks::{MAX_TRACKS, Track, TrackList};
+use super::tracks::{Run, Track, TrackList};
 use crate::deep;
 
 /// Cell is an item of a grid: from which track it runs in each axis, and over how many.
@@ -17,6 +17,8 @@ pub(super) struct Cell<'a> {
     pub align: [Alignment; 2],
     pub from: [isize; 2],
     pub span: [isize; 2],
+    /// The tracks of the item, in the list of the grid.
+    over: [Range<usize>; 2],
     pub placed: [bool; 2],
     /// The height is a part of a row that the content decides.
     circular: bool,
@@ -27,6 +29,26 @@ pub(super) struct Cell<'a> {
     baseline: f64,
 }
 
+/// Section is a piece of a run between two edges of items.
+struct Section {
+    /// Its first column or row.
+    from: usize,
+    /// The tracks that stand for them; the one at k has every (length)th of them, from the kth on.
+    tracks: Range<usize>,
+}
+
+#[derive(Default)]
+pub(super) struct LineList {
+    sections: Vec<Section>,
+    /// Of all columns or rows.
+    pub count: usize,
+}
+
+/// part gives how many of n tracks are the kth of a list, when the list repeats itself.
+fn part(n: usize, k: usize, length: usize) -> usize {
+    (n + length - 1).saturating_sub(k) / length
+}
+
 pub(super) struct Gridder<'a> {
     pub node: &'a Node,
     pub frame: Frame,
@@ -34,12 +56,18 @@ pub(super) struct Gridder<'a> {
     /// The border box, as far as it is known.
     used: Pair,
     pub flip: [bool; 2],
+    runs: [Vec<Run>; 2],
+    pub lines: [LineList; 2],
     pub tracks: [Vec<Track>; 2],
     pub explicit: [isize; 2],
     /// How many implicit tracks stand before line 1.
     pub origin: [isize; 2],
     pub cells: Vec<Cell<'a>>,
     pub gap: Pair,
+    /// What the alignment leaves before the tracks.
+    start: Pair,
+    /// The gap, with what the alignment adds to it.
+    between: Pair,
     /// The rows have their sizes.
     pub sized: bool,
     /// The content box, as far as it is known.
@@ -89,11 +117,15 @@ impl Node {
             input,
             used,
             flip,
-            tracks: [Vec::new(), Vec::new()],
+            runs: Default::default(),
+            lines: Default::default(),
+            tracks: Default::default(),
             explicit: [0; 2],
             origin: [0; 2],
             cells: Vec::new(),
             gap: [X, Y].map(|a| or_zero(self.style.gap[a].of(or_zero(area[a])))),
+            start: [0.0; 2],
+            between: [0.0; 2],
             sized: false,
             area,
             percent: area,
@@ -134,7 +166,7 @@ impl Node {
 impl Cell<'_> {
     /// over gives the tracks of the item in an axis.
     pub fn over(&self, axis: usize) -> Range<usize> {
-        self.from[axis] as usize..(self.from[axis] + self.span[axis]) as usize
+        self.over[axis].clone()
     }
 
     pub fn stretches(&self, axis: usize) -> bool {
@@ -161,43 +193,49 @@ impl Cell<'_> {
     }
 }
 
+impl LineList {
+    /// section finds the one that holds a column or a row.
+    fn section(&self, i: usize) -> &Section {
+        &self.sections[self.sections.partition_point(|s| s.from <= i) - 1]
+    }
+}
+
 impl<'a> Gridder<'a> {
     /// explicit_tracks repeats the tracks of repeat(auto-fill) as often as they fit.
     fn explicit_tracks(&mut self) {
         let Some(style) = &self.node.style.grid else { return };
         for a in [X, Y] {
             let l = &style.template[a];
-            let mut list = l.before.clone();
+            let mut runs = l.before.clone();
             if !l.repeat.is_empty() {
-                for _ in 0..self.repeats(l, a) {
-                    list.extend(l.repeat.iter().map(|t| Track { empty: l.fit, ..*t })); // until an item stands in it
-                }
-                list.extend_from_slice(&l.after);
+                let count = self.repeats(l, a) * l.repeat.len();
+                runs.push(Run { tracks: l.repeat.clone(), count, phase: 0, fit: l.fit });
+                runs.extend_from_slice(&l.after);
             }
-            self.explicit[a] = list.len() as isize;
-            self.tracks[a] = list;
+            self.explicit[a] = runs.iter().map(|r| r.count).sum::<usize>() as isize;
+            self.runs[a] = runs;
         }
     }
 
     /// repeats gives how often the tracks fit into the size, else into the largest size, or fill the least one.
     fn repeats(&self, l: &TrackList, a: usize) -> usize {
-        let (least, most) = self.available(a);
-        let most = or(self.area[a], most);
-        let size = or(most, least);
-        let fixed = |list: &[Track], least: f64| -> f64 {
+        let ((least, most), gap) = (self.available(a), self.gap[a]);
+        let (base, most) = (or(self.area[a], least), or(self.area[a], most)); // the base is the one of percentages
+        let size = |list: &[Track], least: f64| -> f64 {
             let size_of = |t: &Track| {
-                let low = t.low.of(size);
-                larger(least, at_least(or(t.high.of(size), low), low)) + self.gap[a]
+                let low = t.low.of(base);
+                larger(least, at_least(or(t.high.of(base), low), low)) + gap
             };
             list.iter().map(size_of).sum()
         };
-        let part = fixed(&l.repeat, 1.0); // a track of no size counts as 1 px
-        if !known(size) || !known(part) {
+        let runs = l.before.iter().chain(&l.after);
+        let fixed = runs.fold(-gap, |sum, r| sum + size(&r.tracks, 0.0) * (r.count / r.tracks.len()) as f64);
+        let part = size(&l.repeat, 1.0); // a track of no size counts as 1 px
+        if !known(part) {
             return 1;
         }
-        let n = unit((size + self.gap[a] - fixed(&l.before, 0.0) - fixed(&l.after, 0.0)) / part);
-        let n = if known(most) { n.floor() } else { n.ceil() };
-        (larger(n, 1.0) as usize).min(MAX_TRACKS / l.repeat.len()).max(1)
+        let n = if known(most) { unit((most - fixed) / part).floor() } else { unit((base - fixed) / part).ceil() };
+        larger(n, 1.0) as usize
     }
 
     /// available is ComputeAvailableSizes: the least and the most that the content box may have before its size is known.
@@ -219,6 +257,7 @@ impl<'a> Gridder<'a> {
             align: self.aligns(node),
             from: [0; 2],
             span: [1; 2],
+            over: [0..0, 0..0],
             placed: [false; 2],
             circular: false,
             bare: false,
@@ -253,57 +292,109 @@ impl<'a> Gridder<'a> {
             let explicit = self.explicit[a];
             let low = self.cells.iter().map(|c| c.from[a]).fold(0, isize::min);
             let high = self.cells.iter().map(|c| c.from[a] + c.span[a]).fold(explicit, isize::max);
-            let pattern = self.node.style.grid.as_ref().map(|g| &g.auto[a].before[..]).filter(|p| !p.is_empty()).unwrap_or(&plain);
-            let part = |list, i: isize| {
-                let place = i.rem_euclid(pattern.len() as isize) as usize;
-                Track { list, place, ..pattern[place] }
-            };
-            let mut all: Vec<Track> = (low..0).map(|i| part(-1, i)).collect();
-            all.append(&mut self.tracks[a]);
-            all.extend((0..high - explicit).map(|i| part(-2, i)));
-            for c in &mut self.cells {
-                c.from[a] -= low;
-                all[c.over(a)].iter_mut().for_each(|t| t.empty = false);
+            let style = self.node.style.grid.as_ref();
+            let pattern: Vec<Track> = style.map_or(Vec::new(), |g| g.auto[a].before.iter().flat_map(|r| r.tracks.clone()).collect());
+            let tracks = if pattern.is_empty() { plain.to_vec() } else { pattern };
+            let mut runs = std::mem::take(&mut self.runs[a]);
+            if low < 0 {
+                let phase = low.rem_euclid(tracks.len() as isize) as usize;
+                runs.insert(0, Run { tracks: tracks.clone(), count: -low as usize, phase, fit: false });
             }
-            (self.tracks[a], self.origin[a]) = (all, -low);
+            if high > explicit {
+                runs.push(Run { tracks, count: (high - explicit) as usize, phase: 0, fit: false });
+            }
+            self.cells.iter_mut().for_each(|c| c.from[a] -= low);
+            self.origin[a] = -low;
+            self.cut_runs(a, &runs);
         }
+    }
+
+    /// cut_runs cuts the runs of an axis where items begin and end.
+    fn cut_runs(&mut self, a: usize, runs: &[Run]) {
+        let mut edges: Vec<usize> = self.cells.iter().flat_map(|c| [c.from[a] as usize, (c.from[a] + c.span[a]) as usize]).collect();
+        edges.sort_unstable();
+        edges.dedup();
+        let mut edges = edges.into_iter().peekable();
+        let (mut l, mut tracks) = (LineList::default(), Vec::new());
+        for r in runs {
+            let (mut done, length) = (0, r.tracks.len());
+            while done < r.count {
+                while edges.next_if(|edge| *edge <= l.count).is_some() {}
+                let n = edges.peek().map_or(r.count - done, |edge| (r.count - done).min(edge - l.count));
+                let first = tracks.len();
+                tracks.extend((0..n.min(length)).map(|k| Track {
+                    count: part(n, k, length),
+                    empty: r.fit,
+                    ..r.tracks[(r.phase + done + k) % length]
+                }));
+                l.sections.push(Section { from: l.count, tracks: first..tracks.len() });
+                (l.count, done) = (l.count + n, done + n);
+            }
+        }
+        for c in &mut self.cells {
+            let (first, last) = (l.section(c.from[a] as usize), l.section((c.from[a] + c.span[a]) as usize - 1));
+            c.over[a] = first.tracks.start..last.tracks.end;
+            tracks[c.over(a)].iter_mut().for_each(|t| t.empty = false);
+        }
+        (self.lines[a], self.tracks[a]) = (l, tracks);
+    }
+
+    /// within is ComputeTrackOffsetInRange: the size of the first n columns or rows of a section, without the room between them. The
+    /// steps of 1/64 px that a whole number of them does not share go to the first ones.
+    fn within(&self, a: usize, s: &Section, n: usize) -> f64 {
+        let held = |(k, t): (usize, &Track)| {
+            let (size, held) = ((t.base * 64.0) as usize, part(n, k, s.tracks.len()));
+            held * (size / t.count) + held.min(size % t.count)
+        };
+        self.tracks[a][s.tracks.clone()].iter().enumerate().map(held).sum::<usize>() as f64 / 64.0
+    }
+
+    /// before gives the place where a column or a row begins. An empty one has no room of its own: there the next one would begin.
+    pub(super) fn before(&self, a: usize, i: usize) -> f64 {
+        let s = self.lines[a].section(i);
+        let (before, t) = (&self.tracks[a][..s.tracks.start], &self.tracks[a][s.tracks.start]);
+        if !t.empty {
+            let n = i - s.from;
+            return t.at + self.within(a, s, n) + self.between[a] * n as f64;
+        }
+        if before.iter().any(|t| !t.empty) { t.at + self.between[a] } else { t.at }
+    }
+
+    /// behind gives the place where the one before a line ends.
+    pub(super) fn behind(&self, a: usize, i: usize) -> f64 {
+        let s = self.lines[a].section(i - 1);
+        let (t, n) = (&self.tracks[a][s.tracks.start], i - s.from);
+        if t.empty { t.at } else { t.at + self.within(a, s, n) + self.between[a] * (n - 1) as f64 }
     }
 
     /// span gives the size of the area of an item in an axis whose tracks are sized.
     pub(super) fn span(&self, c: &Cell, axis: usize) -> f64 {
         let t = &self.tracks[axis][c.over(axis)];
-        t[t.len() - 1].at + t[t.len() - 1].base - t[0].at
+        t[t.len() - 1].end(self.between[axis]) - t[0].at
     }
 
-    /// positions sets the places of the tracks without alignment.
+    /// positions sets the places of the tracks.
     fn positions(&mut self, axis: usize) {
-        let (mut at, mut seen) = (0.0, false);
+        let (mut at, between, mut seen) = (self.start[axis], self.between[axis], false);
         for t in &mut self.tracks[axis] {
-            if !t.empty {
-                if seen {
-                    at += self.gap[axis];
-                }
-                seen = true;
+            if !t.empty && seen {
+                at += between;
             }
+            seen |= !t.empty;
             t.at = at;
-            at += t.base;
+            at = t.end(between);
         }
     }
 
     fn sum(&self, axis: usize) -> f64 {
-        self.tracks[axis].last().map_or(0.0, |t| t.at + t.base - self.tracks[axis][0].at)
+        self.tracks[axis].last().map_or(0.0, |t| t.end(self.between[axis]) - self.start[axis])
     }
 
     /// size sizes the tracks of an axis in a room.
     fn size(&mut self, axis: usize, room: f64, percent: f64) {
-        let (sized, of) = Sizing::new(self, axis, room, percent).run();
-        let mut done = vec![0; sized.len()];
-        for (t, n) in self.tracks[axis].iter_mut().zip(of) {
-            // Only the sum counts of the tracks that were sized as one: no item ends between them.
-            let part = |k: usize| unit(sized[n].base * k as f64 / sized[n].count as f64);
-            t.base = part(done[n] + 1) - part(done[n]);
-            done[n] += 1;
-        }
+        let sized = Sizing::new(self, axis, room, percent).run();
+        self.tracks[axis].iter_mut().zip(sized).for_each(|(t, sized)| t.base = sized.base);
+        (self.start[axis], self.between[axis]) = (0.0, self.gap[axis]);
         self.positions(axis);
     }
 
@@ -397,22 +488,15 @@ impl<'a> Gridder<'a> {
     /// place is FinalizeSetsGeometry: it spreads the tracks in the content box. A second call finds the room between the tracks that
     /// the first has given them, and adds to it, as in browsers.
     fn place(&mut self, axis: usize) {
-        let count = self.tracks[axis].iter().filter(|t| !t.empty).count();
+        let count = self.tracks[axis].iter().filter(|t| !t.empty).map(|t| t.count).sum();
         let free = self.area[axis] - self.sum(axis);
         if !known(free) || self.tracks[axis].is_empty() {
             return;
         }
-        let (mut at, between) = self.spread(axis).fitting(free, false).spread(free, count);
-        at -= self.tracks[axis][0].at;
-        let mut k = 0;
-        for t in &mut self.tracks[axis] {
-            t.at += at + unit(between) * k as f64;
-            if !t.empty {
-                k += 1;
-            } else if k > 0 {
-                t.at -= between;
-            }
-        }
+        let (at, between) = self.spread(axis).fitting(free, false).spread(free, count);
+        self.start[axis] = at;
+        self.between[axis] += unit(between);
+        self.positions(axis);
     }
 
     /// item lays an item out in its area.
