@@ -506,16 +506,24 @@ func (c *flexer) flexible(l *line) {
 		if factors < 1 && math.Abs(initial*factors) < math.Abs(left) {
 			left = initial * factors
 		}
+		left = unit(left)
 		total := 0.0
-		for _, i := range l.items {
+		// Each item takes its part of what the ones after it have left, so that the rounded parts add up to the whole.
+		for k := len(l.items) - 1; k >= 0; k-- {
+			i := l.items[k]
 			if i.frozen {
 				continue
 			}
 			i.target = i.base
-			if grow && factors > 0 {
-				i.target += left * i.Style.Grow / factors
-			} else if !grow && scaled > 0 {
-				i.target += left * i.Style.Shrink * (i.base - i.edge[m]) / scaled
+			weight, all := i.Style.Grow, &factors
+			if !grow {
+				weight, all = i.Style.Shrink*(i.base-i.edge[m]), &scaled
+			}
+			if *all > 0 {
+				part := nearest(left * weight / *all)
+				i.target += part
+				left -= part
+				*all -= weight
 			}
 			size := math.Max(clamp(i.target, i.innerMin, i.max[m]), i.edge[m])
 			i.violation = size - i.target
@@ -562,12 +570,15 @@ func (c *flexer) crossSizes(room pair) {
 			if c.aligned(i) {
 				above = math.Max(above, i.line+i.margin[o][0])
 				below = math.Max(below, i.cross-i.line+i.margin[o][1])
-			} else {
+			}
+			if !c.aligned(i) || o == X {
 				l.cross = math.Max(l.cross, i.cross+i.margin.sum()[o])
 			}
 		}
 		l.baseline = above
-		l.cross = math.Max(l.cross, above+below) // a line without a baseline adds nothing
+		if o == Y {
+			l.cross = math.Max(l.cross, above+below) // a line without a baseline adds nothing
+		}
 	}
 	if !c.wrap {
 		l := c.lines[0]
@@ -590,8 +601,15 @@ func (c *flexer) stretchLines(total float64) {
 		return
 	}
 	if left := c.inner[o] - total; left > 0 {
-		for _, l := range c.lines {
-			l.cross += left / float64(len(c.lines))
+		part, given := left/float64(len(c.lines)), 0.0
+		for k := range c.lines {
+			l := c.lines[k]
+			if c.reversed[o] {
+				l = c.lines[len(c.lines)-1-k]
+			}
+			sum := nearest(part * float64(k+1))
+			l.cross += sum - given
+			given = sum
 		}
 	}
 }
@@ -627,10 +645,14 @@ func (c *flexer) usedCross() {
 	}
 }
 
-// unit cuts a length to the 64th part of a pixel, as browsers do where the same length is added many times.
-func unit(v float64) float64 { return math.Floor(v*64) / 64 }
+// unit cuts a length to the 64th part of a pixel, as browsers do with every length.
+func unit(v float64) float64 { return math.Trunc(v*64) / 64 }
 
-// spread gives the place of the first of n parts, and the room between two of them besides the gap.
+// nearest rounds to such a part.
+func nearest(v float64) float64 { return math.Round(v*64) / 64 }
+
+// spread gives the place of the first of n parts, and the room between two of them besides the gap. That
+// room is exact: what it adds up to is rounded at every part.
 func spread(word string, free float64, n int) (first, between float64) {
 	if free < 0 {
 		switch word {
@@ -644,17 +666,17 @@ func spread(word string, free float64, n int) (first, between float64) {
 	case "end":
 		return free, 0
 	case "center":
-		return free / 2, 0
+		return unit(free / 2), 0
 	case "space-between":
 		if n > 1 {
-			return 0, unit(free / float64(n-1))
+			return 0, free / float64(n-1)
 		}
 	case "space-around":
 		if n > 0 {
-			return unit(free / float64(n) / 2), unit(free / float64(n))
+			return unit(free / float64(n) / 2), free / float64(n)
 		}
 	case "space-evenly":
-		return unit(free / float64(n+1)), unit(free / float64(n+1))
+		return unit(free / float64(n+1)), free / float64(n+1)
 	}
 	return 0, 0
 }
@@ -669,6 +691,16 @@ func (c *flexer) spread(word string, axis int, free float64, n int) (first, betw
 		return 0, 0
 	}
 	return spread(word, free, n)
+}
+
+// shares gives what spread adds to the place of each of n parts. Rounding starts at the start of the writing, also when the axis
+// runs the other way.
+func (c *flexer) shares(word string, axis int, free float64, n int) func(k int) float64 {
+	first, between := c.spread(word, axis, free, n)
+	if _, plain := safely(word); !c.reversed[axis] || between == 0 && (plain != "center" || first == 0) {
+		return func(k int) float64 { return first + nearest(between*float64(k)) }
+	}
+	return func(k int) float64 { return free - first - nearest(between*float64(n-1-k)) }
 }
 
 func (c *flexer) justify() {
@@ -687,17 +719,17 @@ func (c *flexer) justify() {
 			for _, i := range l.items {
 				for s, auto := range i.auto[m] {
 					if auto {
-						i.margin[m][s] = free / float64(count)
+						i.margin[m][s] = unit(free / float64(count))
 					}
 				}
 			}
 			free = 0
 		}
 		word := c.word(c.Style.JustifyContent, m, "start")
-		at, between := c.spread(word, m, free, len(l.items))
-		for _, i := range l.items {
-			i.at[m] = at + i.margin[m][0]
-			at += i.target + i.margin.sum()[m] + c.gap[m] + between
+		at, share := 0.0, c.shares(word, m, free, len(l.items))
+		for k, i := range l.items {
+			i.at[m] = at + share(k) + i.margin[m][0]
+			at += i.target + i.margin.sum()[m] + c.gap[m]
 		}
 	}
 }
@@ -711,15 +743,14 @@ func (c *flexer) alignItems() {
 			at := i.margin[o][0]
 			switch {
 			case a && b && free > 0:
-				at += free / 2
+				at += unit(free / 2)
 			case a && free > 0:
 				at += free
 			case a || b:
 			case c.aligned(i):
 				at = l.baseline - i.line
 			default:
-				first, _ := c.spread(i.align, o, free, 1)
-				at += first
+				at += c.shares(i.align, o, free, 1)(0)
 			}
 			i.at[o] = at
 		}
@@ -735,10 +766,10 @@ func (c *flexer) alignLines() {
 	for _, l := range c.lines {
 		free -= l.cross
 	}
-	at, between := c.spread(c.word(c.Style.AlignContent, o, "stretch"), o, free, len(c.lines))
-	for _, l := range c.lines {
-		l.at = at
-		at += l.cross + c.gap[o] + between
+	at, share := 0.0, c.shares(c.word(c.Style.AlignContent, o, "stretch"), o, free, len(c.lines))
+	for k, l := range c.lines {
+		l.at = at + share(k)
+		at += l.cross + c.gap[o]
 	}
 }
 
@@ -875,7 +906,7 @@ func anchor(word string, from, to float64) (float64, string) {
 	case "end":
 		return to, word
 	case "center":
-		return (from + to) / 2, word
+		return unit((from + to) / 2), word
 	}
 	return from, word
 }
@@ -928,7 +959,7 @@ func (n *Node) absolute(area pair, flip [2]bool, rtl, scrolls bool, static func(
 			if a == Y && n.Style.Ratio > 0 && known(size[X]) {
 				continue
 			}
-			size[a] = clamp(math.Max(0, area[a]-inset[a][0]-inset[a][1]-margin[a][0]-margin[a][1]), f.min[a], f.max[a])
+			size[a] = clamp(math.Max(0, math.Max(0, area[a]-inset[a][0]-inset[a][1])-margin[a][0]-margin[a][1]), f.min[a], f.max[a])
 			size = n.fill(&f, size)
 		}
 	}
@@ -973,7 +1004,7 @@ func (n *Node) absolute(area pair, flip [2]bool, rtl, scrolls bool, static func(
 				}
 				at[a] = inArea(word, free, [2]bool{}, 0)
 			case auto[a][0] && auto[a][1] && free > 0:
-				margin[a][0] = free / 2
+				margin[a][0] = unit(free / 2)
 			case auto[a][0] && !auto[a][1]:
 				margin[a][0] = free
 			case !auto[a][0] && !auto[a][1]:
@@ -982,7 +1013,7 @@ func (n *Node) absolute(area pair, flip [2]bool, rtl, scrolls bool, static func(
 				}
 			}
 			at[a] += first + margin[a][0]
-			if aligned := []string{n.Style.JustifySelf, n.Style.AlignSelf}[a]; aligned != "" && aligned != "auto" && aligned != "normal" && !strings.HasPrefix(aligned, "unsafe") && free < 0 && !scrolls {
+			if aligned := []string{n.Style.JustifySelf, n.Style.AlignSelf}[a]; aligned != "" && aligned != "auto" && aligned != "normal" && !strings.HasPrefix(aligned, "unsafe") && free < 0 && !scrolls && !auto[a][0] && !auto[a][1] {
 				// What does not fit between the insets moves into the area, as far as it can.
 				length := size[a] + margin[a][0] + margin[a][1]
 				from := math.Min(at[a]-margin[a][0], math.Max(area[a], math.Max(first, area[a]-second))-length)
@@ -1001,7 +1032,7 @@ func (n *Node) absolute(area pair, flip [2]bool, rtl, scrolls bool, static func(
 			case "end":
 				at[a] -= length
 			case "center":
-				at[a] -= length / 2
+				at[a] -= unit(length / 2)
 			}
 			if safe != "" && at[a] < margin[a][0] {
 				at[a] = margin[a][0]

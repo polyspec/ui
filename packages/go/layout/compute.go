@@ -54,9 +54,9 @@ type output struct {
 func (l Length) of(base float64) float64 {
 	switch l.Unit {
 	case Px:
-		return l.Value
+		return unit(l.Value)
 	case Percent:
-		return l.Value * base
+		return unit(l.Value * base)
 	}
 	return unknown
 }
@@ -274,9 +274,9 @@ func (n *Node) ratio(f *frame, from int, size float64) float64 {
 	}
 	size -= edge[from]
 	if from == X {
-		return atLeast(size/r+edge[Y], f.edge[Y])
+		return atLeast(unit(size/r)+edge[Y], f.edge[Y])
 	}
-	return atLeast(size*r+edge[X], f.edge[X])
+	return atLeast(unit(size*r)+edge[X], f.edge[X])
 }
 
 func (n *Node) fill(f *frame, size pair) pair {

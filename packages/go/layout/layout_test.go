@@ -68,7 +68,7 @@ var different = map[string]string{
 func compare(n *Node, e element, path string) (bad []string) {
 	got := [4]float64{n.X, n.Y, n.Width, n.Height}
 	for i := range got {
-		if math.Abs(got[i]-e.Box[i]) > 0.04 || got[i] != got[i] {
+		if math.Abs(got[i]-e.Box[i]) > tolerance || got[i] != got[i] {
 			bad = append(bad, strings.TrimSpace(strings.Join([]string{path, text(got), "want", text(e.Box)}, " ")))
 			break
 		}
@@ -91,6 +91,9 @@ func text(v any) string {
 	out, _ := json.Marshal(v)
 	return string(out)
 }
+
+// The boxes of the browser are rounded to 0.01 px, and the smallest step of a length is 1/64 px.
+const tolerance = 0.006
 
 func TestFixtures(t *testing.T) {
 	only, show := os.Getenv("ONLY"), os.Getenv("SHOW")

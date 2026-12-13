@@ -158,6 +158,9 @@ func (n *Node) grid(in input) output {
 		total := g.sum(Y)
 		if !known(size[Y]) {
 			size[Y] = atLeast(clamp(total+g.inset[Y], g.min[Y], g.max[Y]), g.edge[Y])
+			if in.content {
+				size[Y] = atLeast(size[Y], plain(n, in.parent).min[Y]) // the rows may fill the least height
+			}
 		}
 		g.area[Y] = math.Max(0, size[Y]-g.inset[Y])
 		again := g.area[Y]-total > epsilon
@@ -167,6 +170,9 @@ func (n *Node) grid(in input) output {
 		if again {
 			g.gap[Y] = orZero(n.Style.Gap[Y].of(g.area[Y]))
 			g.size(Y, g.area[Y], g.area[Y])
+		}
+		if in.content && !known(in.known[Y]) {
+			size[Y] = g.sum(Y) + g.inset[Y]
 		}
 	}
 	for a := range g.tracks {
@@ -635,7 +641,9 @@ func (g *gridder) baselines(final bool) {
 			continue
 		}
 		c.baseline = or(out.baseline, out.size[Y]) + f.margin[Y][0]
-		rows[c.from[Y]] = math.Max(rows[c.from[Y]], c.baseline)
+		if lowest, ok := rows[c.from[Y]]; !ok || c.baseline > lowest {
+			rows[c.from[Y]] = c.baseline
+		}
 	}
 	for _, c := range g.cells {
 		if c.based() {
@@ -667,7 +675,7 @@ func (g *gridder) place(axis int) {
 	k := 0
 	for i := range g.tracks[axis] {
 		t := &g.tracks[axis][i]
-		t.at += at + between*float64(k)
+		t.at += at + unit(between)*float64(k)
 		if !t.empty {
 			k++
 		} else if k > 0 {
@@ -733,7 +741,7 @@ func (g *gridder) finish(size pair) {
 func inArea(word string, free float64, auto [2]bool, margin float64) float64 {
 	switch {
 	case auto[0] && auto[1] && free > 0:
-		return margin + free/2
+		return margin + unit(free/2)
 	case auto[0] && free > 0:
 		return margin + free
 	case auto[0] || auto[1]:
@@ -747,7 +755,7 @@ func inArea(word string, free float64, auto [2]bool, margin float64) float64 {
 	case "end":
 		return margin + free
 	case "center":
-		return margin + free/2
+		return margin + unit(free/2)
 	}
 	return margin
 }

@@ -3,6 +3,7 @@ package layout
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -185,7 +186,10 @@ func (z *sizing) run() {
 		}
 		for i := range z.tracks {
 			if t := &z.tracks[i]; !t.empty && t.high.Unit <= Auto && t.fit.Unit == Unset {
-				t.base += free / n
+				part := unit(free / n)
+				t.base += part
+				free -= part
+				n--
 			}
 		}
 	}
@@ -366,10 +370,12 @@ func (z *sizing) distribute(space float64, grow []*track, beyond func(*track) bo
 		}
 		for i, t := range grow {
 			if sum > 0 {
-				extra[i] = space * t.high.Value / sum
+				extra[i] = unit(space * t.high.Value / sum)
+				sum -= t.high.Value
 			} else {
-				extra[i] = space / float64(len(grow))
+				extra[i] = unit(space / float64(len(grow)-i))
 			}
+			space -= extra[i]
 		}
 		space = 0
 	}
@@ -394,29 +400,18 @@ func (z *sizing) distribute(space float64, grow []*track, beyond func(*track) bo
 		}
 		return math.Max(0, limit-t.base-extra[i])
 	}
+	// The tracks with the least room come first, and each takes its part of what the ones before it have left.
 	share := func(open []int, capped bool) {
-		for space > epsilon && len(open) > 0 {
-			part := space / float64(len(open))
-			var next []int
-			for _, i := range open {
-				give := part
-				if capped {
-					if r := room(i); r <= part {
-						give = r
-					} else {
-						next = append(next, i)
-					}
-				}
-				extra[i] += give
-				space -= give
+		if capped {
+			sort.SliceStable(open, func(a, b int) bool { return room(open[a]) < room(open[b]) })
+		}
+		for k, i := range open {
+			give := unit(space / float64(len(open)-k))
+			if capped {
+				give = math.Min(give, room(i))
 			}
-			if !capped {
-				return
-			}
-			if len(next) == len(open) {
-				return
-			}
-			open = next
+			extra[i] += give
+			space -= give
 		}
 	}
 	all := make([]int, len(grow))
@@ -454,7 +449,7 @@ func (z *sizing) maximize() {
 		return
 	}
 	free := z.room - z.total()
-	for free > epsilon {
+	if free > epsilon {
 		var open []*track
 		for i := range z.tracks {
 			if t := &z.tracks[i]; t.limit > t.base+epsilon && !t.flexible() {
@@ -464,31 +459,34 @@ func (z *sizing) maximize() {
 		if len(open) == 0 {
 			return
 		}
-		part := free / float64(len(open))
-		for _, t := range open {
-			give := math.Min(part, t.limit-t.base)
+		sort.SliceStable(open, func(a, b int) bool { return open[a].limit-open[a].base < open[b].limit-open[b].base })
+		for k, t := range open {
+			give := math.Min(unit(free/float64(len(open)-k)), t.limit-t.base)
 			t.base += give
 			free -= give
 		}
+		return
 	}
 }
 
 // fraction gives the size of 1fr when tracks fill a room.
-func (z *sizing) fraction(tracks []*track, room float64) float64 {
+// Browsers do this in numbers of 32 bits and in steps of 1/64 px. Every operation here rounds as theirs does: the conversions
+// keep the compiler from joining two operations into one.
+func (z *sizing) fraction(tracks []*track, room float64) float32 {
 	fixed := map[*track]bool{}
 	for {
-		left, sum := room, 0.0
+		left, sum := room, float32(0)
 		for _, t := range tracks {
 			if t.flexible() && !fixed[t] {
-				sum += t.high.Value
+				sum = float32(sum + float32(t.high.Value))
 			} else {
 				left -= t.base
 			}
 		}
-		fr := math.Max(0, left) / math.Max(sum, 1)
+		fr := float32(float32(math.Max(0, left)*64) / max(sum, 1))
 		again := false
 		for _, t := range tracks {
-			if t.flexible() && !fixed[t] && fr*t.high.Value < t.base-epsilon {
+			if t.flexible() && !fixed[t] && float64(float32(fr*float32(t.high.Value))) < t.base*64-epsilon {
 				fixed[t], again = true, true
 			}
 		}
@@ -497,6 +495,9 @@ func (z *sizing) fraction(tracks []*track, room float64) float64 {
 		}
 	}
 }
+
+// tiny is the step between 1 and the next number, which browsers add before they round a track down.
+const tiny = 0x1p-52
 
 func (z *sizing) flex() {
 	var all []*track
@@ -510,11 +511,11 @@ func (z *sizing) flex() {
 	if !some || z.room == minContent {
 		return
 	}
-	fr := 0.0
+	fr := float32(0)
 	if z.room == maxContent {
 		for _, t := range all {
 			if t.flexible() {
-				fr = math.Max(fr, t.base/math.Max(1, t.high.Value))
+				fr = max(fr, float32(float32(t.base*64)/max(1, float32(t.high.Value))))
 			}
 		}
 		for _, c := range z.items {
@@ -523,15 +524,19 @@ func (z *sizing) flex() {
 				flexible = flexible || t.flexible()
 			}
 			if flexible {
-				fr = math.Max(fr, z.fraction(tracks, z.size(c, maxContent)-z.gaps(c.from[z.axis], c.from[z.axis]+c.span[z.axis])))
+				fr = max(fr, z.fraction(tracks, z.size(c, maxContent)-z.gaps(c.from[z.axis], c.from[z.axis]+c.span[z.axis])))
 			}
 		}
 	} else {
 		fr = z.fraction(all, z.room-z.gaps(0, len(z.tracks)))
 	}
+	left := float32(0) // what rounding has cut from the tracks before
 	for _, t := range all {
 		if t.flexible() {
-			t.base = math.Max(t.base, fr*t.high.Value)
+			share := float32(float32(fr*float32(t.high.Value)) + left)
+			if size := math.Floor(float64(share) + tiny); size >= t.base*64 {
+				t.base, left = size/64, max(0, float32(share-float32(size)))
+			}
 		}
 	}
 }

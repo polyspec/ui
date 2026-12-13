@@ -129,7 +129,7 @@ func (n *Node) block(in input) output {
 		out.above = pending
 	case collapse && bottom == 0 && !fixed:
 		out.below = pending
-		if least := orZero(f.min[Y]); least > y {
+		if least := orZero(f.min[Y]); least > y || f.max[Y] < y { // a limit stands between the margins
 			out.below = strut{}
 		}
 	default:
@@ -155,7 +155,7 @@ func (n *Node) block(in input) output {
 		a, b := p.Style.Margin[X][0].Unit == Auto, p.Style.Margin[X][1].Unit == Auto
 		switch {
 		case a && b && free > 0:
-			x += free / 2
+			x += unit(free / 2)
 		case a && (free > 0 || start == 1):
 			x += free
 		case b && free > 0:
@@ -177,7 +177,7 @@ func blockShift(w string, free float64) float64 {
 	case "end", "flex-end":
 		return free
 	case "center", "space-around", "space-evenly":
-		return free / 2
+		return unit(free / 2)
 	}
 	return 0
 }
@@ -196,7 +196,7 @@ func justifySelf(w string, rtl, own bool, free float64) float64 {
 	switch w {
 	case "center":
 		if safe == "" || free > 0 {
-			return free / 2
+			return unit(free / 2)
 		}
 	case "end", "flex-end":
 		if safe == "" || free > 0 {
