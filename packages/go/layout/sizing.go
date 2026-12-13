@@ -177,7 +177,7 @@ func (z *sizing) group(items []*cell, flex bool) {
 	}
 	wants := make([]*want, len(items))
 	for i, c := range items {
-		wants[i] = &want{c, z.least(c), z.measure(c, minContent), z.measure(c, maxContent), z.tracksOf(c)}
+		wants[i] = &want{c, z.least(c), z.measure(c, false), z.measure(c, true), z.tracksOf(c)}
 	}
 	for _, s := range baseSteps {
 		z.grow(wants, s, flex)
@@ -420,7 +420,7 @@ func (z *sizing) freeFraction(all []*track) (fr float32) {
 	}
 	for _, c := range z.cells {
 		if tracks := z.tracksOf(c); crosses(tracks) {
-			fr = max(fr, fraction(tracks, z.measure(c, maxContent)-z.gaps(tracks)))
+			fr = max(fr, fraction(tracks, z.measure(c, true)-z.gaps(tracks)))
 		}
 	}
 	return fr
@@ -456,32 +456,6 @@ func fraction(tracks []*track, room float64) float32 {
 	}
 }
 
-// asked is an item whose size in the other axis is known as far as it can be.
-type asked struct {
-	frame
-	size, parent pair
-	around       float64 // the margins, and how far the item goes down to its baseline
-}
-
-func (z *sizing) ask(c *cell) asked {
-	q := asked{}
-	a, o := z.axis, z.over
-	q.parent[a], q.parent[o] = unknown, z.crossOf(c)
-	q.frame = box(c.Node, q.parent, pair{maxContent, maxContent})
-	q.size = c.fill(&q.frame, q.frame.size)
-	if !known(q.frame.size[o]) && c.stretches(o) && known(q.parent[o]) && !(c.Style.Ratio > 0 && known(q.frame.size[a])) {
-		q.size[o] = q.limit(o, q.parent[o]-q.margin.sum()[o])
-		if c.Style.Ratio > 0 {
-			q.size[a] = c.ratio(&q.frame, o, q.size[o])
-		}
-	}
-	q.size[o] = clamp(q.size[o], q.min[o], q.max[o])
-	if q.around = q.margin.sum()[a]; a == Y {
-		q.around += c.shim
-	}
-	return q
-}
-
 // crossOf gives the size of the area of an item in the other axis. Before the rows are sized, those with a fixed size are known.
 func (z *sizing) crossOf(c *cell) float64 {
 	if z.axis == Y || z.sized {
@@ -497,24 +471,44 @@ func (z *sizing) crossOf(c *cell) float64 {
 	return sum
 }
 
-// measure gives the outer size of an item in a room.
-func (z *sizing) measure(c *cell, room float64) float64 {
-	q := z.ask(c)
-	size := q.size[z.axis]
-	if !known(size) {
-		size = z.inside(c, &q, room)
+// outer gives an item as its parent sees it: the sizes of its style, the space of its area, and what stands around it, with how far
+// it goes down to its baseline.
+func (z *sizing) outer(c *cell) (f frame, s space, around float64) {
+	area := pair{unknown, unknown}
+	area[z.over] = z.crossOf(c)
+	f = plain(c.Node, area)
+	if around = f.margin.sum()[z.axis]; z.axis == Y {
+		around += c.shim
 	}
-	return q.limit(z.axis, size) + q.around
+	return f, c.offer(area), around
 }
 
-// inside gives the size that the content of an item wants.
-func (z *sizing) inside(c *cell, q *asked, room float64) float64 {
-	in := input{known: q.size, parent: q.parent, room: pair{maxContent, maxContent}}
-	in.known[z.axis], in.room[z.axis] = unknown, room
-	if o := z.over; !known(in.known[o]) && known(q.parent[o]) {
-		in.room[o] = positive(q.parent[o] - q.margin.sum()[o])
+// measure is ContributionSizeForGridItem: the outer size of an item, as small as its content allows or as large as it wants.
+func (z *sizing) measure(c *cell, most bool) float64 {
+	f, s, around := z.outer(c)
+	if z.axis == Y {
+		in, _ := c.lay(&f, s, input{})
+		return in.known[Y] + around
 	}
-	return c.Node.compute(in).size[z.axis]
+	part := c.contribution(&f, s)
+	if most {
+		return part.most + around
+	}
+	return part.least + around
+}
+
+// limit gives the least size of the style.
+func (z *sizing) limit(c *cell, f *frame, s space) (least float64) {
+	if z.axis == X {
+		least, _ = c.widthLimits(f, s, false, false, func(alone bool) span { return c.wants(f, s, alone) })
+		return least
+	}
+	content := unknown
+	if isContent(c.Style.Min[Y].Unit) {
+		content = c.inside(c.enter(f, s, input{}))
+	}
+	least, _ = c.heightLimits(f, s, false, content)
+	return least
 }
 
 // least gives the smallest outer size of an item: what its content needs where an automatic track holds it, and else its least size,
@@ -522,22 +516,19 @@ func (z *sizing) inside(c *cell, q *asked, room float64) float64 {
 func (z *sizing) least(c *cell) float64 {
 	a := z.axis
 	word := c.Style.Size[a].Unit
-	if word == MaxContent {
-		return z.measure(c, maxContent)
+	if word == Px || word == MinContent || word == MaxContent {
+		return z.measure(c, word == MaxContent)
 	}
-	if word == Px || word == MinContent {
-		return z.measure(c, minContent)
-	}
-	if q := z.ask(c); c.Style.Min[a].Unit > Auto || c.hides() || !z.automatic(c) {
-		return atLeast(q.edge[a], q.min[a]) + q.margin.sum()[a]
+	f, s, around := z.outer(c)
+	if c.Style.Min[a].Unit > Auto || c.hides() || !z.automatic(c) {
+		return z.limit(c, &f, s) + f.margin.sum()[a]
 	}
 	tracks := z.tracksOf(c)
 	fixed := z.gaps(tracks)
 	for _, t := range tracks {
 		fixed += t.high.of(z.base) * float64(t.count) // not known as soon as one is not fixed
 	}
-	q := z.ask(c)
-	return atLeast(atMost(z.measure(c, minContent), fixed), q.edge[a]+q.around)
+	return atLeast(atMost(z.measure(c, false), fixed), f.edge[a]+around)
 }
 
 // automatic says whether the tracks of an item give it an automatic least size.

@@ -63,8 +63,7 @@ func (n *Node) grid(in input) output {
 		g.rows()
 	}
 	if free {
-		in.known[X] = g.used[X]
-		return n.compute(in) // percentages have a base now
+		return output{size: g.used, baseline: unknown}
 	}
 	if in.natural {
 		return output{size: pair{g.used[X], g.filled(Y, g.sum(Y)+g.inset[Y])}, baseline: unknown}
@@ -121,8 +120,11 @@ func (g *gridder) explicitTracks() {
 func (g *gridder) repeats(l *trackList, a int) int {
 	low, high := g.min[a], g.max[a]
 	if g.in.content {
-		own := plain(g.Node, g.in.parent) // the limits count for this also when the parent asks for the content alone
-		low, high = own.min[a], own.max[a]
+		f, s := plain(g.Node, g.in.parent), space{percent: g.in.parent}
+		low, high = f.min[a], f.max[a]
+		if a == X { // the limits of the height count through the ratio
+			low, high = g.widthLimits(&f, s, false, true, func(bool) span { return span{unknown, unknown} })
+		}
 	}
 	size, round := or(g.area[a], high-g.inset[a]), math.Floor
 	if !known(size) {
@@ -265,11 +267,6 @@ func (g *gridder) columns(free bool) {
 		g.area[X] = positive(g.used[X] - g.inset[X])
 		g.percent[X] = g.area[X]
 		g.gap[X] = orZero(g.Style.Gap[X].of(g.area[X]))
-		if g.Style.Ratio > 0 && !known(g.used[Y]) {
-			g.used = g.fill(&g.frame, g.used)
-			g.area[Y] = positive(g.used[Y] - g.inset[Y])
-			g.percent[Y] = g.area[Y]
-		}
 	}
 	g.size(X, g.area[X], g.area[X])
 	g.place(X) // the room between the columns belongs to what spans them, and may change its height
@@ -364,7 +361,7 @@ func (n *Node) tied(stretched bool) bool {
 	case !slices.ContainsFunc(n.Children, func(c *Node) bool { return flows(c) && c.tied(true) }):
 		return false
 	}
-	g := n.gridder(input{known: pair{unknown, unknown}, parent: pair{unknown, unknown}, room: pair{maxContent, maxContent}})
+	g := n.gridder(input{known: pair{unknown, unknown}, parent: pair{unknown, unknown}, room: pair{maxContent, maxContent}, seen: unknown, exact: true})
 	g.explicitTracks()
 	g.collect()
 	g.autoPlace()
@@ -407,8 +404,7 @@ func (g *gridder) baselines(final bool) {
 		if final {
 			area[Y] = g.span(c, Y)
 		}
-		size, f := g.item(c, area, !final)
-		out := c.Node.compute(input{known: size, parent: area, room: area, baseline: true, loose: [2]bool{false, final && c.loose(f)}, again: final && c.loose(f)})
+		f, _, out := g.item(c, area, input{baseline: true})
 		if c.bare = !known(out.baseline); !c.based() {
 			continue
 		}
@@ -447,57 +443,36 @@ func (g *gridder) place(axis int) {
 	}
 }
 
-// item gives the size of an item in its area.
-func (g *gridder) item(c *cell, area pair, baseline bool) (pair, frame) {
-	f := box(c.Node, area, area)
-	margin, size := f.margin.sum(), f.size
-	for a := range size {
-		if !known(size[a]) && known(area[a]) && c.fillsArea(a, &f) {
-			size[a] = positive(area[a] - margin[a])
-		}
-		size[a] = f.limit(a, size[a])
-	}
-	size = c.fill(&f, size)
-	for a := range size {
-		size[a] = f.limit(a, size[a])
-	}
-	if !known(size[X]) || !known(size[Y]) && !baseline {
-		got := c.Node.compute(input{known: size, parent: area, room: pair{positive(area[X] - margin[X]), or(area[Y]-margin[Y], maxContent)}}).size
-		size[X] = or(size[X], f.limit(X, got[X]))
-		if !baseline {
-			size[Y] = or(size[Y], f.limit(Y, got[Y]))
+// offer is CreateConstraintSpace of the grid: the area of an item. An automatic margin takes the room before the item does.
+func (c *cell) offer(area pair) space {
+	s := space{room: area, percent: area}
+	for a := range area {
+		if c.auto[a][0] || c.auto[a][1] {
+			continue
+		} else if c.align[a].place == stretch {
+			s.auto[a] = stretched
+		} else if c.align[a].place == normal {
+			s.auto[a] = fillsRoom
 		}
 	}
+	return s
+}
+
+// item lays an item out in its area.
+func (g *gridder) item(c *cell, area pair, in input) (frame, input, output) {
+	f := plain(c.Node, area)
+	in, out := c.lay(&f, c.offer(area), in)
+	in.again = in.loose[Y]
 	f.margin = mirror(f.margin, g.flip)
-	return size, f
-}
-
-// fillsArea says whether an item takes the size of its area in an axis. Of one with a ratio, only one axis does.
-func (c *cell) fillsArea(a int, f *frame) bool {
-	if !c.stretches(a) || c.Style.Ratio == 0 {
-		return c.stretches(a)
-	}
-	if known(f.size[1-a]) {
-		return false
-	}
-	if a == X {
-		return c.align[X].place == stretch || c.align[Y].place != stretch
-	}
-	return c.align[Y].place == stretch || !c.stretches(X)
-}
-
-// loose says whether the height of an item is no base for percentages, since its content gives it.
-func (c *cell) loose(f frame) bool {
-	return !known(f.size[Y]) && !c.stretches(Y) && c.Style.Ratio == 0
+	return f, in, out
 }
 
 func (g *gridder) finish() {
 	for _, c := range g.cells {
 		area := pair{g.span(c, X), g.span(c, Y)}
-		own, f := g.item(c, area, false)
-		in := input{known: own, parent: area, room: area, final: true}
-		in.loose[Y] = c.loose(f)
-		in.again = in.loose[Y]
+		f, in, _ := g.item(c, area, input{})
+		own := in.known
+		in.final = true
 		c.Node.compute(in)
 		var at pair
 		for a := range at {
@@ -527,8 +502,8 @@ func (g *gridder) firstBaseline() float64 {
 		return unknown
 	}
 	area := pair{g.span(pick, X), g.span(pick, Y)}
-	size, f := g.item(pick, area, false)
-	out := pick.Node.compute(input{known: size, parent: area, room: area, baseline: true, loose: [2]bool{false, pick.loose(f)}, again: pick.loose(f)})
+	f, in, out := g.item(pick, area, input{baseline: true})
+	size := in.known
 	top := g.border[Y][0] + g.padding[Y][0] + g.gutter[Y][0] + g.tracks[Y][pick.from[Y]].at
 	if pick.based() {
 		return top + pick.shim + pick.baseline
