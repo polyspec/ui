@@ -294,7 +294,7 @@ func (g *gridder) width() float64 {
 func (g *gridder) closeRows() {
 	total := g.sum(Y)
 	g.close()
-	again := g.area[Y]-total > epsilon
+	again := g.area[Y]-total > epsilon || known(g.in.known[Y]) && g.in.loose[Y] && !g.in.again // a parent has fixed the height
 	for _, t := range g.tracks[Y] {
 		again = again || t.flexible() || t.low.Unit == Percent || t.high.Unit == Percent || t.fit.Unit == Percent
 	}

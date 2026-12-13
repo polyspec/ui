@@ -24,6 +24,7 @@ type item struct {
 	cross          float64 // the used cross size
 	line           float64 // from the start of the cross axis to what the baseline alignment brings together
 	at             pair
+	asked          float64 // the cross size under which the content gave the main size
 }
 
 type line struct {
@@ -203,6 +204,7 @@ func (c *flexer) content(i *item, room pair) input {
 		cross = clamp(i.Node.compute(fit).size[X], i.min[X], i.max[X])
 	}
 	ask.known[m], ask.known[o] = unknown, cross
+	i.asked = cross
 	ask.room[o] = clamp(ask.room[o], i.min[o], i.max[o])
 	ask.room[m] = maxContent
 	if m == Y {
@@ -667,7 +669,7 @@ func (c *flexer) used(i *item) input {
 	in.known[m], in.known[o] = i.target, i.cross
 	in.room = in.known
 	in.loose[m], in.loose[o] = c.looseMain(i), !c.stretches(i) && !known(i.size[o])
-	in.again = in.loose[o] && o == Y
+	in.again = in.loose[Y] && (o == Y || i.target == i.limit(Y, i.base) && i.cross == i.asked) // else it is laid out anew in a fixed height
 	return in
 }
 
