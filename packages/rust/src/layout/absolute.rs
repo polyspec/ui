@@ -14,7 +14,6 @@ pub(super) struct Holder {
     /// The start and the end of the padding box of the parent, seen from the area.
     pub limits: Sides<f64>,
     pub rtl: bool,
-    pub scrolls: bool,
     /// Where the box stands without insets: a point in each axis, and the side of the box that stands on it.
     pub standing: [(f64, Alignment); 2],
     /// The start of the area, from the start of the border box of the parent.
@@ -32,9 +31,13 @@ impl Node {
         let area = [X, Y].map(|a| size[a] - sum(&border)[a] - sum(&gutter)[a]);
         Holder {
             area,
-            limits: area.map(|end| [0.0, end]),
+            limits: [X, Y].map(|a| match (self.hides(), back[a]) {
+                // What scrolls has no end on the side where its content flows out.
+                (true, true) => [f64::NEG_INFINITY, area[a]],
+                (true, false) => [0.0, f64::INFINITY],
+                _ => [0.0, area[a]],
+            }),
             rtl,
-            scrolls: self.hides(),
             standing: [(0.0, Place::Start.into()); 2],
             origin: [X, Y].map(|a| border[a][0] + gutter[a][0]),
             whole: size,
@@ -120,7 +123,7 @@ impl OutOfFlow<'_> {
             let got = n.compute(input).size;
             size = [X, Y].map(|a| or(size[a], f.limit(a, got[a])));
         }
-        (input.known, input.loose[Y], input.last) = (size, loose, true);
+        (input.known, input.loose[Y], input.again, input.last) = (size, loose, loose, true);
         n.compute(input);
         size
     }
@@ -164,9 +167,7 @@ impl OutOfFlow<'_> {
         }
         // What is aligned and does not fit moves into the box of the parent, as far as it can.
         let [start, end] = self.holder.limits[a];
-        if !self.holder.scrolls {
-            at = smaller(at, larger(end, larger(low, high)) - outer); // what scrolls has no end
-        }
+        at = smaller(at, larger(end, larger(low, high)) - outer);
         larger(at, smaller(start, low))
     }
 }

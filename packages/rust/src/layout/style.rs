@@ -292,6 +292,14 @@ impl Style {
         Ok(())
     }
 
+    pub(super) fn flexes(&self) -> bool {
+        matches!(&*self.display, "flex" | "inline-flex")
+    }
+
+    pub(super) fn grids(&self) -> bool {
+        matches!(&*self.display, "grid" | "inline-grid")
+    }
+
     pub(super) fn column(&self) -> bool {
         matches!(&*self.direction, "column" | "column-reverse")
     }

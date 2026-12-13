@@ -175,7 +175,7 @@ impl Gridder<'_> {
             let align = self.aligns(n);
             for a in [X, Y] {
                 let (from, to) = self.reach(n, a, h.area[a]);
-                h.limits[a] = [-from, h.area[a] - from];
+                h.limits[a] = h.limits[a].map(|limit| limit - from);
                 h.origin[a] += from;
                 h.area[a] = positive(to - from);
                 h.standing[a] = (align[a].point(0.0, h.area[a]), align[a]);

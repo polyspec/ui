@@ -35,6 +35,8 @@ pub(super) struct Input {
     pub room: Pair,
     /// Known, but no base for the percentages of the children.
     pub loose: [bool; 2],
+    /// The content has given the height and gives it anew: it breaks no columns.
+    pub again: bool,
     /// The parent stacks blocks: margins collapse with those of the children.
     pub collapse: bool,
     /// The sizes of the style do not count: the parent asks for the content.
@@ -48,7 +50,7 @@ pub(super) struct Input {
 impl Default for Input {
     fn default() -> Input {
         let (known, parent, room) = ([UNKNOWN; 2], [UNKNOWN; 2], [0.0; 2]);
-        Input { known, parent, room, loose: [false; 2], collapse: false, content: false, baseline: false, last: false }
+        Input { known, parent, room, loose: [false; 2], again: false, collapse: false, content: false, baseline: false, last: false }
     }
 }
 

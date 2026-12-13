@@ -207,7 +207,7 @@ impl<'a> Stacker<'a> {
             self.out.above = self.pending;
         } else if !self.collapse || self.bottom > 0.0 || firm {
             self.y += self.pending.value();
-        } else if least <= self.y && !(f.max[Y] < self.y) {
+        } else if least <= self.y + f.inset[Y] && !(f.max[Y] < self.y + f.inset[Y]) {
             self.out.below = self.pending; // else a limit stands between the margins
         }
     }
@@ -230,7 +230,8 @@ impl<'a> Stacker<'a> {
                 continue;
             };
             let loose = [false, c.loose];
-            c.node.compute(Input { known: *used, parent: self.inner, room: *used, loose, last: true, collapse: true, ..Input::default() });
+            let input = Input { known: *used, parent: self.inner, room: *used, loose, again: c.loose, ..Input::default() };
+            c.node.compute(Input { last: true, collapse: true, ..input });
             let (margin, auto) = (mirror(frame.margin, back)[X], mirror(autos(&c.node.style.margin), back)[X]);
             let free = self.inner[X] - used[X] - margin[0] - margin[1];
             let mut x = turned.before(X) + margin[0] + self.align(c.node).within(free, auto, false);

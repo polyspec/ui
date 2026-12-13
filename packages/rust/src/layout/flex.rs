@@ -19,12 +19,18 @@ struct Item<'a> {
     /// The flex base size, and the least main size.
     base: f64,
     least: f64,
+    /// The cross size under which the content gave the main size.
+    asked: f64,
+    /// The width that it wants, while the width of columns that break is asked.
+    wide: f64,
     hypothetical: f64,
     /// The style alone gives the flex base size.
     firm: bool,
     target: f64,
     frozen: bool,
     violation: f64,
+    /// Of the free room that it and the items before it share.
+    part: f64,
     /// The used cross size.
     cross: f64,
     /// From the start of the cross axis to what the baseline alignment brings together.
@@ -35,6 +41,14 @@ struct Item<'a> {
 impl Item<'_> {
     fn margin(&self, axis: usize) -> f64 {
         sum(&self.frame.margin)[axis]
+    }
+
+    /// wanted gives the part of an item in the width of its row: what its content wants, but an item of a firm base that cannot grow or
+    /// shrink to that stays as it is.
+    fn wanted(&self, width: f64) -> f64 {
+        let s = &self.node.style;
+        let stays = width > self.base && s.grow == 0.0 || width < self.base && s.shrink == 0.0;
+        if self.firm && stays { self.hypothetical } else { width }
     }
 
     /// room_in gives the room of an item inside of its margins.
@@ -75,6 +89,8 @@ struct Flexer<'a> {
     items: Vec<Item<'a>>,
     lines: Vec<Line>,
     wrap: bool,
+    /// The width is asked, and not a layout.
+    asking: bool,
     /// Of the items of a line.
     justify: Alignment,
     /// Of the lines.
@@ -88,15 +104,16 @@ impl Node {
             return Output::new(size, UNKNOWN);
         }
         let room = c.room(size);
-        if !known(size[X]) && c.main == Y && definite(input.room[X]) {
-            input.known[X] = c.column_width();
+        if !known(size[X]) && c.main == Y {
+            let widths = c.column_widths(room);
+            input.known[X] = c.fitted(widths);
             return self.compute(input);
         }
-        c.collect(room);
+        c.collect(room, &[]);
         c.break_lines(room);
         if !known(size[X]) && c.main == X {
             // With its width known, the box is laid out anew: percentages have a base now.
-            input.known[X] = c.frame.limit(X, c.row_width(room) + c.frame.inset[X]);
+            input.known[X] = c.fitted(c.row_widths(room));
             return self.compute(input);
         }
         if !known(size[Y]) && c.main == Y {
@@ -147,6 +164,7 @@ impl Node {
             items: Vec::new(),
             lines: Vec::new(),
             wrap: s.wraps(),
+            asking: false,
             justify: along(main, s.rtl).resolve(&s.justify_content).or(Place::Start),
             spread: along(over, s.rtl).resolve(&s.align_content).or(Place::Stretch),
         };
@@ -177,12 +195,15 @@ impl<'a> Flexer<'a> {
         })
     }
 
-    fn collect(&mut self, room: Pair) {
-        let nodes = self.node.items();
-        let mut items: Vec<Item> = nodes.into_iter().filter(|n| n.flows()).map(|n| self.new_item(n, room)).collect();
+    /// collect reads the items, with the widths that they want when these are asked.
+    fn collect(&mut self, room: Pair, wide: &[f64]) {
+        let nodes = self.node.items().into_iter().filter(|n| n.flows()).enumerate();
+        let item = |(k, n)| Item { wide: wide.get(k).copied().unwrap_or(UNKNOWN), ..self.new_item(n, room) };
+        let mut items: Vec<Item> = nodes.map(item).collect();
         items.sort_by_key(|i| i.node.style.order);
         for i in &mut items {
             let ask = self.content(i, room);
+            i.asked = ask.known[self.over];
             (i.base, i.firm) = self.base_size(i, &ask, room);
             i.least = self.least_size(i, ask);
             i.hypothetical = clamp(i.base, i.least, i.frame.max[self.main]);
@@ -204,11 +225,14 @@ impl<'a> Flexer<'a> {
             own,
             base: 0.0,
             least: 0.0,
+            asked: UNKNOWN,
+            wide: UNKNOWN,
             hypothetical: 0.0,
             firm: false,
             target: 0.0,
             frozen: false,
             violation: 0.0,
+            part: 0.0,
             cross: 0.0,
             line: 0.0,
             at: [0.0; 2],
@@ -241,7 +265,7 @@ impl<'a> Flexer<'a> {
         if self.firm_cross() && !self.wrap && self.stretches(i) {
             cross = self.inner[o] - i.margin(o);
         }
-        cross = i.frame.clamp(o, cross);
+        cross = or(i.wide, i.frame.clamp(o, cross));
         let mut ask = Input { parent: self.percent, content: true, ..Input::default() };
         ask.room[o] = i.room_in(room[o], o);
         if m == Y && !known(cross) {
@@ -251,6 +275,9 @@ impl<'a> Flexer<'a> {
         }
         ask.known[o] = cross;
         ask.room[o] = i.frame.clamp(o, ask.room[o]);
+        if m == Y {
+            ask.parent[Y] = UNKNOWN; // the height of a content knows nothing of the one of its parent
+        }
         ask.room[m] = if room[m] == MIN_CONTENT { MIN_CONTENT } else { MAX_CONTENT };
         ask
     }
@@ -303,7 +330,7 @@ impl<'a> Flexer<'a> {
     fn break_lines(&mut self, room: Pair) {
         let (m, count) = (self.main, self.items.len());
         let mut limit = room[m];
-        if m == Y && (!known(self.inner[Y]) || self.gave_height()) {
+        if m == Y && (!known(self.inner[Y]) || self.input.again || self.input.loose[Y] && self.asking) {
             limit = or(self.most_height() - self.frame.inset[Y], MAX_CONTENT);
         }
         self.lines.clear();
@@ -326,72 +353,70 @@ impl<'a> Flexer<'a> {
         }
     }
 
-    /// gave_height says whether the height of a column is just the one of its items, which then stand in one line, also where a
-    /// negative margin makes the whole less than its parts.
-    fn gave_height(&self) -> bool {
-        if !self.input.loose[Y] || self.input.content || known(self.frame.size[Y]) || known(self.frame.max[Y]) {
-            return false;
-        }
-        self.length(&(0..self.items.len()), |i| i.hypothetical) <= self.inner[Y]
-    }
-
-    /// most_height gives the height that the style allows, also when the parent asks for the content alone.
+    /// most_height gives the height that the style allows, also when the parent has given another one or asks for the content alone.
     fn most_height(&self) -> f64 {
-        if !self.input.content {
-            return self.frame.max[Y];
-        }
         let own = self.node.plain(self.input.parent);
         own.clamp(Y, or(own.size[Y], own.max[Y]))
     }
 
-    /// column_width fits the content of a column into the room. It is never less than the least that the content needs.
-    fn column_width(&self) -> f64 {
-        let mut ask = Input { last: false, baseline: false, ..self.input };
-        if ask.loose[Y] {
-            ask.known[Y] = UNKNOWN;
-        }
-        fit(self.input.room[X], |room| {
-            ask.room[X] = room;
-            self.node.compute(ask).size[X]
-        })
+    /// fitted gives the width of the box from the least and the most that its content wants.
+    fn fitted(&self, (least, most): (f64, f64)) -> f64 {
+        let (f, width) = (&self.frame, |room| positive(if room == MIN_CONTENT { least } else { most }));
+        f.limit(X, fit(self.input.room[X] - f.inset[X], width) + f.inset[X])
     }
 
-    /// row_width gives the width that the items of a row want.
-    fn row_width(&self, room: Pair) -> f64 {
-        if !definite(room[X]) {
-            return self.content_width(room);
+    /// column_widths gives the width that a column wants, at the least and at the most: the one of its widest item. Where columns
+    /// break, every item is as wide as it wants for the most, and the columns stand side by side.
+    fn column_widths(&mut self, mut room: Pair) -> (f64, f64) {
+        room[X] = MAX_CONTENT;
+        let (mut least, mut most, mut wide): (f64, f64, _) = (0.0, 0.0, Vec::new());
+        for n in self.node.items().into_iter().filter(|n| n.flows()) {
+            let margin = sum(&n.frame(self.percent, room).margin)[X];
+            let mut ask = Input { parent: self.percent, room, ..Input::default() };
+            let width = n.compute(ask).size[X];
+            ask.room[X] = MIN_CONTENT;
+            (least, most) = (larger(least, n.compute(ask).size[X] + margin), larger(most, width + margin));
+            wide.push(width);
         }
-        fit(room[X], |width| self.content_width([width, room[Y]]))
+        if self.wrap {
+            self.asking = true;
+            self.collect(room, &wide);
+            self.break_lines(room);
+            for n in 0..self.items.len() {
+                let cross = self.items[n].wide;
+                (self.items[n].cross, self.items[n].line) = (cross, self.stand(cross, 0.0));
+            }
+            most = self.gaps(X, self.lines.len());
+            for k in 0..self.lines.len() {
+                self.line_size(k);
+                most += self.lines[k].cross;
+            }
+        }
+        (least, larger(most, least))
     }
 
-    fn content_width(&self, room: Pair) -> f64 {
-        let (mut sum, mut widest) = (self.gaps(X, self.items.len()), 0.0);
+    /// row_widths gives the width that the items of a row want, at the least and at the most.
+    fn row_widths(&self, room: Pair) -> (f64, f64) {
+        let gaps = self.gaps(X, self.items.len());
+        let (mut least, mut most, mut widest) = (0.0, 0.0, 0.0);
         for i in &self.items {
-            let (s, f, margin) = (&i.node.style, &i.frame, i.margin(X));
-            let mut ask = Input { parent: self.percent, room: [room[X], i.room_in(room[Y], Y)], ..Input::default() };
+            let (f, margin) = (&i.frame, i.margin(X));
+            let mut ask = Input { parent: self.percent, room: [MIN_CONTENT, i.room_in(room[Y], Y)], ..Input::default() };
             if known(self.inner[Y]) && !self.wrap && self.stretches(i) {
                 ask.known[Y] = f.clamp(Y, self.inner[Y] - i.margin(Y));
-                ask.loose[Y] = true; // it breaks no columns yet
             }
-            let (mut low, mut high) = (i.least, f.max[X]);
-            if s.shrink == 0.0 && (room[X] != MIN_CONTENT || i.firm) {
-                low = larger(low, i.hypothetical);
-            }
-            if s.grow == 0.0 && i.firm {
-                high = at_most(i.base, high); // an item that does not grow stays at its base
-            }
-            sum += clamp(i.node.compute(ask).size[X], low, high) + margin;
-            ask.room[X] = MIN_CONTENT;
-            // Where lines break, the base of an item does not count.
-            widest = larger(widest, clamp(i.node.compute(ask).size[X], i.least, f.max[X]) + margin);
+            let low = i.node.compute(ask).size[X];
+            ask.room[X] = MAX_CONTENT;
+            let high = i.node.compute(ask).size[X];
+            least += i.wanted(low) + margin;
+            most += i.wanted(high) + margin;
+            widest = larger(widest, low + margin);
         }
-        if !self.wrap {
-            sum
-        } else if room[X] == MIN_CONTENT {
-            widest
-        } else {
-            larger(sum, widest) // no box is narrower than its widest item
+        (least, most) = (least + gaps, most + gaps);
+        if self.wrap {
+            least = widest; // where lines break, the base of an item does not count
         }
+        (least, larger(most, least))
     }
 
     /// column_height gives a column the height of its longest line, and breaks the lines anew when a limit has cut it.
@@ -423,94 +448,93 @@ impl<'a> Flexer<'a> {
     fn flexible(&mut self, line: usize) {
         let (m, items) = (self.main, self.lines[line].items.clone());
         let grow = self.length(&items, |i| i.hypothetical) < self.inner[m];
-        let mut open = 0;
         for i in &mut self.items[items.clone()] {
             let s = &i.node.style;
+            i.target = i.hypothetical;
             i.frozen = if grow { s.grow == 0.0 || i.base > i.hypothetical } else { s.shrink == 0.0 || i.base < i.hypothetical };
-            i.target = if i.frozen { i.hypothetical } else { i.base };
-            open += usize::from(!i.frozen);
         }
-        let free = |c: &Self| c.inner[m] - c.length(&items, |i| if i.frozen { i.target } else { i.base });
-        let initial = free(self);
-        while open > 0 {
-            let mut left = free(self);
-            let factor = |i: &Item| if grow { i.node.style.grow } else { i.node.style.shrink };
-            let factors: f64 = self.items[items.clone()].iter().filter(|i| !i.frozen).map(factor).sum();
-            if factors < 1.0 && (initial * factors).abs() < left.abs() {
-                left = initial * factors;
+        let (initial, _) = self.parts(&items, grow);
+        loop {
+            let (mut left, factors) = self.parts(&items, grow);
+            let part = unit(initial * factors);
+            if factors > 0.0 && factors < 1.0 && part.abs() < left.abs() {
+                left = part;
             }
-            let added = self.share(&items, unit(left), grow);
-            open -= self.freeze(&items, added);
-        }
-    }
-
-    /// share gives each item its part of what the ones after it have left, so that the rounded parts add up to the whole. It returns
-    /// how much the limits of the items have added in all.
-    fn share(&mut self, items: &Range<usize>, mut left: f64, grow: bool) -> f64 {
-        let m = self.main;
-        let weight = |i: &Item| {
-            let s = &i.node.style;
-            if grow { s.grow } else { s.shrink * (i.base - i.frame.edge[m]) }
-        };
-        let open = &mut self.items[items.clone()];
-        let mut all: f64 = open.iter().filter(|i| !i.frozen).map(weight).sum();
-        let mut added = 0.0;
-        for i in open.iter_mut().rev().filter(|i| !i.frozen) {
-            i.target = i.base;
-            if all > 0.0 {
-                let part = nearest(left * weight(i) / all);
-                i.target += part;
+            if grow && left <= 0.0 || !grow && left >= 0.0 {
+                return;
+            }
+            let mut added = 0.0;
+            for i in self.items[items.clone()].iter_mut().rev().filter(|i| !i.frozen) {
+                let part = if i.part == 1.0 { left } else { nearest(left * i.part) };
                 left -= part;
-                all -= weight(i);
+                i.target = at_least(clamp(i.base + part, i.least, i.frame.max[m]), i.frame.edge[m]);
+                i.violation = i.target - (i.base + part);
+                added += i.violation;
             }
-            let size = at_least(clamp(i.target, i.least, i.frame.max[m]), i.frame.edge[m]);
-            (i.violation, i.target) = (size - i.target, size);
-            added += i.violation;
+            let mut more = false;
+            for i in self.items[items.clone()].iter_mut().filter(|i| !i.frozen) {
+                if added > 0.0 && i.violation > 0.0 || added < 0.0 && i.violation < 0.0 {
+                    (i.frozen, more) = (true, true);
+                }
+            }
+            if !more {
+                return; // also for a size that is no number, which would go on for ever
+            }
         }
-        added
     }
 
-    /// freeze keeps the sizes of the items that went against their limits on the side that counts more.
-    fn freeze(&mut self, items: &Range<usize>, added: f64) -> usize {
-        let mut count = 0;
-        for i in self.items[items.clone()].iter_mut().filter(|i| !i.frozen) {
-            if added == 0.0 || added > 0.0 && i.violation > 0.0 || added < 0.0 && i.violation < 0.0 {
-                i.frozen = true;
-                count += 1;
+    /// parts gives the free room of a line and the sum of the factors, and each item its part of what the items after it leave.
+    fn parts(&mut self, items: &Range<usize>, grow: bool) -> (f64, f64) {
+        let m = self.main;
+        let (mut left, mut factors, mut weights) = (self.inner[m] - self.gaps(m, items.len()), 0.0, 0.0);
+        for i in &mut self.items[items.clone()] {
+            left -= i.margin(m);
+            if i.frozen {
+                left -= i.target;
+                continue;
             }
+            left -= i.base;
+            i.target = i.hypothetical;
+            let s = &i.node.style;
+            let (factor, weight) = if grow { (s.grow, s.grow) } else { (s.shrink, s.shrink * (i.base - i.frame.edge[m])) };
+            factors += factor;
+            weights += weight;
+            i.part = if weights > 0.0 { weight / weights } else { 0.0 }; // an item without a size has no part
         }
-        count
+        (left, factors)
     }
 
     /// cross_sizes lays the items out with their main size, and gives each line the size of its largest item.
     fn cross_sizes(&mut self, room: Pair) {
         let o = self.over;
         for k in 0..self.lines.len() {
-            let (mut above, mut below) = (MIN_CONTENT, MIN_CONTENT);
-            let mut cross: f64 = 0.0;
             for n in self.lines[k].items.clone() {
                 let (size, line) = self.cross_size(&self.items[n], room);
                 (self.items[n].cross, self.items[n].line) = (size, line);
-                let i = &self.items[n];
-                let aligned = self.aligned(i);
-                if aligned {
-                    above = larger(above, line + i.frame.margin[o][0]);
-                    below = larger(below, size - line + i.frame.margin[o][1]);
-                }
-                if !aligned || o == X && !self.wrap {
-                    cross = larger(cross, size + i.margin(o));
-                }
             }
-            if o == Y || self.wrap {
-                cross = larger(cross, above + below); // a line without a baseline adds nothing
-            }
-            (self.lines[k].cross, self.lines[k].baseline) = (cross, above);
+            self.line_size(k);
         }
         if !self.wrap {
             let f = &self.frame;
             let cross = clamp(self.lines[0].cross, f.min[o] - f.inset[o], f.max[o] - f.inset[o]);
             self.lines[0].cross = or(self.inner[o], positive(cross));
         }
+    }
+
+    /// line_size gives a line the size of its largest item, or of the items that stand on its baseline.
+    fn line_size(&mut self, line: usize) {
+        let o = self.over;
+        let (mut above, mut below, mut cross) = (f64::NEG_INFINITY, f64::NEG_INFINITY, self.lines[line].cross);
+        for i in &self.items[self.lines[line].items.clone()] {
+            let mut whole = i.cross + i.margin(o);
+            if self.aligned(i) {
+                above = larger(above, i.line + i.frame.margin[o][0]);
+                below = larger(below, i.cross - i.line + i.frame.margin[o][1]);
+                whole = above + below;
+            }
+            cross = larger(cross, whole);
+        }
+        (self.lines[line].cross, self.lines[line].baseline) = (cross, above);
     }
 
     /// cross_size gives the cross size of an item, and the line on which it stands.
@@ -553,9 +577,7 @@ impl<'a> Flexer<'a> {
     fn close_lines(&mut self, mut size: f64) -> f64 {
         let (o, count) = (self.over, self.lines.len());
         let gaps = self.gaps(o, count);
-        let flows_out = o == X && self.input.room[X] == MIN_CONTENT && !known(size); // the columns may flow out
-        let add = |total, l: &Line| if flows_out { larger(total, l.cross) } else { total + l.cross };
-        let mut total = self.lines.iter().fold(gaps, add);
+        let mut total = self.lines.iter().fold(gaps, |total, l| total + l.cross);
         if !known(size) {
             size = self.frame.limit(o, total + self.frame.inset[o]);
             self.inner[o] = positive(size - self.frame.inset[o]);
@@ -594,7 +616,7 @@ impl<'a> Flexer<'a> {
                 } else if o == X && self.wrap && !known(f.size[X]) && i.cross < room {
                     // The widest item has decided the column, and the others may be as wide.
                     let (known, room) = ([UNKNOWN, i.target], [room, i.target]);
-                    let ask = Input { known, parent: self.percent, room, ..Input::default() };
+                    let ask = Input { known, parent: self.percent, room, loose: [false, self.loose_main(i)], ..Input::default() };
                     let cross = f.limit(X, i.node.compute(ask).size[X]);
                     let line = self.stand(cross, 0.0);
                     (self.items[n].cross, self.items[n].line) = (cross, line);
@@ -660,6 +682,9 @@ impl<'a> Flexer<'a> {
         (input.known[m], input.known[o]) = (i.target, i.cross);
         input.room = input.known;
         (input.loose[m], input.loose[o]) = (self.loose_main(i), !self.stretches(i) && !known(i.frame.size[o]));
+        // Else it is laid out anew in a fixed height.
+        let same = o == Y || i.target == i.frame.limit(Y, i.base) && i.cross == i.asked;
+        input.again = input.loose[Y] && same;
         input
     }
 

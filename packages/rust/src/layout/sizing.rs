@@ -3,13 +3,16 @@ use std::collections::BTreeMap;
 use super::compute::{Frame, Input};
 use super::grid::{Cell, Gridder};
 use super::number::*;
-use super::style::{Length, Unit, X, Y};
+use super::style::{Length, Unit, Y};
 use super::tracks::Track;
 
 /// Sizing finds the sizes of the tracks of one axis, by the steps that CSS gives for it.
 pub(super) struct Sizing<'a> {
     grid: &'a Gridder<'a>,
+    /// Each stands for all tracks of one kind between two edges of items, as browsers size them.
     list: Vec<Track>,
+    /// Which one stands for a track.
+    of: Vec<usize>,
     axis: usize,
     over: usize,
     /// The gap.
@@ -26,8 +29,6 @@ struct Want {
     least: f64,
     low: f64,
     high: f64,
-    /// The largest one that the tracks can hold.
-    limited: f64,
     tracks: Vec<usize>,
 }
 
@@ -66,10 +67,6 @@ fn low_words(t: &Track) -> bool {
     matches!(t.low.unit, Unit::MinContent | Unit::MaxContent)
 }
 
-fn low_limited(t: &Track) -> bool {
-    t.low_auto() && t.high.unit != Unit::MinContent || low_max(t)
-}
-
 fn none(_: &Track) -> bool {
     false
 }
@@ -85,14 +82,38 @@ struct Asked {
 
 impl<'a> Sizing<'a> {
     pub fn new(grid: &'a Gridder<'a>, axis: usize, space: f64, base: f64) -> Sizing<'a> {
-        Sizing { grid, list: grid.tracks[axis].clone(), axis, over: 1 - axis, between: grid.gap[axis], space, base }
+        let mut z = Sizing { grid, list: Vec::new(), of: Vec::new(), axis, over: 1 - axis, between: grid.gap[axis], space, base };
+        z.join(&grid.tracks[axis]);
+        z
+    }
+
+    /// join makes one track of those that the same word of a repeat() gives, or the same word of the automatic tracks, as far as no
+    /// item begins or ends between them.
+    fn join(&mut self, tracks: &[Track]) {
+        let mut edge = vec![false; tracks.len() + 1];
+        for c in &self.grid.cells {
+            let over = c.over(self.axis);
+            (edge[over.start], edge[over.end]) = (true, true);
+        }
+        let mut first = 0; // of the tracks since the last edge
+        for (k, t) in tracks.iter().enumerate() {
+            if edge[k] || k == 0 || t.list != tracks[k - 1].list || t.empty != tracks[k - 1].empty {
+                first = self.list.len();
+            }
+            let n = (first..self.list.len()).find(|n| self.list[*n].place == t.place).unwrap_or(self.list.len());
+            if n == self.list.len() {
+                self.list.push(Track { count: 0, ..*t });
+            }
+            self.list[n].count += 1;
+            self.of.push(n);
+        }
     }
 
     fn resolve(&self, l: Length) -> Length {
         if l.unit == Unit::Percent && !known(self.base) { Length::of_unit(Unit::Auto) } else { l }
     }
 
-    pub fn run(mut self) -> Vec<Track> {
+    pub fn run(mut self) -> (Vec<Track>, Vec<usize>) {
         for k in 0..self.list.len() {
             let mut t = self.list[k];
             (t.low, t.high) = (self.resolve(t.low), self.resolve(t.high));
@@ -100,8 +121,9 @@ impl<'a> Sizing<'a> {
             if t.empty {
                 t.limit = 0.0;
             } else {
-                t.base = or_zero(t.low.of(self.base));
-                let most = t.high.of(self.base);
+                let count = t.count as f64;
+                (t.base, t.most) = (or_zero(t.low.of(self.base)) * count, t.fit.of(self.base) * count);
+                let most = t.high.of(self.base) * count;
                 if known(most) {
                     t.limit = larger(most, t.base);
                 }
@@ -112,16 +134,22 @@ impl<'a> Sizing<'a> {
         self.maximize();
         self.flex();
         self.stretch();
-        self.list
+        (self.list, self.of)
     }
 
     /// tracks_of gives the tracks of an item that have room, and gaps the room between some tracks.
     fn tracks_of(&self, c: &Cell) -> Vec<usize> {
-        c.over(self.axis).filter(|k| !self.list[*k].empty).collect()
+        let mut tracks: Vec<usize> = Vec::new();
+        for &n in &self.of[c.over(self.axis)] {
+            if tracks.last().is_none_or(|last| n > *last) && !self.list[n].empty {
+                tracks.push(n);
+            }
+        }
+        tracks
     }
 
     fn gaps(&self, tracks: &[usize]) -> f64 {
-        self.between * tracks.len().saturating_sub(1) as f64
+        self.between * tracks.iter().map(|k| self.list[*k].count).sum::<usize>().saturating_sub(1) as f64
     }
 
     /// open gives all tracks that have room.
@@ -161,7 +189,8 @@ impl<'a> Sizing<'a> {
         }
     }
 
-    /// group does the steps of CSS Grid 12.5, in their order.
+    /// group does the steps of CSS Grid 12.5, in their order. Browsers leave one out: under the widest content, automatic tracks do
+    /// not grow to it.
     fn group(&mut self, items: &[&Cell], flex: bool) {
         if items.is_empty() {
             return;
@@ -169,16 +198,11 @@ impl<'a> Sizing<'a> {
         let want = |cell| {
             let tracks = self.tracks_of(cell);
             let (least, low, high) = (self.least(cell), self.measure(cell, MIN_CONTENT), self.measure(cell, MAX_CONTENT));
-            Want { least, low, high, limited: 0.0, tracks }
+            Want { least, low, high, tracks }
         };
-        let mut wants: Vec<Want> = items.iter().copied().map(want).collect();
+        let wants: Vec<Want> = items.iter().copied().map(want).collect();
         self.grow(&wants, &Growth { size: |w| w.least, into: low_intrinsic, beyond: high_content, limits: false }, flex);
         self.grow(&wants, &Growth { size: |w| w.low, into: low_words, beyond: high_content, limits: false }, flex);
-        if self.axis == X && self.space == MAX_CONTENT && items[0].span[X] == 1 {
-            // This step stands only where the parent asks for the widest content, and for items of one track.
-            wants.iter_mut().for_each(|w| w.limited = self.limited(w));
-            self.grow(&wants, &Growth { size: |w| w.limited, into: low_limited, beyond: high_max, limits: false }, flex);
-        }
         self.grow(&wants, &Growth { size: |w| w.high, into: low_max, beyond: high_max, limits: false }, flex);
         for t in &mut self.list {
             t.limit = larger(t.limit, t.base);
@@ -193,16 +217,6 @@ impl<'a> Sizing<'a> {
         }
         self.grow(&wants, &Growth { size: |w| w.high, into: high_max, beyond: none, limits: true }, false);
         self.list.iter_mut().for_each(|t| t.unbounded = false);
-    }
-
-    /// limited gives the size of the content of an item, and no more than its tracks can hold.
-    fn limited(&self, w: &Want) -> f64 {
-        let most = |k: &usize| or(self.list[*k].fit.of(self.base), self.list[*k].high.of(self.base));
-        let room = w.tracks.iter().map(most).fold(self.gaps(&w.tracks), |room, most| room + most);
-        if !known(room) {
-            return w.high; // as soon as one has no limit
-        }
-        larger(smaller(w.high, room), w.least)
     }
 
     /// grow does one step for all items of a group: each track keeps the largest growth that one of them plans for it.
@@ -242,51 +256,73 @@ impl<'a> Sizing<'a> {
         }
         let rooms: Vec<f64> = into.iter().map(|k| self.room_of(&self.list[*k], s.limits)).collect();
         let all: Vec<usize> = (0..into.len()).collect();
-        let (mut extra, left) = equally(space, &rooms, &all);
+        let (mut extra, left, order) = self.equally(space, into, &rooms, &all);
         if left <= EPSILON {
             return extra;
         }
         let beyond: Vec<usize> = all.iter().copied().filter(|n| s.limits || (s.beyond)(&self.list[into[*n]])).collect();
         let room = |(k, extra): (&usize, &f64)| {
             let t = &self.list[*k];
-            let (most, now) = (t.fit.of(self.base), if t.limit == MAX_CONTENT { t.base } else { t.limit });
+            let now = if t.limit == MAX_CONTENT { t.base } else { t.limit };
             // fit-content() holds here too.
-            if s.limits && known(most) { positive(most - now - extra) } else { MAX_CONTENT }
+            if s.limits && known(t.most) { positive(t.most - now - extra) } else { MAX_CONTENT }
         };
         let rooms: Vec<f64> = into.iter().zip(&extra).map(room).collect();
-        let (more, _) = equally(left, &rooms, if beyond.is_empty() { &all } else { &beyond });
+        let (more, ..) = self.equally(left, into, &rooms, if beyond.is_empty() { &order } else { &beyond });
         extra.iter_mut().zip(more).for_each(|(extra, more)| *extra += more);
         extra
     }
 
     /// room_of gives how far a track may grow.
     fn room_of(&self, t: &Track, limits: bool) -> f64 {
-        let most = t.fit.of(self.base);
         if !limits {
             positive(t.limit - t.base)
         } else if t.limit != MAX_CONTENT && !t.unbounded {
             0.0
-        } else if !known(most) {
+        } else if !known(t.most) {
             MAX_CONTENT
         } else if t.limit == MAX_CONTENT {
-            positive(most - t.base)
+            positive(t.most - t.base)
         } else {
-            positive(larger(most, t.base) - t.limit)
+            positive(larger(t.most, t.base) - t.limit)
         }
     }
 
-    /// by_factor gives each track its part of what the ones before it have left.
+    /// by_factor gives each track its part of what the ones before it have left, in numbers of 32 bits as in fraction.
     fn by_factor(&self, mut space: f64, tracks: &[usize]) -> Vec<f64> {
-        let mut sum: f64 = tracks.iter().map(|k| self.list[*k].high.value).sum();
+        let mut sum = tracks.iter().fold(0f32, |sum, k| sum + self.list[*k].factor());
+        if sum == 0.0 {
+            let all: Vec<usize> = (0..tracks.len()).collect();
+            return self.equally(space, tracks, &vec![MAX_CONTENT; tracks.len()], &all).0;
+        }
         let mut extra = Vec::with_capacity(tracks.len());
-        for (n, k) in tracks.iter().enumerate() {
-            let factor = self.list[*k].high.value;
-            let part = unit(if sum > 0.0 { space * factor / sum } else { space / (tracks.len() - n) as f64 });
-            sum -= factor;
+        for k in tracks {
+            let (factor, mut part) = (self.list[*k].factor(), space);
+            if factor < sum {
+                part = f64::from((space * 64.0) as f32 * factor / sum).trunc() / 64.0;
+                sum -= factor;
+            } else {
+                sum = 0.0;
+            }
             space -= part;
             extra.push(part);
         }
         extra
+    }
+
+    /// equally shares a space among some tracks with the given rooms. The smallest rooms come first, and each takes its part of what
+    /// the ones before it have left, so that the rounded parts add up to the whole.
+    fn equally(&self, mut space: f64, tracks: &[usize], rooms: &[f64], among: &[usize]) -> (Vec<f64>, f64, Vec<usize>) {
+        let (mut extra, mut order) = (vec![0.0; rooms.len()], among.to_vec());
+        order.sort_by(|a, b| rooms[*a].total_cmp(&rooms[*b]));
+        let count = |n: usize| self.list[tracks[n]].count;
+        let mut all: usize = order.iter().map(|n| count(*n)).sum();
+        for &n in &order {
+            extra[n] = smaller(unit(space * count(n) as f64 / all as f64), rooms[n]);
+            all -= count(n);
+            space -= extra[n];
+        }
+        (extra, space, order)
     }
 
     /// maximize gives the tracks the room that is left, up to their limits.
@@ -302,7 +338,8 @@ impl<'a> Sizing<'a> {
         }
         let rooms: Vec<f64> = tracks.iter().map(|k| self.list[*k].limit - self.list[*k].base).collect();
         let all: Vec<usize> = (0..tracks.len()).collect();
-        for (k, extra) in tracks.iter().zip(equally(space, &rooms, &all).0) {
+        let extra = self.equally(space, &tracks, &rooms, &all).0;
+        for (k, extra) in tracks.iter().zip(extra) {
             self.list[*k].base += extra;
         }
     }
@@ -315,10 +352,13 @@ impl<'a> Sizing<'a> {
         let mut tracks = self.open();
         let mut free = positive(self.left(&tracks));
         tracks.retain(|k| self.list[*k].stretches());
-        for (n, k) in tracks.iter().enumerate() {
-            let part = unit(free / (tracks.len() - n) as f64);
-            self.list[*k].base += part;
+        let mut count: usize = tracks.iter().map(|k| self.list[*k].count).sum();
+        for k in tracks {
+            let t = &mut self.list[k];
+            let part = unit(free * t.count as f64 / count as f64);
+            t.base += part;
             free -= part;
+            count -= t.count;
         }
     }
 
@@ -331,7 +371,7 @@ impl<'a> Sizing<'a> {
         let fr = if self.space == MAX_CONTENT { self.free_fraction(&all) } else { self.fraction(&all, self.space - self.gaps(&all)) };
         let mut left = 0f32; // what rounding has cut from the tracks before
         for t in self.list.iter_mut().filter(|t| !t.empty && t.flexible()) {
-            let share = fr * t.high.value as f32 + left;
+            let share = fr * t.factor() + left;
             let size = (f64::from(share) + TINY).floor();
             if size >= t.base * 64.0 {
                 (t.base, left) = (size / 64.0, (share - size as f32).max(0.0));
@@ -342,7 +382,7 @@ impl<'a> Sizing<'a> {
     /// free_fraction gives the size of 1fr when the content decides: the largest that a track or an item needs.
     fn free_fraction(&self, all: &[usize]) -> f32 {
         let tracks = all.iter().map(|k| &self.list[*k]).filter(|t| t.flexible());
-        let mut fr = tracks.map(|t| (t.base * 64.0) as f32 / (t.high.value as f32).max(1.0)).fold(0.0, f32::max);
+        let mut fr = tracks.map(|t| (t.base * 64.0) as f32 / t.factor().max(t.count as f32)).fold(0.0, f32::max);
         for c in &self.grid.cells {
             let tracks = self.tracks_of(c);
             if self.crosses(&tracks) {
@@ -361,7 +401,7 @@ impl<'a> Sizing<'a> {
             for (k, fixed) in tracks.iter().zip(&fixed) {
                 let t = &self.list[*k];
                 if t.flexible() && !fixed {
-                    sum += t.high.value as f32;
+                    sum += t.factor();
                 } else {
                     left -= t.base;
                 }
@@ -370,7 +410,7 @@ impl<'a> Sizing<'a> {
             let mut more = false;
             for (k, fixed) in tracks.iter().zip(&mut fixed) {
                 let t = &self.list[*k];
-                if !*fixed && t.flexible() && f64::from(fr * t.high.value as f32) < t.base * 64.0 - EPSILON {
+                if !*fixed && t.flexible() && f64::from(fr * t.factor()) < t.base * 64.0 - EPSILON {
                     (*fixed, more) = (true, true);
                 }
             }
@@ -429,46 +469,33 @@ impl<'a> Sizing<'a> {
         c.node.compute(input).size[a]
     }
 
-    /// least gives the smallest outer size of an item: its size or its least size, else the one of its content where an automatic
-    /// track holds it.
+    /// least gives the smallest outer size of an item: what its content needs where an automatic track holds it, and else its least
+    /// size, which knows of no baseline.
     fn least(&self, c: &Cell) -> f64 {
-        let (q, a) = (self.ask(c), self.axis);
+        let a = self.axis;
+        match c.node.style.size[a].unit {
+            Unit::MaxContent => return self.measure(c, MAX_CONTENT),
+            Unit::Px | Unit::MinContent => return self.measure(c, MIN_CONTENT),
+            _ => {}
+        }
+        let q = self.ask(c);
         let f = &q.frame;
-        if known(f.size[a]) {
-            return f.limit(a, f.size[a]) + q.around;
+        if c.node.style.min[a].unit > Unit::Auto || c.node.hides() || !self.automatic(c) {
+            return at_least(f.edge[a], f.min[a]) + sum(&f.margin)[a];
         }
-        if known(f.min[a]) || c.node.hides() || !self.automatic(c) {
-            return larger(or_zero(f.min[a]), f.edge[a]) + q.around;
-        }
-        let mut size = at_most(self.inside(c, &q, MIN_CONTENT), f.max[a]) + q.around;
-        let word = c.node.style.size[a].unit;
-        if word <= Unit::Auto || word == Unit::Percent {
-            let gaps = self.between * (c.span[a] - 1) as f64;
-            // Not known as soon as one track is not fixed.
-            let fixed = self.list[c.over(a)].iter().fold(gaps, |sum, t| sum + t.high.of(self.base));
-            size = at_most(size, fixed);
-        }
-        larger(size, f.edge[a] + q.around)
+        let tracks = self.tracks_of(c);
+        // Not known as soon as one track is not fixed.
+        let most = |sum, k: &usize| sum + self.list[*k].high.of(self.base) * self.list[*k].count as f64;
+        let fixed = tracks.iter().fold(self.gaps(&tracks), most);
+        at_least(at_most(self.measure(c, MIN_CONTENT), fixed), f.edge[a] + q.around)
     }
 
     /// automatic says whether the tracks of an item give it an automatic least size.
     fn automatic(&self, c: &Cell) -> bool {
-        let tracks = &self.list[c.over(self.axis)];
-        tracks.iter().any(Track::low_auto) && !(tracks.len() > 1 && tracks.iter().any(Track::flexible))
+        let tracks = self.tracks_of(c);
+        tracks.iter().any(|k| self.list[*k].low_auto()) && !(c.span[self.axis] > 1 && self.crosses(&tracks))
     }
 }
 
 /// The step between 1 and the next number, which browsers add before they round a track down.
 const TINY: f64 = f64::EPSILON;
-
-/// equally shares a space among some of the rooms. The smallest come first, and each takes its part of what the ones before it have
-/// left, so that the rounded parts add up to the whole.
-fn equally(mut space: f64, rooms: &[f64], among: &[usize]) -> (Vec<f64>, f64) {
-    let (mut extra, mut order) = (vec![0.0; rooms.len()], among.to_vec());
-    order.sort_by(|a, b| rooms[*a].total_cmp(&rooms[*b]));
-    for (k, n) in order.iter().enumerate() {
-        extra[*n] = smaller(unit(space / (order.len() - k) as f64), rooms[*n]);
-        space -= extra[*n];
-    }
-    (extra, space)
-}

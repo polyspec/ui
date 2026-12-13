@@ -14,6 +14,13 @@ pub struct Track {
     pub at: f64,
     /// An auto-fit track without items: it and its gap take no room.
     pub empty: bool,
+    /// The repeat() that wrote it, and its place there.
+    pub list: isize,
+    pub place: usize,
+    /// How many tracks this one stands for while they are sized.
+    pub count: usize,
+    /// The argument of fit-content() in px.
+    pub most: f64,
 }
 
 #[derive(Clone, Default)]
@@ -34,10 +41,13 @@ pub fn parse_tracks(s: &str) -> Result<TrackList, String> {
     if s.is_empty() || s == "none" {
         return Ok(l);
     }
-    for word in split(s, ' ') {
+    for (list, word) in (0..).zip(split(s, ' ')) {
+        let part = |tracks: Vec<Track>| -> Vec<Track> {
+            tracks.into_iter().enumerate().map(|(place, t)| Track { list, place, ..t }).collect()
+        };
         if let Some(inner) = call(word, "repeat") {
-            let (count, list) = inner.split_once(',').ok_or_else(|| format!("layout: '{word}' repeats nothing"))?;
-            let (part, count) = (parse_tracks(list)?.before, count.trim());
+            let (count, tracks) = inner.split_once(',').ok_or_else(|| format!("layout: '{word}' repeats nothing"))?;
+            let (part, count) = (part(parse_tracks(tracks)?.before), count.trim());
             if count == "auto-fill" || count == "auto-fit" {
                 if !l.repeat.is_empty() {
                     return Err(format!("layout: '{s}' repeats twice by the room"));
@@ -52,8 +62,8 @@ pub fn parse_tracks(s: &str) -> Result<TrackList, String> {
             }
             continue;
         }
-        let track = parse_track(word)?;
-        l.last().push(track);
+        let track = part(vec![parse_track(word)?]);
+        l.last().extend(track);
     }
     if l.before.len() + l.after.len() > MAX_TRACKS {
         return Err(format!("layout: more than {MAX_TRACKS} tracks"));
@@ -118,6 +128,11 @@ impl Track {
 
     pub fn flexible(&self) -> bool {
         self.high.unit == Unit::Fraction
+    }
+
+    /// factor gives the flex factor of all tracks that this one stands for.
+    pub fn factor(&self) -> f32 {
+        self.high.value as f32 * self.count as f32
     }
 
     /// intrinsic says whether the content decides one of the two lengths.

@@ -60,7 +60,10 @@ impl Node {
         let free = !known(g.used[X]);
         g.columns(free);
         g.rows();
-        if g.again() {
+        if g.again(free) {
+            if !known(g.area[Y]) {
+                g.close(); // the height stays, whatever the rows take then
+            }
             g.columns(free);
             g.rows();
         }
@@ -106,10 +109,34 @@ impl Node {
         }
     }
 
-    /// tied says whether the width of the box may follow from its height: by a ratio, or by columns that break.
-    fn tied(&self) -> bool {
-        let breaks = self.children.len() > 1 && self.style.column() && self.style.wraps();
-        self.style.ratio > 0.0 || breaks || self.children.iter().any(|c| deep(|| c.tied()))
+    /// tied says whether the width that a box wants may follow from the height that its parent gives: the box takes its own height
+    /// from there, by a part of it or since the parent stretches it, and has a ratio or something inside that follows from the height.
+    fn tied(&self, stretched: bool) -> bool {
+        let s = &self.style;
+        let part = [s.size[Y], s.min[Y], s.max[Y]].iter().any(|l| l.unit == Unit::Percent);
+        if s.size[X].unit == Unit::Px || !part && !(stretched && s.size[Y].unit <= Unit::Auto) {
+            return false;
+        }
+        let mut inside = self.children.iter().filter(|c| c.flows());
+        if s.ratio > 0.0 {
+            return true;
+        }
+        if s.flexes() && s.column() && s.wraps() {
+            return self.measure.is_some() || inside.next().is_some(); // columns that break
+        }
+        if !s.grids() {
+            let row = s.flexes() && !s.column() && !s.wraps();
+            return inside.any(|c| deep(|| c.tied(row && matches!(own(&c.style.align_self, &s.align_items), "" | "normal" | "stretch"))));
+        }
+        if !inside.any(|c| deep(|| c.tied(true))) {
+            return false;
+        }
+        let mut g = self.gridder(Input { room: [MAX_CONTENT; 2], ..Input::default() });
+        g.explicit_tracks();
+        g.collect();
+        g.auto_place();
+        g.implicit();
+        g.cells.iter().any(|c| g.asked(c, true) && deep(|| c.node.tied(c.stretches(Y))))
     }
 }
 
@@ -168,19 +195,19 @@ impl<'a> Gridder<'a> {
         let inset = self.frame.inset[a];
         let (most, least) = (or(self.area[a], f.max[a] - inset), f.min[a] - inset);
         let size = or(most, least);
-        let fixed = |list: &[Track]| -> f64 {
+        let fixed = |list: &[Track], least: f64| -> f64 {
             let size_of = |t: &Track| {
                 let low = t.low.of(size);
-                positive(at_least(or(t.high.of(size), low), low)) + self.gap[a]
+                larger(least, at_least(or(t.high.of(size), low), low)) + self.gap[a]
             };
             list.iter().map(size_of).sum()
         };
-        let part = fixed(&l.repeat);
-        if !known(size) || part.is_nan() || part <= 0.0 {
+        let part = fixed(&l.repeat, 1.0); // a track of no size counts as 1 px
+        if !known(size) || !known(part) {
             return 1;
         }
-        let n = (size + self.gap[a] - fixed(&l.before) - fixed(&l.after)) / part;
-        let n = if known(most) { (n + EPSILON).floor() } else { (n - EPSILON).ceil() };
+        let n = unit((size + self.gap[a] - fixed(&l.before, 0.0) - fixed(&l.after, 0.0)) / part);
+        let n = if known(most) { n.floor() } else { n.ceil() };
         (larger(n, 1.0) as usize).min(MAX_TRACKS / l.repeat.len()).max(1)
     }
 
@@ -227,10 +254,13 @@ impl<'a> Gridder<'a> {
             let low = self.cells.iter().map(|c| c.from[a]).fold(0, isize::min);
             let high = self.cells.iter().map(|c| c.from[a] + c.span[a]).fold(explicit, isize::max);
             let pattern = self.node.style.grid.as_ref().map(|g| &g.auto[a].before[..]).filter(|p| !p.is_empty()).unwrap_or(&plain);
-            let part = |i: isize| pattern[i.rem_euclid(pattern.len() as isize) as usize];
-            let mut all: Vec<Track> = (low..0).map(part).collect();
+            let part = |list, i: isize| {
+                let place = i.rem_euclid(pattern.len() as isize) as usize;
+                Track { list, place, ..pattern[place] }
+            };
+            let mut all: Vec<Track> = (low..0).map(|i| part(-1, i)).collect();
             all.append(&mut self.tracks[a]);
-            all.extend((0..high - explicit).map(part));
+            all.extend((0..high - explicit).map(|i| part(-2, i)));
             for c in &mut self.cells {
                 c.from[a] -= low;
                 all[c.over(a)].iter_mut().for_each(|t| t.empty = false);
@@ -266,10 +296,13 @@ impl<'a> Gridder<'a> {
 
     /// size sizes the tracks of an axis in a room.
     fn size(&mut self, axis: usize, room: f64, percent: f64) {
-        let sized = Sizing::new(self, axis, room, percent).run();
-        for (t, sized) in self.tracks[axis].iter_mut().zip(sized) {
-            // The sizes of this run, and the words of the style for the next one.
-            (t.base, t.limit) = (sized.base, sized.limit);
+        let (sized, of) = Sizing::new(self, axis, room, percent).run();
+        let mut done = vec![0; sized.len()];
+        for (t, n) in self.tracks[axis].iter_mut().zip(of) {
+            // Only the sum counts of the tracks that were sized as one: no item ends between them.
+            let part = |k: usize| unit(sized[n].base * k as f64 / sized[n].count as f64);
+            t.base = part(done[n] + 1) - part(done[n]);
+            done[n] += 1;
         }
         self.positions(axis);
     }
@@ -305,19 +338,27 @@ impl<'a> Gridder<'a> {
 
     /// close_rows gives the grid the height of its rows. Where that height changes a row, the rows are sized again.
     fn close_rows(&mut self) {
-        let (total, inset) = (self.sum(Y), self.frame.inset[Y]);
-        if !known(self.used[Y]) {
-            self.used[Y] = self.frame.limit(Y, total + inset);
-        }
-        self.area[Y] = positive(self.used[Y] - inset);
+        let (total, inset, i) = (self.sum(Y), self.frame.inset[Y], self.input);
+        self.close();
         let parts = |t: &Track| t.flexible() || [t.low, t.high, t.fit].iter().any(|l| l.unit == Unit::Percent);
-        if self.area[Y] - total > EPSILON || self.tracks[Y].iter().any(parts) {
-            self.gap[Y] = or_zero(self.node.style.gap[Y].of(self.area[Y]));
+        let fixed = known(i.known[Y]) && i.loose[Y] && !i.again; // by a parent
+        if self.area[Y] - total > EPSILON || fixed || self.tracks[Y].iter().any(parts) {
             self.size(Y, self.area[Y], self.area[Y]);
         }
         if self.input.content && !known(self.input.known[Y]) {
             self.used[Y] = self.filled(Y, self.sum(Y) + inset);
         }
+    }
+
+    /// close gives the grid the height of its rows as they are.
+    fn close(&mut self) {
+        let inset = self.frame.inset[Y];
+        if !known(self.used[Y]) {
+            self.used[Y] = self.frame.limit(Y, self.sum(Y) + inset);
+        }
+        self.area[Y] = positive(self.used[Y] - inset);
+        self.percent[Y] = self.area[Y];
+        self.gap[Y] = or_zero(self.node.style.gap[Y].of(self.area[Y]));
     }
 
     /// filled gives the size of the content for a parent that asks for it alone: automatic tracks fill the least size of the box, so
@@ -331,24 +372,22 @@ impl<'a> Gridder<'a> {
 
     fn rows(&mut self) {
         self.baselines(false);
-        let room = or(self.area[Y], MAX_CONTENT);
-        self.size(Y, room, self.percent[Y]);
-        if room == MAX_CONTENT && self.tracks[Y].iter().any(Track::flexible) {
-            // A least or greatest height is the room when the content does not fit it.
-            let (total, inset) = (self.sum(Y), self.frame.inset[Y]);
-            let (least, most) = (self.frame.min[Y] - inset, self.frame.max[Y] - inset);
-            if total < least {
-                self.size(Y, least, self.percent[Y]);
-            } else if total > most {
-                self.size(Y, positive(most), self.percent[Y]);
-            }
-        }
+        self.size(Y, or(self.area[Y], MAX_CONTENT), self.percent[Y]);
         self.sized = true;
     }
 
-    /// again says whether the height of an area can change the width that an item wants.
-    fn again(&self) -> bool {
-        self.tracks[X].iter().any(|t| t.intrinsic() || t.flexible()) && self.cells.iter().any(|c| c.node.tied())
+    /// asked says whether the columns ask an item for its width. Flexible ones without a least width do so where the width is free.
+    fn asked(&self, c: &Cell, free: bool) -> bool {
+        let asks = |t: &Track| t.intrinsic() || free && t.flexible() || t.low.unit == Unit::Percent && !known(self.percent[X]);
+        self.tracks[X][c.over(X)].iter().any(asks)
+    }
+
+    /// again says whether the rows have given an item another height than it had while the columns were sized, where that can change
+    /// the width that it wants.
+    fn again(&self, free: bool) -> bool {
+        let base = self.percent[Y];
+        let grows = |t: &Track| t.high.of(base) != t.low.of(base) || !known(t.low.of(base));
+        self.cells.iter().any(|c| self.asked(c, free) && self.tracks[Y][c.over(Y)].iter().any(grows) && c.node.tied(c.stretches(Y)))
     }
 
     /// baselines moves the boxes of a row that stand on one line.
@@ -366,8 +405,9 @@ impl<'a> Gridder<'a> {
             let c = &self.cells[k];
             let area = [self.span(c, X), if last { self.span(c, Y) } else { UNKNOWN }];
             let (size, f) = self.item(c, area, !last);
-            let loose = [false, last && c.loose(&f)];
-            let out = c.node.compute(Input { known: size, parent: area, room: area, baseline: true, loose, ..Input::default() });
+            let again = last && c.loose(&f);
+            let input = Input { known: size, parent: area, room: area, loose: [false, again], again, ..Input::default() };
+            let out = c.node.compute(Input { baseline: true, ..input });
             let c = &mut self.cells[k];
             c.bare = !known(out.baseline);
             if c.based() {
@@ -424,8 +464,9 @@ impl<'a> Gridder<'a> {
         for c in &self.cells {
             let area = [self.span(c, X), self.span(c, Y)];
             let (own, f) = self.item(c, area, false);
-            let (loose, margin) = ([false, c.loose(&f)], sum(&f.margin));
-            c.node.compute(Input { known: own, parent: area, room: area, last: true, loose, ..Input::default() });
+            let (again, margin) = (c.loose(&f), sum(&f.margin));
+            let input = Input { known: own, parent: area, room: area, loose: [false, again], again, ..Input::default() };
+            c.node.compute(Input { last: true, ..input });
             let at = [X, Y].map(|a| {
                 let free = area[a] - own[a] - margin[a];
                 let mut at = self.tracks[a][c.over(a).start].at + f.margin[a][0] + c.align[a].within(free, c.auto[a], false);
@@ -450,8 +491,9 @@ impl<'a> Gridder<'a> {
         }
         let area = [self.span(pick, X), self.span(pick, Y)];
         let (size, f) = self.item(pick, area, false);
-        let loose = [false, pick.loose(&f)];
-        let out = pick.node.compute(Input { known: size, parent: area, room: area, baseline: true, loose, ..Input::default() });
+        let again = pick.loose(&f);
+        let input = Input { known: size, parent: area, room: area, loose: [false, again], again, ..Input::default() };
+        let out = pick.node.compute(Input { baseline: true, ..input });
         let free = area[Y] - size[Y] - sum(&f.margin)[Y];
         top + f.margin[Y][0] + pick.align[Y].within(free, pick.auto[Y], false) + or(out.baseline, size[Y])
     }

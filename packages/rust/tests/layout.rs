@@ -90,10 +90,6 @@ fn outside(e: &Value) -> bool {
         || children(e).iter().any(|c| outside(c) || word(c, "position") == "absolute" && word(e, "position") == "static")
 }
 
-/// The fixture that is known to come out in another way than in the browser: it lets a box with a ratio leave its area when only its
-/// least height is given.
-const DIFFERENT: &str = "xgrid_aspect_ratio_fill_child_min_width";
-
 #[test]
 fn fixtures() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/cases/layout");
@@ -135,10 +131,6 @@ fn fixtures() {
                     boxes.push(line);
                 }
                 let same = equal(&root, e, true);
-                if name == DIFFERENT {
-                    assert!(!same, "{name} is equal now: take it out of the differences");
-                    continue;
-                }
                 total += 1;
                 if !same {
                     bad.push(format!("{group} {name} ({variant})"));
