@@ -1,0 +1,1 @@
+{"name": "a2ui-oracle", "private": true, "type": "module", "dependencies": {"@a2ui/web_core": "0.18.0", "yaml": "2.8.1"}}
