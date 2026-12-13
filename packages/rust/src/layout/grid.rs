@@ -7,6 +7,7 @@ use super::number::*;
 use super::sizing::Sizing;
 use super::style::{Length, Unit, X, Y, autos};
 use super::tracks::{MAX_TRACKS, Track, TrackList};
+use crate::deep;
 
 /// Cell is an item of a grid: from which track it runs in each axis, and over how many.
 pub(super) struct Cell<'a> {
@@ -108,7 +109,7 @@ impl Node {
     /// tied says whether the width of the box may follow from its height: by a ratio, or by columns that break.
     fn tied(&self) -> bool {
         let breaks = self.children.len() > 1 && self.style.column() && self.style.wraps();
-        self.style.ratio > 0.0 || breaks || self.children.iter().any(Node::tied)
+        self.style.ratio > 0.0 || breaks || self.children.iter().any(|c| deep(|| c.tied()))
     }
 }
 

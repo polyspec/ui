@@ -1,3 +1,20 @@
-//! Resolves A2UI 1.0 and lays its components out. The Go package beside this one has the same parts under the same names.
+//! Resolves A2UI 1.0 messages to a tree of nodes, and lays boxes out. It draws nothing and measures nothing. The Go package beside
+//! this one has the same parts under the same names.
 
+mod canonical;
+mod catalog;
+mod core;
 pub mod layout;
+mod node;
+mod value;
+
+/// deep runs one step down into something that nests, on more stack when little is left: no depth of the input ends the program.
+pub(crate) fn deep<T>(step: impl FnOnce() -> T) -> T {
+    stacker::maybe_grow(256 * 1024, 4 * 1024 * 1024, step)
+}
+
+pub use canonical::number;
+pub use catalog::Catalog;
+pub use core::{Change, ChangeKind, Core, Error, Event, Function, Surface, Update};
+pub use node::{Action, Binding, Node, NodeId, Prop, Props, State};
+pub use value::{Object, Value};

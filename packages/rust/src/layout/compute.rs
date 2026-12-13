@@ -5,6 +5,7 @@ use super::align::Direction;
 use super::block::Strut;
 use super::number::*;
 use super::style::{Length, Style, Unit, X, Y, lengths, resolve};
+use crate::deep;
 
 /// Measure gives the width, the height and the first baseline of the content of a node without children, such as text, for a width.
 /// The width is infinite when the content may take all that it wants, and 0 when it must be as narrow as it can.
@@ -163,9 +164,19 @@ fn room_or(room: f64, parent: f64) -> f64 {
     if definite(room) && known(room) || !known(parent) { room } else { parent }
 }
 
+impl Drop for Node {
+    fn drop(&mut self) {
+        if !self.children.is_empty() {
+            deep(|| self.children.clear());
+        }
+    }
+}
+
 impl Node {
     pub fn new(style: Style, children: Vec<Node>) -> Node {
-        Node { style, children, ..Node::default() }
+        let mut n = Node::default();
+        (n.style, n.children) = (style, children);
+        n
     }
 
     /// place gives x, y (from the border box of the parent), the width and the height.
@@ -185,7 +196,7 @@ impl Node {
             text.forget();
         }
         for c in &mut self.children {
-            c.forget();
+            deep(|| c.forget());
         }
     }
 
@@ -306,7 +317,7 @@ impl Node {
             }
         }
         let shown = self.style.shown();
-        let mut out = match shown {
+        let mut out = deep(|| match shown {
             "none" => {
                 self.hide();
                 Output::new([0.0; 2], UNKNOWN)
@@ -315,7 +326,7 @@ impl Node {
             "flex" => self.flex(input),
             "grid" => self.grid(input),
             _ => self.block(input),
-        };
+        });
         if known(out.baseline) && self.hides() {
             out.baseline = positive(smaller(out.baseline, out.size[Y])); // a line that is cut off counts at the edge
         }
@@ -366,7 +377,7 @@ impl Node {
 
     pub(super) fn hide(&self) {
         self.place.set([0.0; 4]);
-        self.children.iter().for_each(Node::hide);
+        self.children.iter().for_each(|c| deep(|| c.hide()));
     }
 
     /// outer gives the known sizes of a node from its style and its parent, and its limits.
@@ -393,7 +404,9 @@ impl Node {
         let Some(measure) = &self.measure else { return self.children.iter().collect() };
         let text = self.text.get_or_init(|| {
             let style = Style { rtl: self.style.rtl, ..Style::default() };
-            Box::new(Node { style, measure: Some(measure.clone()), ..Node::default() })
+            let mut text = Node::new(style, Vec::new());
+            text.measure = Some(measure.clone());
+            Box::new(text)
         });
         vec![text]
     }

@@ -6,7 +6,7 @@ The same messages and the same data give the same tree in every language. This i
 | Part | State |
 | --- | --- |
 | `packages/go`: messages and data to a tree of nodes | works |
-| `packages/rust`: the same | not written |
+| `packages/rust`: the same, with the same answers | works |
 | `packages/go/layout` and `packages/rust/src/layout`: CSS flex, grid and block boxes to positions and sizes | works |
 | The styles of the components, and the size of text, which join both | not written |
 
@@ -16,12 +16,12 @@ The same messages and the same data give the same tree in every language. This i
 
 ```sh
 (cd tests/oracle && npm ci --ignore-scripts)
-node tests/oracle/generate.mjs --check       # the cases are the answers of the official core
+node --stack-size=30000 tests/oracle/generate.mjs --check  # the cases are the answers of the official core
 node tests/oracle/layout.mjs --check         # the boxes are the ones of the installed Chrome
-(cd packages/go && CGO_ENABLED=0 go test ./...)  # the official and 40 random cases, and all boxes
-(cd packages/rust && cargo test --release)        # the same boxes, in Rust
+(cd packages/go && CGO_ENABLED=0 go test ./...)  # the official cases, 40 random ones, the limits, and all boxes
+(cd packages/rust && cargo test --release)        # the same, in Rust
 tests/same.sh                                # the boxes of Go and of Rust are the same, bit by bit
-tests/random.sh 10000 3000                   # 3,000 new random cases
+tests/random.sh 10000 3000                   # 3,000 new random cases: the official core, Go and Rust
 tests/layout.sh 10000 2000                   # 2,000 new random trees of boxes, against Chrome
 node tests/oracle/shrink.mjs 10000 2000      # the same, and the smallest form of each tree that differs
 ```
@@ -33,7 +33,13 @@ node tests/oracle/shrink.mjs 10000 2000      # the same, and the smallest form o
 - An error of a tree that exists only inside a message is not told.
 - An array written past its end holds `null` in between, and a template shows these rows; the web core skips them.
 - Properties are not checked against the schema of their component yet, so a literal of a wrong type is not rejected.
+- A function that shows a value runs once; the web core runs it twice when its component comes.
 - Functions are synchronous. Calls of functions between the agent and the renderer are not written yet.
+
+## Limits
+
+Only the ones of the official core: the parts of a dynamic value nest up to 1,000, an index ends at 10,000, and a list shows up
+to 10,000 children. Nothing else has a limit, and no depth of the input ends the program: Rust takes more stack when it needs it.
 
 ## Layout
 
