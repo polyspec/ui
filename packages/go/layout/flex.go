@@ -644,7 +644,7 @@ func (c *flexer) place() {
 
 // autoMargins shares the free room of a line among the automatic margins.
 func (c *flexer) autoMargins(l *line) {
-	m, count := c.main, 0.0
+	m, count := c.main, 0
 	for _, i := range l.items {
 		for _, auto := range i.auto[m] {
 			if auto {
@@ -656,11 +656,18 @@ func (c *flexer) autoMargins(l *line) {
 	if count == 0 || free <= 0 {
 		return
 	}
+	// The steps that rounding leaves over are spread among them, from the start of the writing.
+	upTo := func(k int) float64 { return nearest(free / float64(count) * float64(k)) }
+	k := 0
 	for _, i := range l.items {
 		for s, auto := range i.auto[m] {
-			if auto {
-				i.margin[m][s] = unit(free / count)
+			if !auto {
+				continue
 			}
+			if i.margin[m][s] = upTo(k+1) - upTo(k); c.reversed[m] {
+				i.margin[m][s] = upTo(count-k) - upTo(count-k-1)
+			}
+			k++
 		}
 	}
 }
@@ -672,7 +679,7 @@ func (c *flexer) used(i *item) input {
 	in.known[m], in.known[o] = i.target, i.cross
 	in.room = in.known
 	in.loose[m], in.loose[o] = c.looseMain(i), !c.stretches(i) && !known(i.size[o])
-	in.again = in.loose[Y] && (o == Y || i.target == i.limit(Y, i.base) && i.cross == i.asked) // else it is laid out anew in a fixed height
+	in.again = in.loose[Y] && (o == Y || i.target == i.limit(Y, or(i.own[Y], i.base)) && i.cross == i.asked) // else it is laid out anew in a fixed height
 	return in
 }
 

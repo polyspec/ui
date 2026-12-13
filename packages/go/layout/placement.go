@@ -228,8 +228,9 @@ func (g *gridder) edge(p spot, a int, normal float64, opens bool) float64 {
 	switch {
 	case i < 0 || i > len(list):
 		return normal
-	case len(list) == 0:
-		return g.padding[a][0]
+	case len(list) == 0: // the only line stands where the tracks would begin
+		at, _ := g.spread(a).fitting(g.area[a], false).spread(g.area[a], 0)
+		return g.padding[a][0] + at
 	case i == len(list) || !opens && i > 0:
 		return g.padding[a][0] + list[i-1].at + list[i-1].base
 	}

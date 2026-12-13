@@ -135,9 +135,10 @@ func (a alignment) spread(free float64, n int) (first, gap float64) {
 			return 0, free / (count - 1)
 		}
 	case around:
-		if n > 0 {
-			return unit(free / count / 2), free / count
+		if n == 0 {
+			return unit(free / 2), 0
 		}
+		return unit(free / count / 2), free / count
 	case evenly:
 		return unit(free / (count + 1)), free / (count + 1)
 	}

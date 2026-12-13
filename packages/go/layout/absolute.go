@@ -170,6 +170,11 @@ func (b *outOfFlow) between(a int) float64 {
 		return at
 	}
 	// What is aligned and does not fit moves into the box of the parent, as far as it can.
-	at = math.Min(at, math.Max(b.limits[a][1], math.Max(low, high))-b.outer[a])
+	// Of one in the middle, rounding has cut both sides.
+	end := math.Max(low, high) + at - low - free
+	if self.place == center {
+		end = math.Max(low, high) - unit(free/2)
+	}
+	at -= positive(end - math.Max(b.limits[a][1], math.Max(low, high)))
 	return math.Max(at, math.Min(b.limits[a][0], low))
 }
