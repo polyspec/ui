@@ -2,7 +2,7 @@
 KIT_VERSION := v0.0.124
 KIT := var/node_modules/@polyspec/kit/dist
 
-.PHONY: pieces test-contract test-ts test-gallery install hooks check docs-check wording-check test test-go test-rust
+.PHONY: test-random pieces test-contract test-ts test-gallery install hooks check docs-check wording-check test test-go test-rust
 install: ## Download the shared checks and install the hooks
 	mkdir -p var
 	gh release download $(KIT_VERSION) -R polyspec/kit -p 'polyspec-kit-*.tgz' -D var --clobber
@@ -26,7 +26,9 @@ pieces: ## Write the cases of the pieces again after a change of the components
 	node tests/pieces/boxes.mjs
 test-gallery: test-ts ## Every component in Chrome, with every height on the grid and every middle in the middle
 	node examples/gallery/check.mjs
-test: test-contract test-gallery test-go test-rust
+test: test-contract test-gallery test-go test-rust test-random
+test-random: ## Random screens are the same in Chrome, Go and Rust
+	tests/random/run.sh
 test-go:
 	cd packages/go && CGO_ENABLED=0 go test ./...
 test-rust:
