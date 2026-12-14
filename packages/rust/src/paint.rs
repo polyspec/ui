@@ -94,9 +94,8 @@ pub trait Canvas {
     fn image(&mut self, place: Place, source: &str);
     fn field(&mut self, place: Place, piece: &Rc<Piece>, words: &Words);
     fn view(&mut self, place: Place, source: &str);
-    /// clip draws only within the place what the function draws, and fade draws it with that part of its alpha.
+    /// clip draws only within the place what the function draws.
     fn clip(&mut self, place: Place, draw: &mut dyn FnMut(&mut dyn Canvas));
-    fn fade(&mut self, part: f64, draw: &mut dyn FnMut(&mut dyn Canvas));
 }
 
 /// A view is how a person sees the pieces now.
@@ -271,14 +270,7 @@ impl<'a> Painter<'a> {
             self.themes.push(theme);
             color = self.color(&"text".into())?;
         }
-        let done = match css.get("opacity").and_then(Value::as_number) {
-            Some(part) if part != 1.0 => {
-                let mut done = Ok(());
-                canvas.fade(part, &mut |canvas| done = self.layer(canvas, &mut |d, canvas| d.seen(p, &css, n, at, color, divide, canvas)));
-                done
-            }
-            _ => self.seen(p, &css, n, at, color, divide, canvas),
-        };
+        let done = self.seen(p, &css, n, at, color, divide, canvas);
         self.themes.truncate(depth);
         done
     }

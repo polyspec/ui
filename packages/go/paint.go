@@ -78,9 +78,8 @@ type Canvas interface {
 	Image(box Box, source string)
 	Field(box Box, p *Piece, words *Words)
 	View(box Box, source string)
-	// Clip draws only within the box what the function draws, and Fade draws it with that part of its alpha.
+	// Clip draws only within the box what the function draws.
 	Clip(box Box, draw func())
-	Fade(part float64, draw func())
 }
 
 // A View is how a person sees the pieces now. A function that is nil is never true.
@@ -173,7 +172,7 @@ func (d *painter) color(v any) (Color, error) {
 
 // paint draws one piece, with the line that divides it from the piece before it. Clipped draws within all that clips the piece, for what is drawn later.
 func (d *painter) paint(p *Piece, n *layout.Node, x, y float64, color Color, divide any, clipped func(draw func())) (err error) {
-	css, c := d.view.look(p), d.canvas
+	css := d.view.look(p)
 	if name, ok := css["theme"].(string); ok && name != "" {
 		theme, known := d.view.Themes[name]
 		if !known {
@@ -184,12 +183,6 @@ func (d *painter) paint(p *Piece, n *layout.Node, x, y float64, color Color, div
 		if color, err = d.color("text"); err != nil {
 			return err
 		}
-	}
-	if part, ok := css["opacity"].(float64); ok && part != 1 {
-		c.Fade(part, func() {
-			err = d.layer(func() error { return d.seen(p, n, css, x, y, color, divide, func(draw func()) { draw() }) })
-		})
-		return err
 	}
 	return d.seen(p, n, css, x, y, color, divide, clipped)
 }

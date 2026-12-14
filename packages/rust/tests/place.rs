@@ -78,11 +78,6 @@ impl Canvas for Recorder {
         draw(self);
         self.0.push(list(["end".into()]));
     }
-    fn fade(&mut self, part: f64, draw: &mut dyn FnMut(&mut dyn Canvas)) {
-        self.0.push(list(["fade".into(), Value::Number(part)]));
-        draw(self);
-        self.0.push(list(["end".into()]));
-    }
 }
 
 struct Seen {
@@ -136,7 +131,7 @@ fn all<'a>(p: &'a Rc<Piece>, n: &'a Node, out: &mut Vec<(&'a Rc<Piece>, &'a Node
 /// placed puts the box of a piece in the place of its number.
 fn placed(mark: &Value, boxes: &[Value]) -> Value {
     let items = mark.as_list().unwrap();
-    if items.len() < 2 || items[0] == "fade".into() {
+    if items.len() < 2 {
         return mark.clone();
     }
     let own = &boxes[items[1].as_number().unwrap() as usize];

@@ -69,9 +69,6 @@ impl Canvas for Finder {
         draw(self);
         self.open = before;
     }
-    fn fade(&mut self, _: f64, draw: &mut dyn FnMut(&mut dyn Canvas)) {
-        draw(self);
-    }
     fn shadow(&mut self, _: Place) {}
     fn fill(&mut self, _: Place, _: Color) {}
     fn border(&mut self, _: Place, _: [f64; 4], _: Color, _: bool) {}

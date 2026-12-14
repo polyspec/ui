@@ -57,7 +57,7 @@ impl Screen {
         let root = self.core.surface(&self.id)?.root()?.id;
         let mut names = HashMap::new();
         self.name(&Prop::Node(root), &mut names);
-        self.build(root, &names)
+        self.build(root, &names, true)
     }
 
     fn name(&mut self, v: &Prop, names: &mut HashMap<NodeId, Rc<str>>) {
@@ -83,7 +83,7 @@ impl Screen {
         }
     }
 
-    fn build(&self, id: NodeId, names: &HashMap<NodeId, Rc<str>>) -> Option<Value> {
+    fn build(&self, id: NodeId, names: &HashMap<NodeId, Rc<str>>, root: bool) -> Option<Value> {
         let n = self.node(id)?;
         let mut props = Object::new();
         for (k, kind) in self.props.get(&n.kind)? {
@@ -91,13 +91,17 @@ impl Screen {
                 Some(Prop::Plain(v)) => v.clone(),
                 Some(Prop::Binding(b)) => b.value.clone(),
                 Some(Prop::Action(_)) => Object::from([("of".into(), names[&id].clone().into()), ("run".into(), k.clone().into())]).into(),
-                Some(Prop::Node(c)) => match crate::deep(|| self.build(*c, names)) {
+                Some(Prop::Node(c)) => match crate::deep(|| self.build(*c, names, false)) {
                     Some(e) => e,
                     None => continue,
                 },
                 Some(Prop::List(l)) if &**kind == "children" => {
-                    let child = |p: &Prop| if let Prop::Node(c) = p { crate::deep(|| self.build(*c, names)) } else { None };
-                    l.iter().filter_map(child).collect::<Vec<_>>().into()
+                    let child = |p: &Prop| if let Prop::Node(c) = p { crate::deep(|| self.build(*c, names, false)) } else { None };
+                    let list: Vec<Value> = l.iter().filter_map(child).collect();
+                    if &**k == "children" && list.is_empty() && !root {
+                        return None;
+                    }
+                    list.into()
                 }
                 _ => continue,
             };

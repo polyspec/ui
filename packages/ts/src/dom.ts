@@ -139,7 +139,7 @@ export class Drawer {
       case "userSelect": own.push(`user-select:${String(v)}`, `-webkit-user-select:${String(v)}`, "cursor:text"); break;
       case "flexGrow": if (typeof v === "object") own.push(`flex-grow:${Number((v as Read)["share"])}`, "flex-basis:0", "flex-shrink:1", "min-width:0"); else own.push(`flex-grow:${String(v)}`); break;
       case "width": own.push(typeof v === "object" ? `width:${Number((v as Read)["share"]) * 100}%` : `width:${px(v)}`); break;
-      case "flexBasis": case "flexShrink": case "opacity": own.push(`${kebab(word)}:${String(v)}`); break;
+      case "flexBasis": case "flexShrink": own.push(`${kebab(word)}:${String(v)}`); break;
       default: own.push(`${kebab(word)}:${px(v)}`);
     }
     if (own.length) this.rule(`${base}${suffix}{${own.join(";")}}`);

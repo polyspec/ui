@@ -10,7 +10,8 @@ and tells the application what a person did. It knows no size and no place.
 - **Name.** An element is named by the `id` of its component. One of a template has the path of its data behind it: `row@/files/2`. A component that stands
   at one path twice has its number behind the second one: `row#2`. An `anchor` names a component: the one at its own path when there is one, else the
   one outside of templates.
-- **What may be absent.** A part that is there only sometimes is a template over a list that is empty or has one entry. There is no word for a condition.
+- **What may be absent.** A part that is there only sometimes is a template over a list that is empty or has one entry. There is no word for a condition. A
+  component whose `children` are all absent is absent itself, so it leaves no gap; only the root stays.
 - **Writing.** A value that a person changes is written to the path to which the property is bound, and the application is told the path and the value. A
   property that is not bound cannot be changed: the act does nothing.
 - **Actions.** An action gives the application its event with the context of that moment.

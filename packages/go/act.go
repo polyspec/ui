@@ -61,7 +61,6 @@ func (f *finder) Clip(box Box, draw func()) {
 	f.open = before
 }
 
-func (f *finder) Fade(_ float64, draw func())         { draw() }
 func (f *finder) Shadow(Box)                          {}
 func (f *finder) Fill(Box, Color)                     {}
 func (f *finder) Border(Box, [4]float64, Color, bool) {}

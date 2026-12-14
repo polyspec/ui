@@ -34,19 +34,19 @@ export class Screen {
         this.nodes.set(name, v); names.set(v, name); for (const k of this.named(v)) each(peekValue(v.props)[k]);
       } else if (Array.isArray(v)) v.forEach(each);
     };
-    each(root); return this.build(root, names);
+    each(root); return this.build(root, names, true);
   }
 
   private named(n: ComponentNode): string[] { return n.state === "resolved" ? Object.keys(this.components[n.type]?.props ?? {}).sort() : []; }
 
-  private build(n: ComponentNode, names: Map<ComponentNode, string>): Element | undefined {
+  private build(n: ComponentNode, names: Map<ComponentNode, string>, root = false): Element | undefined {
     if (n.state !== "resolved") return undefined;
     const id = names.get(n) as string, given = peekValue(n.props), known = this.components[n.type]?.props ?? {}, props: Record<string, unknown> = {};
     for (const k of this.named(n)) {
       const raw = given[k], type = known[k]?.type; let v = raw instanceof ResolvedBinding ? raw.value : raw; if (v === undefined || v === null) continue;
       if (type === "action") v = { of: id, run: k };
       else if (type === "child") v = isComponentNode(v) ? this.build(v, names) : undefined;
-      else if (type === "children") v = (v as unknown[]).flatMap((c) => (isComponentNode(c) ? this.build(c, names) ?? [] : []));
+      else if (type === "children") v = (v as unknown[]).flatMap((c) => (isComponentNode(c) ? this.build(c, names) ?? [] : [])); if (k === "children" && !root && (v as unknown[] | undefined)?.length === 0) return undefined;
       else if (k === "anchor" && this.nodes.has(nameOf(String(v), n.dataPath))) v = nameOf(String(v), n.dataPath);
       if (v !== undefined) props[k] = v;
     }

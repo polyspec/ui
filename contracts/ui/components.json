@@ -442,9 +442,11 @@
         {"when": {"tone": "danger"}, "css": {"color": "danger"}},
         {"when": {"tone": "danger", "form": "outline"}, "css": {"borderColor": "danger"}},
         {"when": {"tone": "danger", "form": "solid"}, "css": {"background": "danger", "color": "page"}},
-        {"when": {"form": ["outline", "plain"], "state": "hover"}, "css": {"background": "raised"}},
+        {"when": {"form": ["outline", "plain"], "disabled": false, "state": "hover"}, "css": {"background": "raised"}},
         {"when": {"pressed": true}, "css": {"background": {"color": "accent", "part": 0.15}, "color": "accent"}},
-        {"when": {"disabled": true}, "css": {"opacity": 0.5}},
+        {"when": {"disabled": true}, "css": {"color": "muted"}},
+        {"when": {"disabled": true, "form": "outline"}, "css": {"borderColor": "edge"}},
+        {"when": {"disabled": true, "form": "solid"}, "css": {"background": "raised"}},
         {"when": {"state": "focus"}, "css": {"outline": "focus"}}
       ],
       "children": [
@@ -486,14 +488,14 @@
       "press": {"set": "value", "to": "not"},
       "variants": [
         {"when": {"value": true}, "css": {"background": "accent", "justifyContent": "flex-end"}},
-        {"when": {"disabled": true}, "css": {"opacity": 0.5}},
+        {"when": {"disabled": true}, "css": {"background": "raised"}},
         {"when": {"state": "focus"}, "css": {"outline": "focus"}}
       ],
       "children": [
         {
           "piece": "box",
           "css": {"width": 16, "height": 16, "borderRadius": "full", "background": "muted"},
-          "variants": [{"when": {"value": true}, "css": {"background": "onAccent"}}]
+          "variants": [{"when": {"value": true}, "css": {"background": "onAccent"}}, {"when": {"disabled": true}, "css": {"background": "edge"}}]
         }
       ]
     }
@@ -508,7 +510,7 @@
       "label": {"prop": "label"},
       "checked": {"prop": "value"},
       "press": {"set": "value", "to": "not"},
-      "variants": [{"when": {"disabled": true}, "css": {"opacity": 0.5}}, {"when": {"state": "focus"}, "css": {"outline": "focus"}}],
+      "variants": [{"when": {"state": "focus"}, "css": {"outline": "focus"}}],
       "children": [
         {
           "piece": "box",
@@ -523,13 +525,14 @@
             "borderColor": "edge",
             "borderWidth": [1, 1, 1, 1]
           },
-          "variants": [{"when": {"value": true}, "css": {"background": "accent", "borderColor": "accent"}}],
-          "children": [{"piece": "icon", "icon": "check", "css": {"size": 12, "color": "onAccent"}, "when": {"value": true}}]
+          "variants": [{"when": {"value": true}, "css": {"background": "accent", "borderColor": "accent"}}, {"when": {"disabled": true}, "css": {"background": "raised", "borderColor": "edge"}}],
+          "children": [{"piece": "icon", "icon": "check", "css": {"size": 12, "color": "onAccent"}, "when": {"value": true}, "variants": [{"when": {"disabled": true}, "css": {"color": "muted"}}]}]
         },
         {
           "piece": "text",
           "text": {"prop": "label"},
-          "css": {"textStyle": "body", "color": "text", "whiteSpace": "normal", "minWidth": 0}
+          "css": {"textStyle": "body", "color": "text", "whiteSpace": "normal", "minWidth": 0},
+          "variants": [{"when": {"disabled": true}, "css": {"color": "muted"}}]
         }
       ]
     }
@@ -561,8 +564,7 @@
             "borderColor": "edge",
             "borderWidth": [1, 1, 1, 1]
           }
-        },
-        {"when": {"disabled": true}, "css": {"opacity": 0.5}}
+        }
       ],
       "children": [
         {
@@ -602,7 +604,9 @@
                 "borderWidth": [1, 1, 1, 1]
               }
             },
-            {"when": {"item.selected": false, "state": "hover"}, "css": {"background": "raised"}},
+            {"when": {"item.selected": false, "disabled": false, "state": "hover"}, "css": {"background": "raised"}},
+            {"when": {"disabled": true}, "css": {"color": "muted"}},
+            {"when": {"disabled": true, "item.selected": true}, "css": {"background": "raised", "borderColor": "edge"}},
             {"when": {"state": "focus"}, "css": {"outline": "focus"}}
           ],
           "children": [
@@ -649,7 +653,7 @@
       "variants": [
         {"when": {"invalid": true}, "css": {"borderColor": "danger"}},
         {"when": {"size": "large"}, "css": {"height": 36, "padding": [0, 12, 0, 12], "gap": 8}},
-        {"when": {"disabled": true}, "css": {"opacity": 0.5}},
+        {"when": {"disabled": true}, "css": {"background": "raised"}},
         {"when": {"state": "focus"}, "css": {"borderColor": "accent", "outline": "focus"}}
       ],
       "children": [
@@ -664,7 +668,8 @@
             "overflow": "hidden",
             "textOverflow": "ellipsis",
             "minWidth": 0
-          }
+          },
+          "variants": [{"when": {"disabled": true}, "css": {"color": "muted"}}]
         },
         {"piece": "icon", "icon": "chevron-down", "css": {"size": 16, "color": "muted"}}
       ],
@@ -705,7 +710,7 @@
       "variants": [
         {"when": {"invalid": true}, "css": {"borderColor": "danger"}},
         {"when": {"size": "large"}, "css": {"height": 36, "padding": [0, 12, 0, 12], "gap": 8}},
-        {"when": {"disabled": true}, "css": {"opacity": 0.5}},
+        {"when": {"disabled": true}, "css": {"background": "raised"}},
         {"when": {"state": "focus"}, "css": {"borderColor": "accent", "outline": "focus"}},
         {"when": {"rows": {"above": 1}}, "css": {"height": "auto", "alignItems": "flex-start", "padding": [4, 8, 4, 8]}}
       ],
@@ -721,7 +726,7 @@
           "set": "value",
           "enter": {"action": {"prop": "action"}},
           "css": {"flexGrow": 1, "minWidth": 0, "textStyle": "body", "color": "text"},
-          "variants": [{"when": {"mono": true}, "css": {"fontFamily": "mono"}}]
+          "variants": [{"when": {"mono": true}, "css": {"fontFamily": "mono"}}, {"when": {"disabled": true}, "css": {"color": "muted"}}]
         },
         {
           "piece": "text",
@@ -757,11 +762,12 @@
       },
       "role": "group",
       "label": {"prop": "name"},
-      "variants": [{"when": {"disabled": true}, "css": {"opacity": 0.5}}],
+      "variants": [{"when": {"disabled": true}, "css": {"background": "raised"}}],
       "children": [
         {
           "piece": "box",
           "css": {"width": 28, "alignItems": "center", "justifyContent": "center", "color": "soft", "cursor": "pointer"},
+          "variants": [{"when": {"disabled": true}, "css": {"color": "muted"}}],
           "role": "button",
           "label": "-",
           "press": {"set": "value", "take": {"prop": "step"}, "min": {"prop": "min"}},
@@ -777,7 +783,8 @@
               "name": {"prop": "name"},
               "set": "value",
               "number": {"min": {"prop": "min"}, "max": {"prop": "max"}},
-              "css": {"width": 40, "textStyle": "body", "textAlign": "end", "color": "text"}
+              "css": {"width": 40, "textStyle": "body", "textAlign": "end", "color": "text"},
+              "variants": [{"when": {"disabled": true}, "css": {"color": "muted"}}]
             },
             {
               "piece": "text",
@@ -790,6 +797,7 @@
         {
           "piece": "box",
           "css": {"width": 28, "alignItems": "center", "justifyContent": "center", "color": "soft", "cursor": "pointer"},
+          "variants": [{"when": {"disabled": true}, "css": {"color": "muted"}}],
           "role": "button",
           "label": "+",
           "press": {"set": "value", "add": {"prop": "step"}, "max": {"prop": "max"}},
@@ -814,7 +822,7 @@
       "role": "slider",
       "label": {"prop": "name"},
       "drag": {"set": "value", "value": {"prop": "value"}, "step": {"prop": "step"}, "min": {"prop": "min"}, "max": {"prop": "max"}},
-      "variants": [{"when": {"disabled": true}, "css": {"opacity": 0.5}}, {"when": {"state": "focus"}, "css": {"outline": "focus"}}],
+      "variants": [{"when": {"state": "focus"}, "css": {"outline": "focus"}}],
       "children": [
         {
           "piece": "box",
@@ -823,7 +831,8 @@
             "flexGrow": {"part": {"prop": "value"}, "from": {"prop": "min"}, "to": {"prop": "max"}},
             "borderRadius": "full",
             "background": "accent"
-          }
+          },
+          "variants": [{"when": {"disabled": true}, "css": {"background": "muted"}}]
         },
         {
           "piece": "box",
@@ -835,7 +844,8 @@
             "background": "accent",
             "borderColor": "page",
             "borderWidth": [1, 1, 1, 1]
-          }
+          },
+          "variants": [{"when": {"disabled": true}, "css": {"background": "muted"}}]
         },
         {
           "piece": "box",
@@ -999,9 +1009,9 @@
       "variants": [
         {"when": {"text": true}, "css": {"minHeight": 48, "padding": [6, 12, 6, 12], "gap": 12}},
         {"when": {"action": true}, "css": {"cursor": "pointer"}},
-        {"when": {"action": true, "state": "hover"}, "css": {"background": "raised"}},
+        {"when": {"action": true, "disabled": false, "state": "hover"}, "css": {"background": "raised"}},
         {"when": {"selected": true}, "css": {"background": {"color": "accent", "part": 0.15}, "color": "text"}},
-        {"when": {"disabled": true}, "css": {"opacity": 0.5}},
+        {"when": {"disabled": true}, "css": {"color": "muted"}},
         {"when": {"state": "focus"}, "css": {"outline": "focus"}}
       ],
       "children": [
@@ -1023,7 +1033,8 @@
               },
               "variants": [
                 {"when": {"selected": true}, "css": {"fontWeight": "medium"}},
-                {"when": {"text": true}, "css": {"color": "text", "fontWeight": "medium"}}
+                {"when": {"text": true}, "css": {"color": "text", "fontWeight": "medium"}},
+                {"when": {"disabled": true}, "css": {"color": "muted"}}
               ]
             },
             {

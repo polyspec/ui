@@ -13,7 +13,7 @@ import (
 type Measure func(words *Words, width float64) (w, h, baseline float64)
 
 // painted are the words of a look that move nothing.
-var painted = map[string]bool{"anchor": true, "animation": true, "background": true, "borderColor": true, "borderRadius": true, "borderStyle": true, "borderWidth": true, "boxShadow": true, "color": true, "cursor": true, "divide": true, "fontFamily": true, "fontWeight": true, "opacity": true, "outline": true, "textDecoration": true, "textOverflow": true, "theme": true, "userSelect": true, "whiteSpace": true}
+var painted = map[string]bool{"anchor": true, "animation": true, "background": true, "borderColor": true, "borderRadius": true, "borderStyle": true, "borderWidth": true, "boxShadow": true, "color": true, "cursor": true, "divide": true, "fontFamily": true, "fontWeight": true, "outline": true, "textDecoration": true, "textOverflow": true, "theme": true, "userSelect": true, "whiteSpace": true}
 
 var sides = [4]string{"top", "right", "bottom", "left"}
 

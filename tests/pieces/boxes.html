@@ -24,10 +24,8 @@ function drawn(root) {
     out.push([kind, i, parseFloat(s.fontSize), parseFloat(s.lineHeight), s.textAlign, ...(kind === "text" ? [s.whiteSpace, s.textOverflow === "ellipsis", s.textDecorationLine.includes("line-through"), s.userSelect === "text"] : []), runs]);
   };
   const paint = (el, clips, over, top) => {
-    const s = look(el), i = index.get(el), kind = el.dataset.piece, radius = round(Math.min(parseFloat(s.borderTopLeftRadius), size(el))), fade = s.opacity !== "1";
+    const s = look(el), i = index.get(el), kind = el.dataset.piece, radius = round(Math.min(parseFloat(s.borderTopLeftRadius), size(el)));
     if (!top && s.zIndex !== "auto") { over.push({ el, clips }); return; }
-    if (fade) out.push(["fade", Number(s.opacity)]);
-    const own = fade ? [] : over, within = fade ? [] : clips;
     if (s.boxShadow !== "none") out.push(["shadow", i, radius, s.boxShadow]);
     const ground = color(s.backgroundColor); if (visible(ground)) out.push(["fill", i, radius, ground]);
     if (kind === "text" || kind === "field") words(el, kind, i);
@@ -36,11 +34,10 @@ function drawn(root) {
     if (kind === "view") out.push(["view", i]);
     const cut = s.overflowX !== "visible" && s.overflowX !== "clip" && kind !== "field", clip = ["clip", i, radius]; if (cut) out.push(clip);
     const line = look(el, "::before"); if (line.content !== "none" && kind !== "field") out.push(["line", i, round(parseFloat(line.width)), round(parseFloat(line.height)), color(line.backgroundColor)]);
-    for (const child of el.children) if (child.dataset.piece) paint(child, cut ? [...within, clip] : within, own, false);
+    for (const child of el.children) if (child.dataset.piece) paint(child, cut ? [...clips, clip] : clips, over, false);
     if (cut) out.push(["end"]);
     const edge = look(el, "::after"), widths = ["Top", "Right", "Bottom", "Left"].map((side) => parseFloat(edge[`border${side}Width`])); if (edge.content !== "none" && widths.some((w) => w > 0)) out.push(["border", i, radius, widths, color(edge.borderTopColor), edge.borderTopStyle === "dashed"]);
     if (s.outlineStyle !== "none" && s.outlineWidth !== "0px") out.push(["outline", i, radius, parseFloat(s.outlineWidth), parseFloat(s.outlineOffset), color(s.outlineColor)]);
-    if (fade) { for (const one of own) { for (const c of one.clips) out.push(c); layer(one.el); for (const _ of one.clips) out.push(["end"]); } out.push(["end"]); }
   };
   layer(root); return out;
 }

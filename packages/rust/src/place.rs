@@ -12,7 +12,7 @@ use crate::value::Value;
 pub type Measure = Rc<dyn Fn(&Words, f64) -> (f64, f64, f64)>;
 
 /// The words of a look that move nothing.
-const PAINTED: [&str; 20] = [
+const PAINTED: [&str; 19] = [
     "anchor",
     "animation",
     "background",
@@ -26,7 +26,6 @@ const PAINTED: [&str; 20] = [
     "divide",
     "fontFamily",
     "fontWeight",
-    "opacity",
     "outline",
     "textDecoration",
     "textOverflow",

@@ -59,6 +59,9 @@ box is a flex container unless it says `grid`. `margin` does not exist. These wo
 
 A picture and an icon fill the box of their piece and move nothing: the box has the size that is stated, before the picture comes and without it.
 
+What is disabled has words and marks in `muted` and a filled ground in `raised`, and does not answer the pointer. No color of a component is seen
+through another one by an opacity: engines do not agree on what that means for a whole group.
+
 A `weight` of 0 is no weight.
 
 ## Boxes

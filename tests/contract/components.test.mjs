@@ -16,7 +16,7 @@ const CSS = {
   display: one("grid"), flexDirection: one("row", "column"), flexWrap: one("wrap", "nowrap"), alignItems: one("flex-start", "center", "flex-end", "stretch"), alignSelf: one("stretch"),
   justifyContent: one("flex-start", "center", "flex-end", "space-between"), gap: inSpace, padding: sides(inSpace), flexGrow: one(0, 1), flexShrink: one(0, 1), flexBasis: one(0, "auto"), gridTemplateColumns: () => true,
   width: size, height: size, minWidth: size, maxWidth: size, minHeight: size, maxHeight: size, position: one("absolute"), inset: sides(length), anchor: () => true, overflow: one("hidden", "auto hidden", "hidden auto"),
-  background: isColor, color: isColor, divide: isColor, borderColor: isColor, borderWidth: sides(one(0, T.line)), borderStyle: one("dashed"), borderRadius: (x) => x in T.corner, boxShadow: (x) => T.shadow.includes(x), outline: one("focus"), opacity: one(0.5),
+  background: isColor, color: isColor, divide: isColor, borderColor: isColor, borderWidth: sides(one(0, T.line)), borderStyle: one("dashed"), borderRadius: (x) => x in T.corner, boxShadow: (x) => T.shadow.includes(x), outline: one("focus"),
   textStyle: (x) => x in T.text, fontWeight: (x) => x in T.weight, fontFamily: (x) => T.font.includes(x), textAlign: one("start", "center", "end"), whiteSpace: one("nowrap", "normal", "pre-wrap"), textOverflow: one("ellipsis"), textDecoration: one("line-through"),
   size: (x) => T.icon.includes(x), cursor: one("pointer", "col-resize", "row-resize"), animation: one("turn"), userSelect: one("text"), theme: () => true,
 };

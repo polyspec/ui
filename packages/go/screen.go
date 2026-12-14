@@ -86,7 +86,7 @@ func (s *Screen) Element() Element {
 		}
 	}
 	each(surface.Root())
-	return s.build(surface.Root(), names)
+	return s.build(surface.Root(), names, true)
 }
 
 func (s *Screen) named(n *Node) []string {
@@ -96,7 +96,7 @@ func (s *Screen) named(n *Node) []string {
 	return slices.Sorted(maps.Keys(s.props[n.Type]))
 }
 
-func (s *Screen) build(n *Node, names map[*Node]string) Element {
+func (s *Screen) build(n *Node, names map[*Node]string, root bool) Element {
 	if n.State != Resolved {
 		return nil
 	}
@@ -114,16 +114,25 @@ func (s *Screen) build(n *Node, names map[*Node]string) Element {
 			v = map[string]any{"of": names[n], "run": k}
 		case "child":
 			c, _ := v.(*Node)
-			if c == nil || c.State != Resolved {
+			if c == nil {
 				continue
 			}
-			v = s.build(c, names)
+			e := s.build(c, names, false)
+			if e == nil {
+				continue
+			}
+			v = e
 		case "children":
 			list := []any{}
 			for _, c := range v.([]any) {
-				if c, _ := c.(*Node); c != nil && c.State == Resolved {
-					list = append(list, s.build(c, names))
+				if c, _ := c.(*Node); c != nil {
+					if e := s.build(c, names, false); e != nil {
+						list = append(list, e)
+					}
 				}
+			}
+			if k == "children" && len(list) == 0 && !root {
+				return nil
 			}
 			v = list
 		default:

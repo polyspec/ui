@@ -74,7 +74,7 @@ func above(root *Piece, part float64) func(*Piece) bool {
 
 // placed puts the box of a piece in the place of its number.
 func placed(mark []any, boxes [][4]float64) any {
-	if len(mark) < 2 || mark[0] == "fade" {
+	if len(mark) < 2 {
 		return mark
 	}
 	b := boxes[int(mark[1].(float64))]
@@ -140,11 +140,6 @@ func (r *recorder) Field(b Box, p *Piece, w *Words) {
 func (r *recorder) View(b Box, source string) { r.add("view", at(b)) }
 func (r *recorder) Clip(b Box, draw func()) {
 	r.add("clip", at(b), b.Radius)
-	draw()
-	r.add("end")
-}
-func (r *recorder) Fade(part float64, draw func()) {
-	r.add("fade", part)
 	draw()
 	r.add("end")
 }
