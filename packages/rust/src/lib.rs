@@ -5,6 +5,7 @@ mod canonical;
 mod catalog;
 mod check;
 mod core;
+mod expand;
 pub mod layout;
 mod node;
 mod value;
@@ -18,5 +19,6 @@ pub(crate) fn deep<T>(step: impl FnOnce() -> T) -> T {
 pub use canonical::number;
 pub use catalog::Catalog;
 pub use core::{Change, ChangeKind, Core, Error, Event, Function, Surface, Update};
+pub use expand::{Expander, Piece};
 pub use node::{Action, Binding, Node, NodeId, Prop, Props, State};
 pub use value::{Object, Value};
