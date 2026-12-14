@@ -22,6 +22,12 @@ scrolling stay from one screen to the next for every element that keeps its `at`
 - A slider gets the value at the pointer, at the nearest step. A splitter moves by as many points as the pointer, and never below 0.
 - A wheel scrolls the innermost piece at the pointer that can go on in that direction. A field scrolls its own words first.
 
+## Scrolling
+
+- Only a piece whose `overflow` is `auto` on an axis scrolls on that axis. What is `hidden` only cuts, and never moves.
+- A place of scrolling is a whole point.
+- What gets the keys by a key, or is written in, is scrolled until it is seen, and no further.
+
 ## The keys
 
 | Key | What it does |
@@ -35,7 +41,7 @@ scrolling stay from one screen to the next for every element that keeps its `at`
 | arrows, Page Up, Page Down, Home, End | scroll by 40 points, by a page or to an end, when they do nothing else; in a field only Page Up and Page Down do |
 
 The stop among pieces beside each other is the one with the keys, else the chosen one, else the first. What has the keys is shown with an outline after a key
-and in a field, not after a press of the pointer. What gets them by a key is scrolled until it is seen. A key that is none of these belongs to the
+and in a field, not after a press of the pointer.  A key that is none of these belongs to the
 application.
 
 ## Writing
@@ -47,4 +53,5 @@ A field writes its property at every change. A field of a number writes when it 
 
 A dialog, a popover and a tooltip stand over the page wherever they are in the tree, in that order. `anchor` is the `at` of the element beside which one
 stands: 4 points under it, over it where only there is room, and at least 8 points from the edges of the page. A layer that opens takes the keys: its
-chosen option, else its first field, else its first stop. They go back when it is gone. Escape, or a press beside it, runs its `close`.
+chosen option, else its first field, else its first stop. They go back when it is gone. Escape, or a press beside it, runs its `close`, and that press does
+nothing else.
