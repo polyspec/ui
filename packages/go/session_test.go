@@ -263,3 +263,24 @@ func TestTheWordsOfANumber(t *testing.T) {
 		t.Fatalf("the words are %q", found)
 	}
 }
+
+// The list that an element of a row opens is a part of that element.
+func TestTheOptionsOfARow(t *testing.T) {
+	x, err := NewExpander(ComponentsContract, TokensContract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewSession(x, squares)
+	choose := Element{"component": "Select", "id": "kind@/rows/0", "props": map[string]any{"value": "a", "options": []any{map[string]any{"value": "a", "label": "a"}}}}
+	if err := s.Show(choose, 300, 300); err != nil {
+		t.Fatal(err)
+	}
+	s.Enter(false)
+	s.Key("ArrowDown", false)
+	if err := s.Show(choose, 300, 300); err != nil {
+		t.Fatal(err)
+	}
+	if page, _ := s.Page(); len(page.Children) < 2 || page.Children[1].At != "kind/options@/rows/0" {
+		t.Fatalf("the list is not the one of the row: %v", page.Children)
+	}
+}

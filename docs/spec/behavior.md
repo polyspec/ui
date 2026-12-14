@@ -13,7 +13,8 @@ The kit changes nothing of the application. It tells an act, and the application
 - an action runs: `{"at": "/children/1", "action": {"event": {"name": "save"}}}`
 - a drag that goes on gives a property a value that may still change: `{"at": "/children/2", "set": "value", "to": 40, "held": true}`
 
-`at` is the `id` of the element, or the way to it from the one that holds it. What takes the keys, the words that are being written and the places of
+`at` is the `id` of the element, or the way to it from the one that holds it. In a row of a list, `@` and the path of the row follow: `kind@/rows/0`, and
+`kind/options@/rows/0` for the options that it shows. What takes the keys, the words that are being written and the places of
 scrolling stay from one screen to the next for every element that keeps its `at`.
 
 ## The pointer

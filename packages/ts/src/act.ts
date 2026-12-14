@@ -27,8 +27,9 @@ export const layers = (page: Piece): Piece[] => (page.children ?? []).filter((p)
 /** The list of the options of a piece that opens one, as a layer. Every option writes the value of the element of that piece. */
 export function options(x: Expander, opener: Piece, element: Element, width: number): Piece {
   const { open, set } = read(opener, "press") ?? {}, props = element.props ?? {}, all = (props[open as string] ?? []) as readonly Read[], now = props[set as string];
+  const [id, ...row] = opener.at.split("@"); // the list is a part of the element, and not of the data of its row
   const items = all.map((o) => ({ component: "Item", props: { title: String(o["label"] ?? o["value"]), icon: o["icon"], selected: o["value"] !== undefined && o["value"] === now } }));
-  const list = x.expand({ component: "Popover", props: { anchor: opener.at, name: props["name"], child: { component: "Column", props: { children: items } } } }, `${opener.at}/${String(open)}`);
+  const list = x.expand({ component: "Popover", props: { anchor: opener.at, name: props["name"], child: { component: "Column", props: { children: items } } } }, [`${id}/${String(open)}`, ...row].join("@"));
   list.css["minWidth"] = width; list.content = { ...list.content, role: "listbox" };
   list.children?.[0]?.children?.forEach((item, i) => { item.at = opener.at; item.css["cursor"] = "pointer"; item.content = { ...item.content, role: "option", checked: all[i]?.["value"] === now, value: all[i]?.["value"] as Value, press: { set, to: all[i]?.["value"] } }; });
   return list;

@@ -86,7 +86,12 @@ impl Expander {
         let child: Value = [("component", "Column".into()), ("props", [("children", items.into())].into())].into();
         let props: Value = [("anchor", opener.at.clone().into()), ("name", props.get("name").clone()), ("child", child)].into();
         let element: Value = [("component", "Popover".into()), ("props", props)].into();
-        let mut list = self.expand_at(&element, format!("{}/{open}", opener.at).into())?;
+        // The list is a part of the element, and not of the data of its row.
+        let at = match opener.at.split_once('@') {
+            Some((id, row)) => format!("{id}/{open}@{row}"),
+            None => format!("{}/{open}", opener.at),
+        };
+        let mut list = self.expand_at(&element, at.into())?;
         let own = Rc::make_mut(&mut list);
         own.css.insert("minWidth".into(), width.into());
         own.content.insert("role".into(), "listbox".into());

@@ -81,7 +81,12 @@ func (x *Expander) options(opener *Piece, element Element, width float64) (*Piec
 		items = append(items, Element{"component": "Item", "props": map[string]any{"title": text(title), "icon": o["icon"], "selected": o["value"] != nil && equal(o["value"], now)}})
 	}
 	child := Element{"component": "Column", "props": map[string]any{"children": items}}
-	list, err := x.expand(Element{"component": "Popover", "props": map[string]any{"anchor": opener.At, "name": props["name"], "child": child}}, opener.At+"/"+open)
+	// The list is a part of the element, and not of the data of its row.
+	at := opener.At + "/" + open
+	if id, row, ok := strings.Cut(opener.At, "@"); ok {
+		at = id + "/" + open + "@" + row
+	}
+	list, err := x.expand(Element{"component": "Popover", "props": map[string]any{"anchor": opener.At, "name": props["name"], "child": child}}, at)
 	if err != nil {
 		return nil, err
 	}
