@@ -5,7 +5,7 @@ const read = (name) => JSON.parse(readFileSync(new URL(`../../contracts/ui/${nam
 const T = read("tokens"), C = read("components");
 const PIECES = ["box", "text", "icon", "field", "image", "slot", "view"];
 const TYPES = ["text", "number", "boolean", "icon", "length", "space", "padding", "choice", "options", "blocks", "child", "children", "action"];
-const FIELDS = ["piece", "css", "when", "each", "variants", "children", "text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "slot", "role", "label", "checked", "press", "drag", "number", "enter", "escape"];
+const FIELDS = ["piece", "css", "when", "each", "variants", "children", "text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "slot", "role", "label", "checked", "press", "drag", "number", "enter", "done", "escape"];
 const isColor = (x) => x === "none" || x in T.color || x === "onHue";
 const length = (n) => typeof n === "number" && n % T.unit === 0 && n >= 0;
 const one = (...values) => (x) => values.includes(x);
@@ -41,7 +41,8 @@ for (const [name, c] of Object.entries(C)) test(name, () => {
     assert.ok(TYPES.includes(p.type), `${prop}: ${p.type}`); assert.ok(!["id", "component", "weight", "checks", "accessibility"].includes(prop), `${prop} is a name of A2UI`);
     if (p.type === "choice") assert.ok(p.values.includes(p.default), `${prop}: default`);
   }
-  const used = new Set(), slots = new Set();
+  const used = new Set(), slots = new Set(), writes = /"(set|open)":"(value|open)"/.test(JSON.stringify(c.root));
+  if (writes) { assert.equal(c.props.change?.type, "action", "a value that a person changes has the action change"); used.add("change"); } // the screen runs it
   JSON.stringify(c.root, (key, v) => { if (v?.prop) { assert.ok(c.props[v.prop], `no property ${v.prop}`); used.add(v.prop); } return v; });
   walk(c.root, c, name, (n, at) => {
     assert.ok(PIECES.includes(n.piece), `${at}: piece ${n.piece}`);

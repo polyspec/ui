@@ -1,4 +1,4 @@
-import { type Act, type Key, type Keyed, beside, dragged, first, keyed, layers, leave, leaves, lift, options, press, reveal, scrolls, steps, takes, written } from "./act.ts";
+import { type Act, type Key, type Keyed, action, beside, dragged, first, keyed, layers, leave, leaves, lift, options, press, reveal, scrolls, steps, takes, written } from "./act.ts";
 import type { Element as Part, Piece } from "./contract.ts";
 import type { Drawer } from "./dom.ts";
 import type { Expander } from "./expand.ts";
@@ -34,7 +34,7 @@ export class Live {
     this.end = new (root.ownerDocument.defaultView as Window & typeof globalThis).AbortController(); const on = { signal: this.end.signal }; // of the window of the page, which may be another one
     root.addEventListener("click", (e) => this.click(e), on); root.ownerDocument.addEventListener("keydown", (e) => { if ((!part && e.target === root.ownerDocument.body || root.contains(e.target as Node)) && this.key({ key: e.key, shift: e.shiftKey }, e)) e.preventDefault(); }, on);
     root.addEventListener("beforeinput", (e) => this.reveal(e.target as HTMLElement), on); // before the browser brings the caret by another way
-    root.addEventListener("input", (e) => { const el = e.target as HTMLInputElement, p = this.drawer.piece(el); if (p?.piece === "field" && !p.content?.["number"]) this.act({ at: p.at, set: p.content?.["set"] as string, to: el.value }); }, on);
+    root.addEventListener("input", (e) => { const el = e.target as HTMLInputElement, p = this.drawer.piece(el); if (p?.piece === "field") this.drawer.writing = el; if (p?.piece === "field" && !p.content?.["number"]) this.act({ at: p.at, set: p.content?.["set"] as string, to: el.value }); }, on);
     root.addEventListener("focusout", (e) => { if (!e.relatedTarget) this.mark(false); this.write(e.target as HTMLInputElement); }, on);
     root.addEventListener("pointerdown", (e) => {
       this.pressed = e.target as HTMLElement; this.away = e.button === 0 && this.beside(e.target); if (this.away) { this.leave(); return; }
@@ -157,10 +157,10 @@ export class Live {
     return false;
   }
 
-  /** A field of a number writes when it is left, and shows its value again when its words are none. */
+  /** Writing ends: a field of a number writes, and every field shows its value again. */
   private write(el: HTMLInputElement) {
-    const p = this.drawer.piece(el); if (p?.piece !== "field" || !p.content?.["number"]) return;
-    const text = String(p.content["text"] ?? ""), act = el.value === text ? undefined : written(p, el.value); el.value = text; if (act) this.act(act);
+    const p = this.drawer.piece(el); if (p?.piece !== "field" || this.drawer.writing !== el) return; this.drawer.writing = undefined;
+    const text = String(p.content?.["text"] ?? ""), act = p.content?.["number"] && el.value !== text ? written(p, el.value) : undefined, done = action(p, "done"); el.value = text; if (act) this.act(act); if (done) this.act(done);
   }
 
   private pull(e: PointerEvent) {

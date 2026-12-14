@@ -4,7 +4,7 @@ type Item = { readonly [part: string]: Value };
 type Scope = { readonly name: string; readonly component: Component; readonly props: { readonly [name: string]: unknown }; readonly item?: Item; readonly at: string };
 const STATES = ["hover", "focus"] as const;
 /** The content of a piece, without what decides about the piece itself. */
-const CONTENT = ["text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "press", "drag", "number", "enter", "escape"];
+const CONTENT = ["text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "press", "drag", "number", "enter", "done", "escape"];
 
 const holds = (v: unknown): boolean => v !== undefined && v !== null && v !== false && v !== "" && !(Array.isArray(v) && v.length === 0);
 
@@ -66,7 +66,7 @@ export class Expander {
   /** Reads what a press writes, so a host only writes it. What is disabled takes nothing. */
   private behave(content: { [name: string]: Value }, scope: Scope) {
     if (scope.props["disabled"] === true && ["press", "drag", "set"].some((name) => content[name] !== undefined)) {
-      for (const name of ["press", "drag", "set", "enter"]) delete content[name];
+      for (const name of ["press", "drag", "set", "enter", "done"]) delete content[name];
       content["disabled"] = true;
     }
     const press = content["press"] as { readonly [key: string]: Value } | undefined, set = press?.["set"];

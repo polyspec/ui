@@ -469,7 +469,7 @@
   },
   "Toggle": {
     "about": "Turns one thing on or off.",
-    "props": {"value": {"type": "boolean"}, "name": {"type": "text"}, "disabled": {"type": "boolean"}},
+    "props": {"value": {"type": "boolean"}, "name": {"type": "text"}, "disabled": {"type": "boolean"}, "change": {"type": "action"}},
     "root": {
       "piece": "box",
       "css": {
@@ -502,7 +502,7 @@
   },
   "CheckBox": {
     "about": "Takes one thing in or out.",
-    "props": {"label": {"type": "text"}, "value": {"type": "boolean"}, "disabled": {"type": "boolean"}},
+    "props": {"label": {"type": "text"}, "value": {"type": "boolean"}, "disabled": {"type": "boolean"}, "change": {"type": "action"}},
     "root": {
       "piece": "box",
       "css": {"minHeight": 20, "alignItems": "center", "gap": 8, "cursor": "pointer"},
@@ -544,7 +544,8 @@
       "value": {"type": "text"},
       "name": {"type": "text"},
       "form": {"type": "choice", "values": ["segments", "chips"], "default": "segments"},
-      "disabled": {"type": "boolean"}
+      "disabled": {"type": "boolean"},
+      "change": {"type": "action"}
     },
     "root": {
       "piece": "box",
@@ -635,7 +636,8 @@
       "name": {"type": "text"},
       "size": {"type": "choice", "values": ["medium", "large"], "default": "medium"},
       "invalid": {"type": "boolean"},
-      "disabled": {"type": "boolean"}
+      "disabled": {"type": "boolean"},
+      "change": {"type": "action"}
     },
     "root": {
       "piece": "box",
@@ -692,7 +694,8 @@
       "invalid": {"type": "boolean"},
       "size": {"type": "choice", "values": ["medium", "large"], "default": "medium"},
       "disabled": {"type": "boolean"},
-      "action": {"type": "action"}
+      "action": {"type": "action"},
+      "change": {"type": "action"}, "done": {"type": "action"}
     },
     "root": {
       "piece": "box",
@@ -725,6 +728,7 @@
           "secret": {"prop": "secret"},
           "set": "value",
           "enter": {"action": {"prop": "action"}},
+          "done": {"action": {"prop": "done"}},
           "css": {"flexGrow": 1, "minWidth": 0, "textStyle": "body", "color": "text"},
           "variants": [{"when": {"mono": true}, "css": {"fontFamily": "mono"}}, {"when": {"disabled": true}, "css": {"color": "muted"}}]
         },
@@ -746,7 +750,8 @@
       "step": {"type": "number", "default": 1},
       "unit": {"type": "text"},
       "name": {"type": "text"},
-      "disabled": {"type": "boolean"}
+      "disabled": {"type": "boolean"},
+      "change": {"type": "action"}
     },
     "root": {
       "piece": "box",
@@ -814,7 +819,8 @@
       "max": {"type": "number", "default": 100},
       "step": {"type": "number", "default": 1},
       "name": {"type": "text"},
-      "disabled": {"type": "boolean"}
+      "disabled": {"type": "boolean"},
+      "change": {"type": "action"}
     },
     "root": {
       "piece": "box",
@@ -1145,7 +1151,8 @@
       "note": {"type": "text"},
       "children": {"type": "children"},
       "foldable": {"type": "boolean"},
-      "open": {"type": "boolean", "default": true}
+      "open": {"type": "boolean", "default": true},
+      "change": {"type": "action"}
     },
     "root": {
       "piece": "box",
@@ -1329,7 +1336,7 @@
   },
   "Splitter": {
     "about": "A line between two parts that a person drags to give one of them more room.",
-    "props": {"axis": {"type": "choice", "values": ["horizontal", "vertical"], "default": "vertical"}, "value": {"type": "number"}},
+    "props": {"axis": {"type": "choice", "values": ["horizontal", "vertical"], "default": "vertical"}, "value": {"type": "number"}, "change": {"type": "action"}},
     "root": {
       "piece": "box",
       "css": {

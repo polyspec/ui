@@ -22,6 +22,11 @@ const CASES = {
     { id: "menu", component: "Popover", child: "words", anchor: "kind", close: event("close") }, { id: "words", component: "Text", text: "menu" }, { id: "tip", component: "Tooltip", text: "tip", anchor: "size" },
   ], { name: "", kind: "a", kinds: [{ value: "a", label: "A" }, { value: "b", label: "B" }], size: 12 })],
   steps: [{ acts: [{ at: "name", set: "value", to: "x" }, { at: "name", action: { of: "name", run: "action" } }] }, { acts: [{ at: "kind", set: "value", to: "b" }] }, { acts: [{ at: "size", set: "value", to: 14 }] }, { acts: [{ at: "fixed", set: "value", to: false }] }, { acts: [{ at: "menu", action: { of: "menu", run: "close" } }] }, { acts: [{ at: "gone", set: "value", to: 1 }] }] },
+  "what runs after a change": { messages: [create([
+    { id: "root", component: "Column", children: ["name", "rows"] }, { id: "name", component: "TextField", value: path("/name"), change: event("name", { name: path("/name") }), done: event("done", { name: path("/name") }) },
+    { id: "rows", component: "Column", children: { componentId: "row", path: "/rows" } }, { id: "row", component: "Toggle", value: path("on"), change: event("turn", { name: path("name"), on: path("on") }) },
+  ], { name: "", rows: [{ name: "a", on: false }] })],
+  steps: [{ acts: [{ at: "name", set: "value", to: "x" }] }, { acts: [{ at: "name", set: "value", to: "xy" }, { at: "name", action: { of: "name", run: "done" } }] }, { acts: [{ at: "row@/rows/0", set: "value", to: true }] }] },
   "an anchor inside of a template": { messages: [create([
     { id: "root", component: "Column", children: { componentId: "row", path: "/rows" } }, { id: "row", component: "Row", children: ["open", "menus"] }, { id: "open", component: "Button", label: path("name"), action: event("open") },
     { id: "menus", component: "Popover", anchor: "open", child: "same" }, { id: "same", component: "Text", text: path("name") },

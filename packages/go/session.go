@@ -35,7 +35,7 @@ type Session struct {
 	seen   bool // what takes the keys is shown: a key brought them there, or it is a field
 	opened string
 	open   []layer // the layers now, and what took the keys before each
-	draft  *string // the words of a field of a number while they are written
+	draft  *string // the words of a field that is being written in
 	scroll map[string][2]float64
 	hover  []string
 	down   []string
@@ -328,10 +328,14 @@ func (s *Session) give(name string, seen bool) {
 func (s *Session) commit() {
 	p, draft := s.pieces[s.focus], s.draft
 	s.draft = nil
-	if p != nil && draft != nil {
-		if act := written(p, *draft); act != nil {
-			s.acts = append(s.acts, *act)
-		}
+	if p == nil || draft == nil {
+		return
+	}
+	if act := written(p, *draft); valueOf(p, "number") != nil && act != nil {
+		s.acts = append(s.acts, *act)
+	}
+	if act := actionOf(p, "done"); act != nil {
+		s.acts = append(s.acts, *act)
 	}
 }
 
@@ -539,8 +543,8 @@ func (s *Session) Write(words string) []Act {
 		return nil
 	}
 	s.reveal(p)
+	s.draft = &words
 	if valueOf(p, "number") != nil {
-		s.draft = &words
 		return nil
 	}
 	set, _ := p.Content["set"].(string)

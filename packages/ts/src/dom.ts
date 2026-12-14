@@ -30,6 +30,9 @@ export class Drawer {
     this.rule(".ui{user-select:none;-webkit-user-select:none}"); this.rule(".ui *,.ui{box-sizing:border-box;margin:0}"); this.rule(".ui ::placeholder{color:var(--ui-muted);opacity:1}"); this.rule(".ui [popover]{border:0;padding:0;inset:auto;width:auto;height:auto;max-height:none;max-width:none;overflow:visible;color:var(--ui-text);background:none}"); this.rule("@keyframes ui-turn{to{transform:rotate(1turn)}}");
   }
 
+  /** The field that a person is writing in, which keeps its words. */
+  writing: HTMLElement | undefined;
+
   /** The element of a piece with all that it holds. */
   draw(piece: Piece): HTMLElement {
     const el = this.element(piece, (piece.content ?? {}) as Read); this.dress(el, piece);
@@ -71,7 +74,7 @@ export class Drawer {
   }
 
   private write(el: HTMLInputElement, content: Read) {
-    const text = content["text"] === undefined ? "" : String(content["text"]); if (el.value !== text) el.value = text;
+    const text = content["text"] === undefined ? "" : String(content["text"]); if (el !== this.writing && el.value !== text) el.value = text;
     el.placeholder = String(content["placeholder"] ?? "");
   }
 

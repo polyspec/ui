@@ -56,7 +56,7 @@ export class Screen {
   /** Does what a person did, and tells the application. */
   do(act: Act) {
     if ("action" in act) { const { of, run } = act.action as { of: string; run: string }, f = this.prop(of, run); if (typeof f === "function") void f(); return; }
-    const b = this.prop(act.at, act.set), from = this.nodes.get(act.at)?.dataPath ?? ""; if (b instanceof WritableBinding) { b.set(act.to); this.tell({ path: b.path.startsWith("/") ? b.path : `${outside(from) ? "" : from}/${b.path}`, value: act.to }); }
+    const b = this.prop(act.at, act.set), from = this.nodes.get(act.at)?.dataPath ?? ""; if (b instanceof WritableBinding) { b.set(act.to); this.tell({ path: b.path.startsWith("/") ? b.path : `${outside(from) ? "" : from}/${b.path}`, value: act.to }); const f = this.prop(act.at, "change"); if (typeof f === "function") void f(); }
   }
   private prop(at: string, name: string) { const n = this.nodes.get(at); return n && !n.disposed ? peekValue(n.props)[name] : undefined; }
 }

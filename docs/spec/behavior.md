@@ -54,7 +54,8 @@ A program, such as assistive technology, presses an element and not a point. It 
 ## Writing
 
 A field writes its property at every change. A field of a number writes when it is left or at Enter, only when its words are a number, and within `min` and
-`max`; otherwise it shows its value again. The place of writing itself, with its caret, its selection and its input method, is the one of the host.
+`max`; otherwise it shows its value again. Writing ends when the field is left or at Enter; when its words were changed, the action `done` of the field runs then, before the one of
+Enter. The place of writing itself, with its caret, its selection and its input method, is the one of the host.
 
 ## Layers
 

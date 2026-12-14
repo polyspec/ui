@@ -62,7 +62,7 @@ type recipe struct {
 }
 
 // contents is the content of a piece, without what decides about the piece itself.
-var contents = []string{"text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "press", "drag", "number", "enter", "escape"}
+var contents = []string{"text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "press", "drag", "number", "enter", "done", "escape"}
 
 // An Expander turns the elements of a screen into pieces. It reads only its input, so equal input gives equal pieces.
 type Expander struct {
@@ -277,7 +277,7 @@ func (x *Expander) pieces(t *template, s *scope) ([]*Piece, error) {
 // behave reads what a press writes, so a host only writes it. What is disabled takes nothing.
 func behave(content map[string]any, s *scope) {
 	if s.props["disabled"] == true && (content["press"] != nil || content["drag"] != nil || content["set"] != nil) {
-		for _, name := range []string{"press", "drag", "set", "enter"} {
+		for _, name := range []string{"press", "drag", "set", "enter", "done"} {
 			delete(content, name)
 		}
 		content["disabled"] = true

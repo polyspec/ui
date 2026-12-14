@@ -62,7 +62,7 @@ pub struct Session {
     seen: bool,
     opened: Option<Rc<str>>,
     open: Vec<Layer>,
-    /// The words of a field of a number while they are written.
+    /// The words of a field that is being written in.
     draft: Option<String>,
     scroll: BTreeMap<Rc<str>, [f64; 2]>,
     hover: Vec<Rc<str>>,
@@ -370,9 +370,9 @@ impl Session {
     }
 
     fn commit(&mut self) {
-        if let (Some(p), Some(draft)) = (self.piece(&self.focus), self.draft.take()) {
-            self.acts.extend(written(&p, &draft));
-        }
+        let (Some(p), Some(draft)) = (self.piece(&self.focus), self.draft.take()) else { return };
+        self.acts.extend(written(&p, &draft).filter(|_| !part(&p, "number").is_null()));
+        self.acts.extend(action(&p, "done"));
     }
 
     /// down is a press of the pointer, moved its way and up its end. A press counts where it ends on the piece on which it began. One beside
@@ -531,8 +531,8 @@ impl Session {
     pub fn write(&mut self, words: &str) -> Vec<Act> {
         let Some(p) = self.taker().filter(|p| &*p.kind == "field") else { return Vec::new() };
         self.reveal(self.placed[&Rc::as_ptr(&p)]);
+        self.draft = Some(words.into());
         if !part(&p, "number").is_null() {
-            self.draft = Some(words.into());
             return Vec::new();
         }
         vec![Act::Set { at: p.at.clone(), set: part(&p, "set").as_text().cloned().unwrap_or_default(), to: words.into() }]

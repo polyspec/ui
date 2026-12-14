@@ -144,6 +144,11 @@ impl Screen {
                     let done = self.core.write(&id, at, &b, to.clone());
                     if done.errors.is_empty() {
                         told.push(Told::Write { path, value: to.clone() });
+                        if let Some(Prop::Action(a)) = self.node(at).and_then(|n| n.props.get("change")).cloned() {
+                            let done = self.core.invoke(&id, &a, Value::Null);
+                            wrong.extend(done.errors);
+                            told.extend(done.event.map(Told::Event));
+                        }
                     }
                     wrong.extend(done.errors);
                 }

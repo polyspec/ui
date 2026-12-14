@@ -14,5 +14,8 @@ and tells the application what a person did. It knows no size and no place.
   component whose `children` are all absent is absent itself, so it leaves no gap; only the root stays.
 - **Writing.** A value that a person changes is written to the path to which the property is bound, and the application is told the path and the value. A
   property that is not bound cannot be changed: the act does nothing.
+- **Change.** Every component with a value that a person changes takes the action `change`, which runs after the value is written. It sees the new value
+  at its path.
+- **New data.** The words of a field that is being written in stay, whatever data comes, until the writing ends.
 - **Actions.** An action gives the application its event with the context of that moment.
 - **Nothing to draw.** A component that has not arrived, is unknown or is inside itself is left out, and the resolver reports it.

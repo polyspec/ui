@@ -48,7 +48,7 @@ struct Recipe {
 }
 
 /// The content of a piece, without what decides about the piece itself.
-const CONTENT: [&str; 18] = [
+const CONTENT: [&str; 19] = [
     "text",
     "runs",
     "icon",
@@ -66,6 +66,7 @@ const CONTENT: [&str; 18] = [
     "drag",
     "number",
     "enter",
+    "done",
     "escape",
 ];
 
@@ -155,7 +156,7 @@ pub(crate) fn text(v: &Value) -> Rc<str> {
 /// behave reads what a press writes, so a host only writes it. What is disabled takes nothing.
 fn behave(content: &mut Object, s: &Scope) {
     if *s.prop("disabled") == Value::Bool(true) && ["press", "drag", "set"].iter().any(|name| content.contains_key(*name)) {
-        content.retain(|name, _| !matches!(&**name, "press" | "drag" | "set" | "enter"));
+        content.retain(|name, _| !matches!(&**name, "press" | "drag" | "set" | "enter" | "done"));
         content.insert("disabled".into(), true.into());
     }
     let Some(press) = content.get("press") else { return };

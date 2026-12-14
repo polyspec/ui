@@ -69,7 +69,7 @@ function group(top: Piece, focus: Piece): Piece[] {
   walk(top); return found;
 }
 
-const action = (p: Piece, name: string): Act | undefined => { const v = read(p, name)?.["action"]; return v === undefined ? undefined : { at: p.at, action: v }; };
+export const action = (p: Piece, name: string): Act | undefined => { const v = read(p, name)?.["action"]; return v === undefined ? undefined : { at: p.at, action: v }; };
 
 /** What a press of a piece does. */
 export function press(p: Piece): Keyed {
