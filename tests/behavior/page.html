@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../../contracts/layout/base.css">
+<style>html,body{margin:0;overflow:hidden}.view,.view div{background:none}.view{display:flex;flex-direction:column;align-items:stretch;position:relative;font-synthesis:none}*{animation:none!important}</style>
+<body></body>
+<script type="module">
+import { Drawer, Expander, Live } from "../../packages/ts/dist/index.js";
+const read = async (name) => (await fetch(name)).json(), x = new Expander(await read("../../contracts/ui/components.json"), await read("../../contracts/ui/tokens.json"));
+const drawer = new Drawer(document, x.tokens, { icon: () => ({ box: "0 0 16 16", svg: "" }), themes: await read("../pieces/themes.json") }, { sans: "ahem", mono: "ahem, monospace" });
+await document.fonts.load("10px ahem", "X");
+const round = (n) => Math.round(n * 100) / 100; let live, view, screen, acts = [];
+/** The element that an act names: its id, or the way to it. */
+const part = (at) => { let here = screen; for (const name of at.split("/").slice(1)) here = Array.isArray(here) ? here[Number(name)] : here.props[name]; return here; };
+window.start = (element, width, height) => {
+  live?.close(); view?.remove(); view = document.createElement("div"); view.className = "ui view"; view.style.cssText = `width:${width}px;height:${height}px`; document.body.append(view); screen = element; acts = [];
+  live = new Live(view, x, drawer, (act) => { acts.push(act); if ("set" in act) { const to = part(act.at); to.props = { ...to.props, [act.set]: act.to }; live.show(screen); } }); live.show(screen); return state();
+};
+/** What a person sees after a step. */
+window.state = () => {
+  const pieces = [...view.querySelectorAll("[data-piece]")], origin = view.getBoundingClientRect(), now = document.activeElement, focus = pieces.indexOf(now);
+  const out = { acts, focus, seen: focus >= 0 && view.matches("[data-seen]"), text: now.value ?? null, boxes: pieces.map((el) => { const r = el.getBoundingClientRect(); return [r.x - origin.x, r.y - origin.y, r.width, r.height].map(round); }), scroll: pieces.flatMap((el, i) => (el.matches("input,textarea") || !(el.scrollTop || el.scrollLeft) ? [] : [[i, round(el.scrollLeft), round(el.scrollTop)]])) };
+  acts = []; return out;
+};
+/** Whether a point is in the window and not beside an edge: a browser counts an edge in whole points. */
+window.clear = (x, y) => { const at = (dx, dy) => { const el = document.elementFromPoint(x + dx, y + dy); return el?.closest("[tabindex],input,textarea,[aria-disabled]") ?? el?.closest(".view>*>*") ?? el; }, all = [-2, 0, 2].flatMap((dx) => [-2, 0, 2].map((dy) => at(dx, dy))); const r = view.getBoundingClientRect(); return x < r.right - 2 && y < r.bottom - 2 && all[4] !== null && all.every((el) => el === all[4]); };
+window.ready = true;
+</script>

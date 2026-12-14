@@ -29,7 +29,10 @@
         {"when": {"lines": true}, "css": {"divide": "line"}},
         {"when": {"scroll": true}, "css": {"overflow": "auto hidden"}}
       ],
-      "children": [{"piece": "slot", "slot": "children"}]
+      "children": [
+        {"piece": "slot", "slot": "children", "when": {"scroll": false}},
+        {"piece": "slot", "slot": "children", "when": {"scroll": true}, "css": {"flexShrink": 0}}
+      ]
     }
   },
   "Column": {
@@ -57,7 +60,10 @@
         "minWidth": 0
       },
       "variants": [{"when": {"lines": true}, "css": {"divide": "line"}}, {"when": {"scroll": true}, "css": {"overflow": "hidden auto"}}],
-      "children": [{"piece": "slot", "slot": "children"}]
+      "children": [
+        {"piece": "slot", "slot": "children", "when": {"scroll": false}},
+        {"piece": "slot", "slot": "children", "when": {"scroll": true}, "css": {"flexShrink": 0}}
+      ]
     }
   },
   "Grid": {
@@ -680,7 +686,8 @@
       "mono": {"type": "boolean"},
       "invalid": {"type": "boolean"},
       "size": {"type": "choice", "values": ["medium", "large"], "default": "medium"},
-      "disabled": {"type": "boolean"}
+      "disabled": {"type": "boolean"},
+      "action": {"type": "action"}
     },
     "root": {
       "piece": "box",
@@ -712,6 +719,7 @@
           "rows": {"prop": "rows"},
           "secret": {"prop": "secret"},
           "set": "value",
+          "enter": {"action": {"prop": "action"}},
           "css": {"flexGrow": 1, "minWidth": 0, "textStyle": "body", "color": "text"},
           "variants": [{"when": {"mono": true}, "css": {"fontFamily": "mono"}}]
         },
@@ -768,6 +776,7 @@
               "text": {"prop": "value"},
               "name": {"prop": "name"},
               "set": "value",
+              "number": {"min": {"prop": "min"}, "max": {"prop": "max"}},
               "css": {"width": 40, "textStyle": "body", "textAlign": "end", "color": "text"}
             },
             {
@@ -804,7 +813,7 @@
       "css": {"height": 20, "minWidth": 96, "alignItems": "center", "cursor": "pointer"},
       "role": "slider",
       "label": {"prop": "name"},
-      "drag": {"set": "value", "step": {"prop": "step"}, "min": {"prop": "min"}, "max": {"prop": "max"}},
+      "drag": {"set": "value", "value": {"prop": "value"}, "step": {"prop": "step"}, "min": {"prop": "min"}, "max": {"prop": "max"}},
       "variants": [{"when": {"disabled": true}, "css": {"opacity": 0.5}}, {"when": {"state": "focus"}, "css": {"outline": "focus"}}],
       "children": [
         {
@@ -1194,17 +1203,19 @@
   },
   "Dialog": {
     "about": "Asks for an answer over everything else, which waits.",
-    "props": {"title": {"type": "text"}, "child": {"type": "child"}, "actions": {"type": "children"}},
+    "props": {"title": {"type": "text"}, "child": {"type": "child"}, "actions": {"type": "children"}, "close": {"type": "action"}},
     "root": {
       "piece": "box",
       "css": {
         "position": "absolute",
+        "anchor": "page",
         "inset": [0, 0, 0, 0],
         "alignItems": "center",
         "justifyContent": "center",
         "padding": [24, 24, 24, 24],
         "background": "scrim"
       },
+      "escape": {"action": {"prop": "close"}},
       "children": [
         {
           "piece": "box",
@@ -1232,7 +1243,7 @@
               "css": {"textStyle": "title", "fontWeight": "strong", "color": "text", "whiteSpace": "normal"},
               "when": {"title": true}
             },
-            {"piece": "slot", "slot": "child"},
+            {"piece": "slot", "slot": "child", "css": {"flexShrink": 0}},
             {
               "piece": "box",
               "css": {"justifyContent": "flex-end", "flexWrap": "wrap", "gap": 8},
@@ -1245,10 +1256,13 @@
   },
   "Popover": {
     "about": "Stands over the page at the thing that opened it.",
-    "props": {"child": {"type": "child"}, "name": {"type": "text"}, "anchor": {"type": "text"}},
+    "props": {"child": {"type": "child"}, "name": {"type": "text"}, "anchor": {"type": "text"}, "close": {"type": "action"}},
     "root": {
       "piece": "box",
+      "escape": {"action": {"prop": "close"}},
       "css": {
+        "maxHeight": 320,
+        "overflow": "hidden auto",
         "position": "absolute",
         "anchor": {"prop": "anchor"},
         "flexDirection": "column",
@@ -1264,7 +1278,7 @@
       },
       "role": "menu",
       "label": {"prop": "name"},
-      "children": [{"piece": "slot", "slot": "child"}]
+      "children": [{"piece": "slot", "slot": "child", "css": {"flexShrink": 0}}]
     }
   },
   "Tooltip": {
@@ -1316,7 +1330,7 @@
         "cursor": "col-resize"
       },
       "role": "separator",
-      "drag": {"set": "value"},
+      "drag": {"set": "value", "value": {"prop": "value"}, "axis": {"prop": "axis"}},
       "variants": [{"when": {"axis": "horizontal"}, "css": {"width": "auto", "height": 12, "cursor": "row-resize"}}],
       "children": [
         {

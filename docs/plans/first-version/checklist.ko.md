@@ -14,4 +14,4 @@
 | T1.10 | 무작위 부품 트리의 상자, 줄, 색이 셋 모두에서 같다. | `tests/random` | `make test-random` | [o] |
 | T1.11 | 언어마다 라이브러리의 크기를 재고 검사로 지킨다. | `docs/spec/size.md` | `make test-size` | [ ] |
 | T1.12 | Go와 Rust가 어떤 점에 어떤 조각이 있는지, 조각이 얼마나 스크롤되는지를 Chrome과 같게 안다. 아이콘과 선택할 수 없는 글자는 눌리지 않고 그것을 담은 조각이 눌린다. | `packages/go/act.go`, `packages/rust/src/act.rs` | `make test-random` | [o] |
-| T1.13 | 누르기, 휠, 키, 글자 입력이 그것을 받는 모든 부품에서 웹, Go, Rust에 같은 일을 한다. | `docs/spec/behavior.md`, `packages/`, `tests/behavior` | `make test-behavior` | [ ] |
+| T1.13 | 누르기, 휠, 키, 글자 입력이 그것을 받는 모든 부품에서 웹, Go, Rust에 같은 일을 한다. | `docs/spec/behavior.md`, `packages/`, `tests/behavior` | `make test-behavior` | [o] |

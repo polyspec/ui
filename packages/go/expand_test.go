@@ -7,7 +7,7 @@ import (
 )
 
 func value(p *Piece) map[string]any {
-	o := map[string]any{"piece": p.Kind, "css": p.CSS}
+	o := map[string]any{"piece": p.Kind, "at": p.At, "css": p.CSS}
 	states := map[string]any{}
 	if p.Hover != nil {
 		states["hover"] = p.Hover

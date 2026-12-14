@@ -1,0 +1,161 @@
+package a2ui
+
+import (
+	"encoding/json"
+	"math"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/polyspec/ui/packages/go/layout"
+)
+
+type seen struct {
+	Acts   []map[string]any
+	Focus  int
+	Seen   bool
+	Text   *string
+	Boxes  [][4]float64
+	Scroll [][3]float64
+}
+
+// The steps went to Chrome as a mouse, a wheel and a keyboard send them. Every act, what takes the keys, every box and every place of scrolling
+// must be the same after every step. CASES names another file.
+func TestBehavior(t *testing.T) {
+	x, err := NewExpander(contract(t, "contracts/ui/components.json", nil), contract(t, "contracts/ui/tokens.json", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Element       Element
+		Width, Height float64
+		First         seen
+		Steps         []struct {
+			Step []any
+			Then seen
+		}
+	}
+	if extra := os.Getenv("CASES"); extra != "" {
+		data, _ := os.ReadFile(extra)
+		if err := json.Unmarshal(data, &cases); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		contract(t, "tests/behavior/cases.json", &cases)
+	}
+	steps, wrong := 0, 0
+	for i, c := range cases {
+		screen, acts := c.Element, []any{}
+		s := NewSession(x, squares)
+		do := func(done []Act) {
+			for _, act := range done {
+				if act.Set == "" {
+					acts = append(acts, map[string]any{"at": act.At, "action": act.Action})
+					continue
+				}
+				acts = append(acts, map[string]any{"at": act.At, "set": act.Set, "to": act.To})
+				find(screen, "", act.At)["props"].(map[string]any)[act.Set] = act.To
+				if err := s.Show(screen, c.Width, c.Height); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		s.Themes = map[string]Colors{}
+		for _, name := range []string{"X", "XXXX", "XX\u200bXXXXX\u200bXXX", "XXXXXXXXXXXXXXXXXXXXXXXX", "a", "b"} {
+			s.Themes[name] = Colors{}
+		}
+		if err := s.Show(screen, c.Width, c.Height); err != nil {
+			t.Fatal(err)
+		}
+		differs := func(want seen) string {
+			focus, at, scroll := -1, 0, []any{}
+			page, node := s.Page()
+			now, _ := s.Focus()
+			out := ""
+			var walk func(p *Piece, n *layout.Node)
+			walk = func(p *Piece, n *layout.Node) {
+				if p == now {
+					focus = at
+				}
+				if at < len(want.Boxes) {
+					b, w := s.Box(p), want.Boxes[at]
+					if out == "" && (math.Abs(b.X-w[0]) > 0.02 || math.Abs(b.Y-w[1]) > 0.02 || math.Abs(b.W-w[2]) > 0.02 || math.Abs(b.H-w[3]) > 0.02) {
+						out = "box " + strconv.Itoa(at) + " " + p.Kind + " is " + text([]any{b.X, b.Y, b.W, b.H}) + ", and " + text([]any{w[0], w[1], w[2], w[3]}) + " in Chrome"
+					}
+				}
+				if got := s.scroll[s.names[p]]; got != [2]float64{} {
+					scroll = append(scroll, []any{float64(at), got[0], got[1]})
+				}
+				at++
+				for k, c := range p.Children {
+					walk(c, n.Children[k])
+				}
+			}
+			walk(page, node)
+			list, places := []any{}, []any{}
+			for _, a := range want.Acts {
+				list = append(list, a)
+			}
+			for _, p := range want.Scroll {
+				places = append(places, []any{p[0], p[1], p[2]})
+			}
+			got := text([]any{list2(acts), float64(focus), s.seen, float64(at)})
+			if w := text([]any{list2(list), float64(want.Focus), want.Seen, float64(len(want.Boxes))}); got != w {
+				return "acts, focus and pieces are " + got + ", and " + w + " in Chrome"
+			}
+			if text(scroll) != text(places) {
+				return "it is scrolled " + text(scroll) + ", and " + text(places) + " in Chrome"
+			}
+			return out
+		}
+		bad, told := differs(c.First), []string{}
+		for k := 0; k < len(c.Steps) && bad == ""; k++ {
+			step, then := c.Steps[k].Step, c.Steps[k].Then
+			acts = []any{}
+			steps++
+			told = append(told, text(step))
+			point := func(i int) (x, y float64) { p := step[i].([]any); return p[0].(float64), p[1].(float64) }
+			switch step[0] {
+			case "press":
+				do(s.Down(point(1)))
+				do(s.Up(point(1)))
+			case "drag":
+				do(s.Down(point(1)))
+				do(s.Move(point(2)))
+				do(s.Up(point(2)))
+			case "wheel":
+				x, y := point(1)
+				s.Wheel(x, y, step[2].(float64), step[3].(float64))
+			case "key":
+				done, known := s.Key(step[1].(string), step[2] == true)
+				if do(done); !known {
+					do(typeIn(s, then.Text))
+				}
+			case "text":
+				words, _ := step[1].(string)
+				do(typeIn(s, &words))
+			}
+			bad = differs(then)
+		}
+		if bad != "" {
+			if wrong++; wrong < 8 {
+				if len(told) > 4 {
+					told = told[len(told)-4:]
+				}
+				t.Errorf("case %d %.300s\n after %s:\n %.900s", i, Canonical(c.Element), strings.Join(told, " "), bad)
+			}
+		}
+	}
+	t.Logf("%d screens and %d steps, %d differ", len(cases), steps, wrong)
+}
+
+func list2(v []any) any { return v }
+
+// typeIn does what the place of writing of a host does: it tells the words when they change.
+func typeIn(s *Session, words *string) []Act {
+	if p, now := s.Focus(); words != nil && p != nil && p.Kind == "field" && *words != now {
+		return s.Write(*words)
+	}
+	return nil
+}

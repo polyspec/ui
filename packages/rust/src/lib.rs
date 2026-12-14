@@ -2,6 +2,7 @@
 //! this one has the same parts under the same names.
 
 mod act;
+mod behave;
 mod canonical;
 mod catalog;
 mod check;
@@ -11,6 +12,7 @@ pub mod layout;
 mod node;
 mod paint;
 mod place;
+mod session;
 mod value;
 mod xid;
 
@@ -20,6 +22,7 @@ pub(crate) fn deep<T>(step: impl FnOnce() -> T) -> T {
 }
 
 pub use act::room;
+pub use behave::Act;
 pub use canonical::number;
 pub use catalog::Catalog;
 pub use core::{Change, ChangeKind, Core, Error, Event, Function, Surface, Update};
@@ -27,4 +30,5 @@ pub use expand::{Expander, Piece};
 pub use node::{Action, Binding, Node, NodeId, Prop, Props, State};
 pub use paint::{Canvas, Color, Colors, Place, Run, SHADOW, View, Words};
 pub use place::Measure;
+pub use session::Session;
 pub use value::{Object, Value};

@@ -19,11 +19,13 @@ export type Tokens = {
 };
 
 /** A component of a screen with the values of its properties. A property of components holds elements. */
-export type Element = { readonly component: string; readonly props?: { readonly [name: string]: unknown }; readonly weight?: number };
+export type Element = { readonly component: string; readonly id?: string; readonly props?: { readonly [name: string]: unknown }; readonly weight?: number };
 
 /** A piece whose values are read: what a drawing function gets. */
 export type Piece = {
   piece: "box" | "text" | "icon" | "field" | "image" | "view";
+  /** The element that the piece is of: its `id`, or the way to it from the one that holds it, such as `/children/0`. */
+  at: string;
   css: { [word: string]: Value };
   /** What changes while the pointer is over the piece, and while it takes the keys. */
   states?: { [state in "hover" | "focus"]?: { [word: string]: Value } };

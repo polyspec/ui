@@ -6,12 +6,15 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strconv"
 )
 
 // A Piece is one of box, text, icon, field, image and view with its values read: what a drawing function gets.
 type Piece struct {
 	Kind string
-	CSS  map[string]any
+	// At is the element that the piece is of: its "id", or the way to it from the one that holds it, such as /children/0.
+	At  string
+	CSS map[string]any
 	// Hover and Focus hold what changes while the pointer is over the piece, and while it takes the keys.
 	Hover, Focus map[string]any
 	Content      map[string]any
@@ -59,7 +62,7 @@ type recipe struct {
 }
 
 // contents is the content of a piece, without what decides about the piece itself.
-var contents = []string{"text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "press", "drag"}
+var contents = []string{"text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "press", "drag", "number", "enter", "escape"}
 
 // An Expander turns the elements of a screen into pieces. It reads only its input, so equal input gives equal pieces.
 type Expander struct {
@@ -113,7 +116,7 @@ func NewExpander(components, tokens []byte) (*Expander, error) {
 }
 
 type scope struct {
-	name        string
+	name, at    string
 	props, item map[string]any
 }
 
@@ -132,7 +135,13 @@ func holds(v any) bool {
 	return true
 }
 
-func (x *Expander) Expand(element Element) (*Piece, error) {
+// Expand gives the piece of an element.
+func (x *Expander) Expand(element Element) (*Piece, error) { return x.expand(element, "") }
+
+func (x *Expander) expand(element Element, at string) (*Piece, error) {
+	if id, ok := element["id"].(string); ok {
+		at = id
+	}
 	name, _ := element["component"].(string)
 	c := x.components[name]
 	if c == nil {
@@ -156,7 +165,7 @@ func (x *Expander) Expand(element Element) (*Piece, error) {
 		}
 		props[k] = v
 	}
-	pieces, err := x.pieces(c.Root, &scope{name: name, props: props})
+	pieces, err := x.pieces(c.Root, &scope{name: name, at: at, props: props})
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +187,7 @@ func (x *Expander) pieces(t *template, s *scope) ([]*Piece, error) {
 			item := make(map[string]any, len(own)+1)
 			maps.Copy(item, own)
 			item["selected"] = own["value"] != nil && equal(own["value"], s.props["value"])
-			ps, err := x.pieces(t, &scope{s.name, s.props, item})
+			ps, err := x.pieces(t, &scope{s.name, s.at, s.props, item})
 			if err != nil {
 				return nil, err
 			}
@@ -190,8 +199,8 @@ func (x *Expander) pieces(t *template, s *scope) ([]*Piece, error) {
 		return nil, nil
 	}
 	if t.Piece == "slot" {
-		given, one := s.props[t.Slot].([]any)
-		if v := s.props[t.Slot]; !one && v != nil {
+		given, many := s.props[t.Slot].([]any)
+		if v := s.props[t.Slot]; !many && v != nil {
 			given = []any{v}
 		}
 		css, err := x.css(nil, t.CSS, s)
@@ -199,9 +208,13 @@ func (x *Expander) pieces(t *template, s *scope) ([]*Piece, error) {
 			return nil, err
 		}
 		out := make([]*Piece, 0, len(given))
-		for _, v := range given {
+		for i, v := range given {
 			element, _ := v.(map[string]any)
-			p, err := x.Expand(element)
+			at := s.at + "/" + t.Slot
+			if many {
+				at += "/" + strconv.Itoa(i)
+			}
+			p, err := x.expand(element, at)
 			if err != nil {
 				return nil, err
 			}
@@ -214,7 +227,7 @@ func (x *Expander) pieces(t *template, s *scope) ([]*Piece, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Piece{Kind: t.Piece, CSS: css}
+	p := &Piece{Kind: t.Piece, At: s.at, CSS: css}
 	for _, state := range []struct {
 		name string
 		to   *map[string]any
@@ -240,6 +253,7 @@ func (x *Expander) pieces(t *template, s *scope) ([]*Piece, error) {
 			p.Content[name] = v
 		}
 	}
+	behave(p.Content, s)
 	for _, child := range t.Children {
 		ps, err := x.pieces(child, s)
 		if err != nil {
@@ -249,6 +263,44 @@ func (x *Expander) pieces(t *template, s *scope) ([]*Piece, error) {
 	}
 	return []*Piece{p}, nil
 }
+
+// behave reads what a press writes, so a host only writes it. What is disabled takes nothing.
+func behave(content map[string]any, s *scope) {
+	if s.props["disabled"] == true && (content["press"] != nil || content["drag"] != nil || content["set"] != nil) {
+		for _, name := range []string{"press", "drag", "set", "enter"} {
+			delete(content, name)
+		}
+		content["disabled"] = true
+	}
+	press, _ := content["press"].(map[string]any)
+	set, ok := press["set"].(string)
+	if !ok || press["open"] != nil {
+		return
+	}
+	now, _ := s.props[set].(float64)
+	var to any
+	if add, ok := press["add"].(float64); ok {
+		n := tidy(now + add)
+		if most, ok := press["max"].(float64); ok {
+			n = min(n, most)
+		}
+		to = n
+	} else if take, ok := press["take"].(float64); ok {
+		n := tidy(now - take)
+		if least, ok := press["min"].(float64); ok {
+			n = max(n, least)
+		}
+		to = n
+	} else if press["to"] == "not" {
+		to = !holds(s.props[set])
+	} else {
+		return
+	}
+	content["press"] = map[string]any{"set": set, "to": to}
+}
+
+// tidy gives a number without what adding parts of two leaves behind its sixth digit.
+func tidy(n float64) float64 { return math.Floor(n*1e6+0.5) / 1e6 }
 
 func (x *Expander) look(t *template, s *scope, state string) (map[string]any, error) {
 	out, err := x.css(nil, t.CSS, s)

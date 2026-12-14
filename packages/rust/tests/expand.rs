@@ -7,7 +7,8 @@ fn read(path: &str) -> Value {
 }
 
 fn value(p: &Piece) -> Value {
-    let mut o = Object::from([("piece".into(), p.kind.clone().into()), ("css".into(), p.css.clone().into())]);
+    let mut o =
+        Object::from([("piece".into(), p.kind.clone().into()), ("at".into(), (*p.at).into()), ("css".into(), p.css.clone().into())]);
     let states: Object = [("hover", &p.hover), ("focus", &p.focus)]
         .into_iter()
         .filter(|(_, css)| !css.is_empty())

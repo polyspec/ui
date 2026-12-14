@@ -85,12 +85,10 @@ impl Canvas for Finder {
 
 /// room gives how far what a piece holds can be scrolled in x and y.
 pub fn room(p: &Piece, n: &Node) -> [f64; 2] {
-    let scrolls = match overflow(p) {
-        "auto" => [true, true],
-        "auto hidden" => [true, false],
-        "hidden auto" => [false, true],
-        _ => return [0.0, 0.0],
-    };
+    let scrolls = scrolls(p);
+    if scrolls == [false; 2] {
+        return [0.0; 2];
+    }
     let mut end = [0.0f64; 2];
     reach(p, n, [0.0, 0.0], &mut end);
     for (child, node) in p.children.iter().zip(&n.children) {
@@ -103,6 +101,16 @@ pub fn room(p: &Piece, n: &Node) -> [f64; 2] {
     }
     let [_, _, w, h] = n.place();
     std::array::from_fn(|i| if scrolls[i] { (end[i] - [w, h][i]).max(0.0) } else { 0.0 })
+}
+
+/// scrolls tells whether a piece scrolls in x and in y.
+pub(crate) fn scrolls(p: &Piece) -> [bool; 2] {
+    match overflow(p) {
+        "auto" => [true, true],
+        "auto hidden" => [true, false],
+        "hidden auto" => [false, true],
+        _ => [false; 2],
+    }
 }
 
 fn overflow(p: &Piece) -> &str {

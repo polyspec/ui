@@ -9,7 +9,7 @@ const read = async (name) => (await fetch(name)).json(), components = await read
 const x = new Expander(components, tokens), themes = await read("themes.json"), drawer = new Drawer(document, tokens, { icon: () => ({ box: "0 0 16 16", svg: "" }), themes }, { sans: "ahem", mono: "ahem, monospace" });
 await document.fonts.load("10px ahem", "X");
 const sheet = document.querySelector("style[data-ui]").sheet; let known = 0; // A state is an attribute here, for every rule of the kit.
-const states = () => { for (; known < sheet.cssRules.length; known++) { const text = sheet.cssRules[known].cssText, own = text.replaceAll(":hover", "[data-hover]").replaceAll(":focus-within", "[data-focus]"); if (own !== text) { sheet.deleteRule(known); sheet.insertRule(own, known); } } };
+const states = () => { for (; known < sheet.cssRules.length; known++) { const text = sheet.cssRules[known].cssText, own = text.replaceAll(":hover", "[data-hover]").replaceAll(".ui[data-seen] ", ".ui ").replaceAll(":focus-within", "[data-focus]"); if (own !== text) { sheet.deleteRule(known); sheet.insertRule(own, known); } } };
 const round = (n) => Math.round(n * 100) / 100, look = (el, part) => getComputedStyle(el, part);
 const color = (text) => { const mixed = text.startsWith("color(srgb"), [r, g, b, a = 1] = text.match(/-?[\d.]+(e-?\d+)?/g).map(Number); return [...[r, g, b].map((n) => Math.round(mixed ? n * 255 : n)), round(a)]; };
 /** What Chrome draws for a piece, from the bottom to the top, by the order of CSS: a layer draws what has no z-index first, and then what has one. */

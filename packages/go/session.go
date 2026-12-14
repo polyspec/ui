@@ -1,0 +1,486 @@
+package a2ui
+
+import (
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/polyspec/ui/packages/go/layout"
+)
+
+// A Session is a screen that a person uses: it lays out and draws what the application shows, and what takes an event tells what it did. The host gives it
+// the pointer, the wheel, the keys and the words that its own place of writing holds.
+type Session struct {
+	Dark   bool
+	Themes map[string]Colors // of the application
+
+	x       *Expander
+	measure Measure
+	acts    []Act
+
+	screen        Element
+	width, height float64
+	page          *Piece
+	node          *layout.Node
+	names         map[*Piece]string // a name that a piece keeps from one screen to the next
+	pieces        map[string]*Piece
+	nodes         map[*Piece]*layout.Node
+	over          map[*Piece]*Piece // what holds a piece
+
+	focus  string
+	seen   bool // what takes the keys is shown: a key brought them there, or it is a field
+	opened string
+	open   []layer // the layers now, and what took the keys before each
+	draft  *string // the words of a field of a number while they are written
+	scroll map[string][2]float64
+	hover  []string
+	down   []string
+	away   bool // the press began beside the layer on top, so it only leaves that layer
+	drag   *struct {
+		name  string
+		from  [2]float64
+		value float64
+	}
+}
+
+type layer struct{ at, back string }
+
+// NewSession makes a session without a screen.
+func NewSession(x *Expander, measure Measure) *Session {
+	return &Session{x: x, measure: measure, scroll: map[string][2]float64{}}
+}
+
+// done gives what was done since the last time. The application does it and shows the screen again.
+func (s *Session) done() []Act {
+	acts := s.acts
+	s.acts = nil
+	return acts
+}
+
+// Show lays a screen out in a room. What takes the keys, the words that are being written and the places of scrolling stay.
+func (s *Session) Show(screen Element, width, height float64) error {
+	main, err := s.x.Expand(screen)
+	if err != nil {
+		return err
+	}
+	page := lift(main)
+	s.screen, s.width, s.height = screen, width, height
+	if s.opened != "" {
+		var opener *Piece
+		each(page, func(p *Piece) {
+			if opener == nil && p.At == s.opened && valueOf(p, "press")["open"] != nil {
+				opener = p
+			}
+		})
+		element := find(screen, "", s.opened)
+		if opener == nil || element == nil {
+			s.opened = ""
+		} else {
+			wide := 0.0
+			for p, n := range s.nodes {
+				if p.At == s.opened && p.Content["role"] == "combobox" {
+					wide = n.Width
+				}
+			}
+			list, err := s.x.options(opener, element, wide)
+			if err != nil {
+				return err
+			}
+			page.Children = append(page.Children, list)
+		}
+	}
+	node, err := s.x.Place(page, s.measure)
+	if err != nil {
+		return err
+	}
+	for i, p := range page.Children {
+		if i > 0 && p.CSS["anchor"] != "page" {
+			node.Children[i].Style.Set("left", "0px")
+			node.Children[i].Style.Set("top", "0px")
+		}
+	}
+	layout.Compute(node, width, height)
+	s.page, s.node = page, node
+	if err := s.x.Paint(page, node, s.view(), &finder{}); err != nil {
+		return err
+	}
+	s.names, s.pieces, s.nodes, s.over = map[*Piece]string{}, map[string]*Piece{}, map[*Piece]*layout.Node{}, map[*Piece]*Piece{}
+	count := map[string]int{}
+	var walk func(p *Piece, n *layout.Node)
+	walk = func(p *Piece, n *layout.Node) {
+		name := p.Kind + " " + p.At
+		count[name]++
+		name += " " + strconv.Itoa(count[name])
+		s.names[p], s.pieces[name], s.nodes[p] = name, p, n
+		for i, c := range p.Children {
+			s.over[c] = p
+			walk(c, n.Children[i])
+		}
+	}
+	walk(page, node)
+	for name := range s.scroll {
+		s.move(name, 0, 0)
+	}
+	s.place()
+
+	before, seen := s.focus, s.seen
+	if s.pieces[s.focus] == nil || !takes(s.pieces[s.focus]) {
+		s.focus, s.draft = "", nil
+	}
+	now, gone := layers(page)[1:], ""
+	s.open = slices.DeleteFunc(s.open, func(o layer) bool {
+		left := !slices.ContainsFunc(now, func(p *Piece) bool { return p.At == o.at })
+		if left && gone == "" {
+			gone = o.back
+		}
+		return left
+	})
+	for _, p := range now {
+		if !slices.ContainsFunc(s.open, func(o layer) bool { return o.at == p.At }) {
+			s.open = append(s.open, layer{p.At, before})
+			s.take(first(p), seen)
+		}
+	}
+	if s.focus == "" && gone != "" {
+		s.take(s.pieces[gone], seen)
+	}
+	return nil
+}
+
+func each(p *Piece, do func(*Piece)) {
+	do(p)
+	for _, c := range p.Children {
+		each(c, do)
+	}
+}
+
+func whole(v float64) float64 { return math.Floor(v + 0.5) }
+
+// move scrolls a piece to a whole point, as far as what it holds goes.
+func (s *Session) move(name string, dx, dy float64) bool {
+	p := s.pieces[name]
+	if p == nil {
+		delete(s.scroll, name)
+		return false
+	}
+	was := s.scroll[name]
+	w, h := Room(p, s.nodes[p])
+	now := [2]float64{whole(max(0, min(w, was[0]+dx))), whole(max(0, min(h, was[1]+dy)))}
+	s.scroll[name] = now
+	return now != was
+}
+
+// place puts every layer that has an anchor beside it.
+func (s *Session) place() {
+	for i, p := range s.page.Children[1:] {
+		if name, _ := p.CSS["anchor"].(string); name != "page" {
+			var anchor Box
+			found := false
+			each(s.page, func(a *Piece) {
+				if !found && a.At == name {
+					anchor, found = s.Box(a), true
+				}
+			})
+			n := s.node.Children[i+1]
+			n.X, n.Y = beside(anchor, n.Width, n.Height, s.width, s.height)
+		}
+	}
+}
+
+// Box is where a piece of the page is now.
+func (s *Session) Box(p *Piece) Box {
+	n := s.nodes[p]
+	b := Box{X: n.X, Y: n.Y, W: n.Width, H: n.Height}
+	for p = s.over[p]; p != nil; p = s.over[p] {
+		at := s.scroll[s.names[p]]
+		b.X, b.Y = b.X+s.nodes[p].X-at[0], b.Y+s.nodes[p].Y-at[1]
+	}
+	return b
+}
+
+// Page is what the session shows: the screen, and after it what stands over it.
+func (s *Session) Page() (*Piece, *layout.Node) { return s.page, s.node }
+
+// Focus is the piece that takes the keys, or nil. A host puts its place of writing into the box of a field that has them, with the words of the field.
+func (s *Session) Focus() (p *Piece, words string) {
+	p = s.pieces[s.focus]
+	if p != nil && p.Kind == "field" {
+		words = text(p.Content["text"])
+		if p.Content["text"] == nil {
+			words = ""
+		}
+		if s.draft != nil {
+			words = *s.draft
+		}
+	}
+	return p, words
+}
+
+// Paint draws the page as it is now.
+func (s *Session) Paint(canvas Canvas) error { return s.x.Paint(s.page, s.node, s.view(), canvas) }
+
+func (s *Session) view() *View {
+	in := map[*Piece]bool{}
+	if s.seen {
+		for p := s.pieces[s.focus]; p != nil; p = s.over[p] {
+			in[p] = true
+		}
+	}
+	return &View{
+		Dark: s.Dark, Themes: s.Themes,
+		Hovered: func(p *Piece) bool { return slices.Contains(s.hover, s.names[p]) },
+		Focused: func(p *Piece) bool { return in[p] },
+		Scroll:  func(p *Piece) (x, y float64) { at := s.scroll[s.names[p]]; return at[0], at[1] },
+	}
+}
+
+// hit gives the pieces at a point, the innermost first.
+func (s *Session) hit(x, y float64) []*Piece {
+	if s.page == nil {
+		return nil
+	}
+	path, _ := s.x.Hit(s.page, s.node, s.view(), x, y) // Show found every fault of the page
+	slices.Reverse(path)
+	return path
+}
+
+func (s *Session) called(path []*Piece) []string {
+	out := make([]string, len(path))
+	for i, p := range path {
+		out[i] = s.names[p]
+	}
+	return out
+}
+
+// beside tells whether the pieces at a point are beside the layer on top.
+func (s *Session) beside(path []*Piece) bool {
+	all := layers(s.page)
+	return len(all) > 1 && !slices.Contains(path, all[len(all)-1])
+}
+
+// take gives the keys to a piece, and scrolls until it is seen.
+func (s *Session) take(p *Piece, seen bool) {
+	if p == nil {
+		return
+	}
+	name := s.names[p]
+	s.give(name, seen)
+	s.reveal(p)
+}
+
+// reveal scrolls until a piece is seen.
+func (s *Session) reveal(p *Piece) {
+	for holder := s.over[p]; holder != nil; holder = s.over[holder] {
+		if across, down := scrolls(holder); across || down {
+			a, b := s.Box(p), s.Box(holder)
+			s.move(s.names[holder], reveal(a.X, a.W, b.X, b.W), reveal(a.Y, a.H, b.Y, b.H))
+		}
+	}
+	s.place()
+}
+
+// give moves the keys. A field of a number writes when they leave it, and shows its value again when its words are none.
+func (s *Session) give(name string, seen bool) {
+	if name != s.focus {
+		s.commit()
+	}
+	s.focus = name
+	s.seen = name != "" && (seen || s.pieces[name] != nil && s.pieces[name].Kind == "field")
+}
+
+func (s *Session) commit() {
+	p, draft := s.pieces[s.focus], s.draft
+	s.draft = nil
+	if p != nil && draft != nil {
+		if act := written(p, *draft); act != nil {
+			s.acts = append(s.acts, *act)
+		}
+	}
+}
+
+// Down is a press of the pointer, Move its way and Up its end. A press counts where it ends on the piece on which it began. One beside the
+// layer on top leaves that layer.
+func (s *Session) Down(x, y float64) []Act {
+	s.begin(x, y)
+	return s.done()
+}
+
+func (s *Session) begin(x, y float64) {
+	path := s.hit(x, y)
+	s.down = s.called(path)
+	if s.away = s.beside(path); s.away {
+		all := layers(s.page)
+		s.leave(actionOf(all[len(all)-1], "escape"))
+		return
+	}
+	if i := slices.IndexFunc(path, func(p *Piece) bool { return takes(p) || p.Content["disabled"] == true }); i >= 0 && path[i].Content["drag"] != nil {
+		s.drag = &struct {
+			name  string
+			from  [2]float64
+			value float64
+		}{s.names[path[i]], [2]float64{x, y}, numberOr(valueOf(path[i], "drag")["value"], 0)}
+		s.pull(x, y)
+	}
+	i := slices.IndexFunc(s.down, func(name string) bool { p := s.pieces[name]; return p != nil && takes(p) })
+	if i < 0 {
+		s.give("", false)
+		return
+	}
+	s.give(s.down[i], s.seen && s.focus == s.down[i])
+}
+
+func (s *Session) pull(x, y float64) {
+	p := s.pieces[s.drag.name]
+	if p == nil || valueOf(p, "drag") == nil {
+		return
+	}
+	box, knob := s.Box(p), 0.0
+	if n := s.nodes[p]; len(n.Children) > 1 {
+		knob = n.Children[1].Width
+	}
+	if act := dragged(p, box.X, box.W, knob, s.drag.from, [2]float64{x, y}, s.drag.value); act != nil {
+		s.acts = append(s.acts, *act)
+	}
+}
+
+func (s *Session) Move(x, y float64) []Act {
+	if s.drag != nil {
+		s.pull(x, y)
+	}
+	s.hover = s.called(s.hit(x, y))
+	return s.done()
+}
+
+func (s *Session) Up(x, y float64) []Act {
+	s.end(x, y)
+	return s.done()
+}
+
+func (s *Session) end(x, y float64) {
+	if s.drag != nil {
+		s.drag = nil
+		return
+	}
+	if s.away {
+		return
+	}
+	path := s.hit(x, y)
+	for _, p := range path {
+		if slices.Contains(s.down, s.names[p]) && (takes(p) || p.Content["disabled"] == true) {
+			s.run(pressed(p))
+			return
+		}
+	}
+}
+
+func (s *Session) close() {
+	s.opened = ""
+	s.Show(s.screen, s.width, s.height)
+}
+
+func (s *Session) leave(act *Act) {
+	if s.opened != "" {
+		s.close()
+	} else if act != nil {
+		s.acts = append(s.acts, *act)
+	}
+}
+
+func (s *Session) run(did keyed) {
+	if did.focus != nil {
+		s.take(did.focus, true)
+	}
+	switch {
+	case did.leave:
+		s.leave(did.act)
+	case did.open != nil:
+		s.opened = did.open.At
+		s.Show(s.screen, s.width, s.height)
+	case did.act != nil:
+		if s.opened != "" {
+			s.close()
+		}
+		s.acts = append(s.acts, *did.act)
+	}
+}
+
+// Wheel scrolls the innermost piece at the pointer that can go on in that direction.
+func (s *Session) Wheel(x, y, dx, dy float64) {
+	for _, by := range [][2]float64{{dx, 0}, {0, dy}} {
+		for _, p := range s.hit(x, y) {
+			if across, down := scrolls(p); (by[0] != 0 && across || by[1] != 0 && down) && s.move(s.names[p], by[0], by[1]) {
+				break
+			}
+		}
+	}
+	s.place()
+}
+
+// Key is a key by its name on the web: Tab, Enter, Escape, ArrowDown, Home or " ". It tells whether the key was one of the kit. Another one
+// belongs to the place of writing, to a view or to the application.
+func (s *Session) Key(key string, shift bool) ([]Act, bool) {
+	known := s.key(key, shift)
+	return s.done(), known
+}
+
+func (s *Session) key(key string, shift bool) bool {
+	if s.page == nil {
+		return false
+	}
+	if p := s.pieces[s.focus]; key == "Enter" && p != nil && p.Kind == "field" {
+		s.commit()
+	}
+	did, known := keyOf(s.page, s.pieces[s.focus], key, shift)
+	if s.focus != "" {
+		s.seen = true
+	}
+	if known {
+		s.run(did)
+		return true
+	}
+	if p := s.pieces[s.focus]; p != nil && p.Kind == "field" && !strings.HasPrefix(key, "Page") {
+		return false
+	}
+	return s.wander(key)
+}
+
+// wander scrolls by a key what holds the piece with the keys, or else the last place of a press.
+func (s *Session) wander(key string) bool {
+	here := s.down
+	if p := s.pieces[s.focus]; p != nil {
+		here = nil
+		for ; p != nil; p = s.over[p] {
+			here = append(here, s.names[p])
+		}
+	}
+	for _, name := range here {
+		p := s.pieces[name]
+		if p == nil {
+			continue
+		}
+		across, down := scrolls(p)
+		x, y := steps(key, s.nodes[p].Height)
+		if (x != 0 && across || y != 0 && down) && s.move(name, x, y) {
+			s.place()
+			return true
+		}
+	}
+	return false
+}
+
+// Write gives the words of the field that has the keys, at every change.
+func (s *Session) Write(words string) []Act {
+	p := s.pieces[s.focus]
+	if p == nil || p.Kind != "field" {
+		return nil
+	}
+	s.reveal(p)
+	if valueOf(p, "number") != nil {
+		s.draft = &words
+		return nil
+	}
+	set, _ := p.Content["set"].(string)
+	s.acts = append(s.acts, Act{At: p.At, Set: set, To: words})
+	return s.done()
+}

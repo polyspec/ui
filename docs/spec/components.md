@@ -67,8 +67,11 @@ measures them. `tests/pieces/boxes.json` holds the boxes that Chrome gives to th
 ## Behavior
 
 `role`, `label` and `checked` tell assistive tools what a piece is. `press` runs an `action`, or sets a property: `"to": "not"` turns it, `"add"`
-and `"take"` change it by a step up to `max` or down to `min`, any other `to` is written. `open` shows the options of a property to take one. `drag`
-sets the value by its place. A field writes the property that `set` names.
+and `"take"` change it by a step up to `max` or down to `min`, any other `to` is written. The piece has the value that a press will write, so a host only
+writes it. `open` shows the options of a property to take one. `drag` sets the value by its place, or with an `axis` by points. A field writes the property
+that `set` names, with `number` only a number within its ends, and `enter` runs an action. `escape` is what leaving a layer does. A piece of a component
+that is `disabled` has none of these, but `disabled`. `anchor` is the element beside which a layer stands, or `page` for all of it. What a person does with
+these is in [behavior](behavior.md).
 
 ## Rules
 

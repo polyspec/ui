@@ -200,6 +200,12 @@ impl Node {
         self.place.get()
     }
 
+    /// stand moves the box to another place in the one that holds it.
+    pub(crate) fn stand(&self, x: f64, y: f64) {
+        let [_, _, w, h] = self.place.get();
+        self.place.set([x, y, w, h]);
+    }
+
     /// inputs counts the different questions that the node has answered.
     pub fn inputs(&self) -> usize {
         self.known.borrow().len()

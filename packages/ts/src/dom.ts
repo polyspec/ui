@@ -17,7 +17,7 @@ const px = (v: Value) => (typeof v === "number" ? `${v}px` : String(v));
 export class Drawer {
   readonly document: Document; readonly tokens: Tokens; readonly host: Host;
   private readonly sheet: CSSStyleSheet; private readonly classes = new Map<string, string>();
-  private readonly prefix: string;
+  private readonly prefix: string; private readonly pieces = new WeakMap<object, Piece>();
   private readonly fonts: { readonly [family: string]: string };
 
   constructor(document: Document, tokens: Tokens, host: Host, fonts: { readonly sans: string; readonly mono: string }) {
@@ -30,14 +30,49 @@ export class Drawer {
     this.rule(".ui{user-select:none;-webkit-user-select:none}"); this.rule(".ui *,.ui{box-sizing:border-box;margin:0}"); this.rule(".ui ::placeholder{color:var(--ui-muted);opacity:1}"); this.rule("@keyframes ui-turn{to{transform:rotate(1turn)}}");
   }
 
+  /** The element of a piece with all that it holds. */
   draw(piece: Piece): HTMLElement {
-    const content = (piece.content ?? {}) as Read, el = this.element(piece, content);
-    el.className = this.className(piece); el.dataset["piece"] = piece.piece; if (piece.css["position"] === "absolute") el.dataset["over"] = "";
-    if (piece.css["theme"]) { const name = String(piece.css["theme"]); if (!this.host.themes?.[name]) throw new Error(`the application has no theme ${name}`); el.dataset["themeOf"] = name; }
+    const el = this.element(piece, (piece.content ?? {}) as Read); this.dress(el, piece);
     for (const child of piece.children ?? []) el.append(this.draw(child));
-    for (const [name, attribute] of [["role", "role"], ["label", "aria-label"], ["checked", content["role"] === "tab" ? "aria-selected" : "aria-checked"]] as const) if (content[name] !== undefined && (name !== "label" || content["role"])) el.setAttribute(attribute, String(content[name]));
-    if (content["press"] || content["drag"]) { el.tabIndex = 0; el.dataset["press"] = JSON.stringify(content["press"] ?? content["drag"]); }
     return el;
+  }
+
+  /** Makes the element of a piece the one of the next piece, and keeps all that can stay: what takes the keys, a selection and a place of scrolling. */
+  change(el: HTMLElement, piece: Piece): HTMLElement {
+    const was = this.pieces.get(el); if (!was) throw new Error("the element is of no piece");
+    const many = (p: Piece) => p.piece === "field" && Number(p.content?.["rows"] ?? 1) > 1 && !p.content?.["secret"], same = was.piece === piece.piece && was.at === piece.at && many(was) === many(piece) && (piece.piece === "box" || piece.piece === "field" || JSON.stringify(was.content) === JSON.stringify(piece.content));
+    if (!same) { const next = this.draw(piece); el.replaceWith(next); return next; }
+    if (piece.piece === "field") this.write(el as HTMLInputElement, (piece.content ?? {}) as Read);
+    this.dress(el, piece);
+    if (piece.piece !== "box") return el;
+    const old = [...el.children] as HTMLElement[]; let at: Element | null = el.firstElementChild;
+    for (const child of piece.children ?? []) {
+      const i = old.findIndex((o) => { const p = this.pieces.get(o); return p?.at === child.at && p.piece === child.piece; }), [found] = i < 0 ? [] : old.splice(i, 1);
+      if (!found) { el.insertBefore(this.draw(child), at); continue; }
+      while (at && at !== found && !old.includes(at as HTMLElement)) at = at.nextElementSibling;
+      if (at === found) at = at.nextElementSibling; else el.insertBefore(found, at);
+      this.change(found, child);
+    }
+    for (const gone of old) gone.remove();
+    return el;
+  }
+
+  /** The piece that an element was drawn for. */
+  piece(el: Element | null): Piece | undefined { return el ? this.pieces.get(el) : undefined; }
+
+  private dress(el: HTMLElement, piece: Piece) {
+    const content = (piece.content ?? {}) as Read, put = (name: string, v: Value) => { if (v === undefined) el.removeAttribute(name); else if (el.getAttribute(name) !== String(v)) el.setAttribute(name, String(v)); };
+    this.pieces.set(el, piece); put("class", this.className(piece)); put("data-piece", piece.piece); put("data-over", piece.css["position"] === "absolute" ? "" : undefined);
+    const theme = piece.css["theme"] ? String(piece.css["theme"]) : undefined; if (theme && !this.host.themes?.[theme]) throw new Error(`the application has no theme ${theme}`); put("data-theme-of", theme);
+    const role = content["role"], label = role || piece.piece === "field" ? content["label"] ?? (piece.piece === "field" ? content["name"] : undefined) : undefined, chosen = role === "tab" || role === "option";
+    put("role", role); put("aria-label", label); put("aria-selected", chosen ? content["checked"] : undefined); put("aria-checked", chosen ? undefined : content["checked"]); put("aria-disabled", content["disabled"]);
+    if (piece.piece === "field") { (el as HTMLInputElement).disabled = content["disabled"] === true; return; }
+    put("tabindex", content["press"] || content["drag"] ? 0 : undefined);
+  }
+
+  private write(el: HTMLInputElement, content: Read) {
+    const text = content["text"] === undefined ? "" : String(content["text"]); if (el.value !== text) el.value = text;
+    el.placeholder = String(content["placeholder"] ?? "");
   }
 
   private element(piece: Piece, content: Read): HTMLElement {
@@ -51,8 +86,8 @@ export class Drawer {
       case "field": {
         const many = typeof content["rows"] === "number" && content["rows"] > 1 && !content["secret"], // only a field of one line hides its letters
           el = make(many ? "textarea" : "input") as HTMLInputElement & HTMLTextAreaElement;
-        el.value = content["text"] === undefined ? "" : String(content["text"]); el.placeholder = String(content["placeholder"] ?? ""); if (many) el.rows = content["rows"] as number; else { el.type = content["secret"] ? "password" : "text"; el.size = 1; }
-        if (content["name"]) el.setAttribute("aria-label", String(content["name"])); return el;
+        this.write(el, content); if (many) el.rows = content["rows"] as number; else { el.type = content["secret"] ? "password" : "text"; el.size = 1; }
+        return el;
       }
       case "image": { const el = make("div"), img = make("img") as HTMLImageElement; img.src = String(content["image"] ?? ""); img.alt = String(content["label"] ?? ""); img.style.cssText = "position:absolute;width:100%;height:100%;object-fit:contain;border-radius:inherit"; el.append(img); return el; }
       case "view": { const el = make("div"); this.host.view?.(String(content["view"] ?? ""), el); return el; }
@@ -66,7 +101,7 @@ export class Drawer {
     const key = JSON.stringify([piece.piece, piece.css, piece.states]); let name = this.classes.get(key);
     if (!name) {
       name = `${this.prefix}${this.classes.size.toString(36)}`; this.classes.set(key, name); const base = `.ui .${name}`;
-      for (const [suffix, css] of [["", piece.css], [":hover", piece.states?.hover], [":focus-within", piece.states?.focus]] as const) if (css) this.rules(base, suffix, css, piece, suffix === "");
+      for (const [suffix, css] of [["", piece.css], [":hover", piece.states?.hover], [":focus-within", piece.states?.focus]] as const) if (css) this.rules(css === piece.states?.focus ? `.ui[data-seen] .${name}` : base, suffix, css, piece, suffix === "");
     }
     return name;
   }

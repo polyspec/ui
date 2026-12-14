@@ -1,12 +1,15 @@
 import type { Component, Components, Css, Element, Piece, Template, Tokens, Value, When } from "./contract.ts";
 
 type Item = { readonly [part: string]: Value };
-type Scope = { readonly name: string; readonly component: Component; readonly props: { readonly [name: string]: unknown }; readonly item?: Item };
+type Scope = { readonly name: string; readonly component: Component; readonly props: { readonly [name: string]: unknown }; readonly item?: Item; readonly at: string };
 const STATES = ["hover", "focus"] as const;
 /** The content of a piece, without what decides about the piece itself. */
-const CONTENT = ["text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "press", "drag"];
+const CONTENT = ["text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "press", "drag", "number", "enter", "escape"];
 
 const holds = (v: unknown): boolean => v !== undefined && v !== null && v !== false && v !== "" && !(Array.isArray(v) && v.length === 0);
+
+/** A number without what adding parts of two leaves behind its sixth digit. */
+export const tidy = (n: number): number => Math.floor(n * 1e6 + 0.5) / 1e6;
 
 /** Turns the elements of a screen into pieces. It reads only its input, so equal input gives equal pieces. */
 export class Expander {
@@ -14,7 +17,9 @@ export class Expander {
   readonly tokens: Tokens;
   constructor(components: Components, tokens: Tokens) { this.components = components; this.tokens = tokens; }
 
-  expand(element: Element): Piece {
+  /** The piece of an element. `at` is the place of the element in the screen: its `id`, or the way to it from the one that holds it. */
+  expand(element: Element, at = ""): Piece {
+    at = element.id ?? at;
     const component = this.components[element.component];
     if (!component) throw new Error(`no component ${element.component}`);
     const props: { [name: string]: unknown } = {};
@@ -26,7 +31,7 @@ export class Expander {
       if (p.values && !p.values.includes(v as string)) throw new Error(`${element.component}.${name} is not one of ${p.values.join(", ")}: ${String(v)}`);
       props[name] = v;
     }
-    const [piece] = this.pieces(component.root, { name: element.component, component, props });
+    const [piece] = this.pieces(component.root, { name: element.component, component, props, at });
     if (!piece) throw new Error(`${element.component} shows nothing`);
     if (element.weight) Object.assign(piece.css, { flexGrow: element.weight, flexBasis: 0, minWidth: 0 });
     return piece;
@@ -41,9 +46,9 @@ export class Expander {
     if (node.piece === "slot") {
       const given = scope.props[node.slot ?? ""]; const list = given === undefined || given === null ? [] : Array.isArray(given) ? given as Element[] : [given as Element];
       const css = this.css(node.css ?? {}, scope);
-      return list.map((element) => { const piece = this.expand(element); Object.assign(piece.css, css); return piece; });
+      return list.map((element, i) => { const piece = this.expand(element, `${scope.at}/${node.slot}${Array.isArray(given) ? `/${i}` : ""}`); Object.assign(piece.css, css); return piece; });
     }
-    const piece: Piece = { piece: node.piece, css: this.look(node, scope) };
+    const piece: Piece = { piece: node.piece, at: scope.at, css: this.look(node, scope) };
     const states: NonNullable<Piece["states"]> = {};
     for (const state of STATES) {
       const other = this.look(node, scope, state); const changed = Object.entries(other).filter(([word, v]) => JSON.stringify(v) !== JSON.stringify(piece.css[word]));
@@ -52,10 +57,24 @@ export class Expander {
     if (Object.keys(states).length) piece.states = states;
     const content: { [name: string]: Value } = {};
     for (const name of CONTENT) if (node[name] !== undefined) { const v = this.content(node[name] as Value, scope); if (holds(v) || v === false || v === 0) content[name] = v; }
-    if (Object.keys(content).length) piece.content = content;
+    this.behave(content, scope); if (Object.keys(content).length) piece.content = content;
     const children = (node.children ?? []).flatMap((child) => this.pieces(child, scope));
     if (children.length) piece.children = children;
     return [piece];
+  }
+
+  /** Reads what a press writes, so a host only writes it. What is disabled takes nothing. */
+  private behave(content: { [name: string]: Value }, scope: Scope) {
+    if (scope.props["disabled"] === true && ["press", "drag", "set"].some((name) => content[name] !== undefined)) {
+      for (const name of ["press", "drag", "set", "enter"]) delete content[name];
+      content["disabled"] = true;
+    }
+    const press = content["press"] as { readonly [key: string]: Value } | undefined, set = press?.["set"];
+    if (!press || set === undefined || press["open"] !== undefined) return;
+    const now = scope.props[set as string], n = typeof now === "number" ? now : 0, { add, take, min, max, to } = press as { readonly [key: string]: number };
+    if (add !== undefined) content["press"] = { set, to: Math.min(tidy(n + add), max ?? Infinity) };
+    else if (take !== undefined) content["press"] = { set, to: Math.max(tidy(n - take), min ?? -Infinity) };
+    else if ((to as Value) === "not") content["press"] = { set, to: !holds(now) };
   }
 
   private look(node: Template, scope: Scope, state?: string) {

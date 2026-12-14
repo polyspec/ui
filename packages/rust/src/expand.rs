@@ -9,6 +9,8 @@ use crate::value::{Object, Value};
 #[derive(Clone, Debug, Default)]
 pub struct Piece {
     pub kind: Rc<str>,
+    /// The element that the piece is of: its `id`, or the way to it from the one that holds it, such as `/children/0`.
+    pub at: Rc<str>,
     pub css: Object,
     /// What changes while the pointer is over the piece.
     pub hover: Object,
@@ -46,8 +48,26 @@ struct Recipe {
 }
 
 /// The content of a piece, without what decides about the piece itself.
-const CONTENT: [&str; 15] =
-    ["text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "press", "drag"];
+const CONTENT: [&str; 18] = [
+    "text",
+    "runs",
+    "icon",
+    "image",
+    "view",
+    "placeholder",
+    "name",
+    "rows",
+    "secret",
+    "set",
+    "role",
+    "label",
+    "checked",
+    "press",
+    "drag",
+    "number",
+    "enter",
+    "escape",
+];
 
 /// wrong is the error of an element or a contract that the kit does not know.
 pub(crate) fn wrong<T>(message: impl Into<String>) -> Result<T, Error> {
@@ -87,6 +107,7 @@ pub struct Expander {
 
 struct Scope<'a> {
     name: &'a str,
+    at: &'a Rc<str>,
     props: &'a Object,
     item: Option<&'a Object>,
 }
@@ -129,6 +150,34 @@ pub(crate) fn holds(v: &Value) -> bool {
 
 pub(crate) fn text(v: &Value) -> Rc<str> {
     v.as_text().cloned().unwrap_or_else(|| v.to_string().into())
+}
+
+/// behave reads what a press writes, so a host only writes it. What is disabled takes nothing.
+fn behave(content: &mut Object, s: &Scope) {
+    if *s.prop("disabled") == Value::Bool(true) && ["press", "drag", "set"].iter().any(|name| content.contains_key(*name)) {
+        content.retain(|name, _| !matches!(&**name, "press" | "drag" | "set" | "enter"));
+        content.insert("disabled".into(), true.into());
+    }
+    let Some(press) = content.get("press") else { return };
+    let set = press.get("set").clone();
+    let (Some(name), true) = (set.as_text(), press.get("open").is_null()) else { return };
+    let now = s.prop(name).as_number().unwrap_or(0.0);
+    let number = |name: &str| press.get(name).as_number();
+    let to: Value = if let Some(add) = number("add") {
+        tidy(now + add).min(number("max").unwrap_or(f64::INFINITY)).into()
+    } else if let Some(take) = number("take") {
+        tidy(now - take).max(number("min").unwrap_or(f64::NEG_INFINITY)).into()
+    } else if *press.get("to") == "not".into() {
+        (!holds(s.prop(name))).into()
+    } else {
+        return;
+    };
+    content.insert("press".into(), [("set", set), ("to", to)].into());
+}
+
+/// tidy gives a number without what adding parts of two leaves behind its sixth digit.
+pub(crate) fn tidy(n: f64) -> f64 {
+    (n * 1e6 + 0.5).floor() / 1e6
 }
 
 impl Expander {
@@ -175,6 +224,11 @@ impl Expander {
 
     /// expand turns one element into a piece: {"component": "Text", "props": {"text": "a"}, "weight": 1}. A property of components holds elements.
     pub fn expand(&self, element: &Value) -> Result<Rc<Piece>, Error> {
+        self.expand_at(element, "".into())
+    }
+
+    pub(crate) fn expand_at(&self, element: &Value, at: Rc<str>) -> Result<Rc<Piece>, Error> {
+        let at = element.get("id").as_text().cloned().unwrap_or(at);
         let name = element.word("component");
         let Some(c) = self.components.get(name) else { return wrong(format!("no component {name}")) };
         let mut props: Object = c.props.iter().map(|p| (p.name.clone(), p.default.clone())).collect();
@@ -191,7 +245,7 @@ impl Expander {
             }
         }
         let mut out = Vec::new();
-        deep(|| self.pieces(&c.root, &Scope { name, props: &props, item: None }, &mut out))?;
+        deep(|| self.pieces(&c.root, &Scope { name, at: &at, props: &props, item: None }, &mut out))?;
         if out.is_empty() {
             return wrong(format!("{name} shows nothing"));
         }
@@ -225,8 +279,10 @@ impl Expander {
             let one = std::slice::from_ref(given);
             let mut css = Object::new();
             self.css(&mut css, &t.css, s)?;
-            for element in if given.is_null() { &[] } else { given.as_list().map_or(one, |l| l) } {
-                let mut piece = self.expand(element)?;
+            let many = given.as_list().is_some();
+            for (i, element) in if given.is_null() { &[] } else { given.as_list().map_or(one, |l| l) }.iter().enumerate() {
+                let at = if many { format!("{}/{}/{i}", s.at, t.slot) } else { format!("{}/{}", s.at, t.slot) };
+                let mut piece = self.expand_at(element, at.into())?;
                 Rc::make_mut(&mut piece).css.extend(css.iter().map(|(k, v)| (k.clone(), v.clone())));
                 out.push(piece);
             }
@@ -238,13 +294,15 @@ impl Expander {
             other.retain(|word, v| css.get(word) != Some(v));
             Ok(other)
         };
-        let mut piece = Piece { kind: t.piece.clone(), hover: state("hover")?, focus: state("focus")?, ..Piece::default() };
+        let mut piece =
+            Piece { kind: t.piece.clone(), at: s.at.clone(), hover: state("hover")?, focus: state("focus")?, ..Piece::default() };
         for (name, source) in &t.content {
             let v = self.content(source, s)?;
             if holds(&v) || matches!(v, Value::Bool(false)) {
                 piece.content.insert(name.clone(), v);
             }
         }
+        behave(&mut piece.content, s);
         for child in &t.children {
             self.pieces(child, s, &mut piece.children)?;
         }

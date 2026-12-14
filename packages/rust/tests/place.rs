@@ -3,43 +3,11 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+mod common;
+
+use common::{read, squares};
 use polyspec_ui::layout::{Length, Node, Style, Unit, compute};
-use polyspec_ui::{Canvas, Color, Colors, Expander, Measure, Piece, Place, SHADOW, Value, View, Words, room};
-
-fn read(path: &str) -> Value {
-    Value::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
-}
-
-/// squares measures the test font. A line breaks at a zero width space, and within a word that is wider than the line.
-fn squares() -> Measure {
-    Rc::new(|of: &Words, width| {
-        let (size, line) = (of.size, of.line);
-        let words: String = of.runs.iter().map(|r| r.text.as_str()).collect();
-        let nowrap = &*of.space == "nowrap";
-        let room = if nowrap { f64::INFINITY } else { width + 1.0 / 64.0 };
-        let (mut lines, mut at, mut longest) = (0.0, 0.0, 0f64);
-        for (i, word) in words.split('\u{200b}').enumerate() {
-            if i > 0 && room < size {
-                lines += 1.0; // the space of no width has its own line where not even a letter fits
-            }
-            let mut w = size * word.chars().count() as f64;
-            if w == 0.0 {
-                continue;
-            }
-            if lines == 0.0 || at + w > room {
-                (lines, at) = (lines + 1.0, 0.0);
-            }
-            let fit = (room / size).floor().max(1.0) * size;
-            if w > fit {
-                let more = (w / fit).ceil() - 1.0;
-                (lines, longest, w) = (lines + more, longest.max(fit), w - more * fit);
-            }
-            at += w;
-            longest = longest.max(at);
-        }
-        (longest, lines * line, line)
-    })
-}
+use polyspec_ui::{Canvas, Color, Colors, Expander, Piece, Place, SHADOW, Value, View, Words, room};
 
 fn walk(p: &Piece, n: &Node, at: [f64; 2], want: &mut impl Iterator<Item = [f64; 4]>, bad: &mut Vec<String>) -> usize {
     let [x, y, w, h] = n.place();
