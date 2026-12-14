@@ -119,8 +119,7 @@ export class Drawer {
     for (const [word, v] of Object.entries(css)) switch (word) {
       case "display": break;
       case "textStyle": { const [size, line] = this.tokens.text[String(v)] ?? []; own.push(`font-size:${size}px`, `line-height:${line}px`); if (piece.piece !== "box") {
-          // The baseline is half a capital letter under the middle, at the half point over it: small letters reach less high, so over is nearer to the middle of a text.
-          const baseline = `round(down,(${line}px + 1cap) / 2,0.5px)`; own.push("text-box:trim-both cap alphabetic", `${piece.piece === "field" && !((piece.content?.["rows"] as number) > 1) ? "height" : "min-height"}:${line}px`, `padding-block:calc(${baseline} - 1cap) calc(${line}px - ${baseline})`);
+          own.push(`${piece.piece === "field" && !((piece.content?.["rows"] as number) > 1) ? "height" : "min-height"}:${line}px`, "padding-block:0");
         } if (!("fontFamily" in css)) own.push(`font-family:${this.fonts["sans"]}`); break; }
       case "fontFamily": own.push(`font-family:${this.fonts[String(v)]}`); break;
       case "fontWeight": own.push(`font-weight:${this.tokens.weight[String(v)]}`); break;

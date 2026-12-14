@@ -8,9 +8,8 @@
   nothing.
 - **Middle.** The middle is the exact middle, and nothing is moved away from it. Every size is a multiple of 2, so the middle is at a whole point. It may
   be between two steps of the grid: the grid holds for sizes, padding and gaps.
-- **Letters.** The empty room that a font puts over and under its letters counts for nothing. The baseline is `(line height + cap height) / 2` under the
-  top of its line, rounded down to half a point. So capital letters are in the middle, small letters a little lower and syllable blocks a little higher,
-  and the mean of the three is the middle to half a point in every font. No piece is moved by a number.
+- **Letters.** A text is a box as high as its lines, and `align-items: center` puts that box in the middle. Where the letters are in their line is
+  up to the font, as in CSS. Nothing is calculated about it.
 - **Shares.** When boxes share the room of a row, a column or a grid, each share is rounded down to the grid, and what is left stays at the end. The
   room between boxes that are spread to both ends is such a share.
 - **Space.** Padding and gap are one family and take their values from `space`. There is no margin: a component does not push its neighbours. The
