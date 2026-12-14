@@ -6,3 +6,4 @@
 - The repository has principles, a plan and checks that run at every commit. (T1.1)
 - The tokens are one contract: grid, space, text steps, corners, sizes and colors. (T1.2)
 - The general components are data, and a test refuses every value outside the tokens. (T1.3)
+- The web package turns components into pieces and draws them with one function. (T1.4)

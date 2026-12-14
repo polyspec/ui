@@ -75,21 +75,27 @@
     "props": {"axis": {"type": "choice", "values": ["horizontal", "vertical"], "default": "horizontal"}, "label": {"type": "text"}},
     "root": {
       "piece": "box",
-      "css": {"alignSelf": "stretch", "alignItems": "center", "gap": 8, "minHeight": 2, "minWidth": 2},
+      "css": {"alignSelf": "stretch", "alignItems": "center", "gap": 8, "minHeight": 4, "minWidth": 4},
       "children": [
         {
           "piece": "box",
-          "css": {"flexGrow": 1, "height": 2, "borderColor": "line", "borderWidth": [1, 0, 0, 0]},
+          "css": {"flexGrow": 1, "height": 4},
+          "children": [
+            {
+              "piece": "box",
+              "css": {"height": 2, "flexGrow": 1, "borderColor": "line", "borderWidth": [0, 0, 1, 0]},
+              "variants": [
+                {
+                  "when": {"axis": "vertical"},
+                  "css": {"height": "auto", "width": 2, "flexGrow": 0, "borderWidth": [0, 1, 0, 0]}
+                }
+              ]
+            }
+          ],
           "variants": [
             {
               "when": {"axis": "vertical"},
-              "css": {
-                "height": "auto",
-                "alignSelf": "stretch",
-                "width": 2,
-                "flexGrow": 0,
-                "borderWidth": [0, 0, 0, 1]
-              }
+              "css": {"flexGrow": 0, "height": "auto", "width": 4, "alignSelf": "stretch", "alignItems": "stretch"}
             }
           ]
         },
@@ -101,7 +107,8 @@
         },
         {
           "piece": "box",
-          "css": {"flexGrow": 1, "height": 2, "borderColor": "line", "borderWidth": [1, 0, 0, 0]},
+          "css": {"flexGrow": 1, "height": 4},
+          "children": [{"piece": "box", "css": {"height": 2, "flexGrow": 1, "borderColor": "line", "borderWidth": [0, 0, 1, 0]}}],
           "when": {"label": true}
         }
       ]
@@ -236,7 +243,6 @@
         "height": 28,
         "flexShrink": 0,
         "alignItems": "center",
-        "justifyContent": "center",
         "borderRadius": "medium",
         "background": {"hue": {"prop": "seed"}}
       },
@@ -244,7 +250,14 @@
         {
           "piece": "text",
           "text": {"prop": "text"},
-          "css": {"textStyle": "body", "fontWeight": "strong", "color": "onHue", "whiteSpace": "nowrap"}
+          "css": {
+            "textStyle": "body",
+            "fontWeight": "strong",
+            "color": "onHue",
+            "whiteSpace": "nowrap",
+            "flexGrow": 1,
+            "textAlign": "center"
+          }
         }
       ]
     }
@@ -607,7 +620,7 @@
         "borderColor": "edge",
         "borderWidth": [1, 1, 1, 1],
         "borderRadius": "medium",
-        "minWidth": 0
+        "minWidth": 96
       },
       "variants": [
         {"when": {"invalid": true}, "css": {"borderColor": "danger"}},
@@ -662,7 +675,7 @@
         "borderColor": "edge",
         "borderWidth": [1, 1, 1, 1],
         "borderRadius": "medium",
-        "minWidth": 0
+        "minWidth": 160
       },
       "variants": [
         {"when": {"invalid": true}, "css": {"borderColor": "danger"}},
@@ -1042,7 +1055,7 @@
       "children": [
         {
           "piece": "box",
-          "css": {"flexDirection": "column", "alignItems": "stretch", "gap": 2, "flexGrow": 1, "flexBasis": 0, "minWidth": 0},
+          "css": {"flexDirection": "column", "alignItems": "stretch", "flexGrow": 1, "flexBasis": 0, "minWidth": 0},
           "variants": [{"when": {"wide": true}, "css": {"flexGrow": 0, "flexBasis": "auto"}}],
           "children": [
             {

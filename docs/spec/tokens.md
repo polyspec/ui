@@ -6,6 +6,10 @@
 
 - **Grid.** Widths, heights and places are multiples of `unit`, 2 points. A line is 1 point. It is drawn over its box and takes no room, so it moves
   nothing.
+- **Middle.** The height of every line of text, icon and control is a multiple of 4, so one stands in the middle of another on the grid. Words in the
+  middle of a wider box fill the box and are aligned inside it.
+- **Shares.** When boxes share the room of a row, a column or a grid, each share is rounded down to the grid, and what is left stays at the end. The
+  room between boxes that are spread to both ends is such a share.
 - **Space.** Padding and gap are one family and take their values from `space`. There is no margin: a component does not push its neighbours. The
   component that holds others gives the room between them.
 - **Text.** A step of `text` is a size together with the height of its line. A text of one line takes a width on the grid: its measured width, rounded up.

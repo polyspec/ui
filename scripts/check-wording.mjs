@@ -15,7 +15,8 @@ const RULES = [
   ["conversation", /\b(?:as (?:you|the (?:user|owner)) (?:asked|said|wanted|requested)|(?:the )?(?:user|owner|boss|client) (?:asked|said|wants|wanted|approved|decided|requested)|approved by|requested by|as discussed|per your)\b/i],
   ["honorific", /선배|사장님|대표님|팀장님|말씀하신|요청하신|지시하신|승인받/],
   ["private path", /\/Users\/[^\s/]+\/|\/private\/tmp\/|\/home\/[a-z][^\s/]*\//],
-  ["foreign item", /(?<![\w.#])#?(?:[A-SU-Z]{1,2}\d{1,4}(?:\.\d+)+(?:-\d+)?)\b/],
+  // An item of another list: a letter and a number after # or (, or with three digits. A path of an svg such as M3.5 is none.
+  ["foreign item", /[#(][A-SU-Z]{1,2}-?\d+(?:\.\d+)*(?:-\d+)*\b|\b[A-SU-Z]{1,2}\d{3,}\.\d+/],
 ];
 const own = names(); if (own.length) RULES.push(["name", new RegExp(own.map(escape).join("|"), "i")]);
 

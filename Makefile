@@ -2,7 +2,7 @@
 KIT_VERSION := v0.0.124
 KIT := var/node_modules/@polyspec/kit/dist
 
-.PHONY: test-contract install hooks check docs-check wording-check test test-go test-rust
+.PHONY: test-contract test-ts install hooks check docs-check wording-check test test-go test-rust
 install: ## Download the shared checks and install the hooks
 	mkdir -p var
 	gh release download $(KIT_VERSION) -R polyspec/kit -p 'polyspec-kit-*.tgz' -D var --clobber
@@ -17,7 +17,9 @@ wording-check: ## No person, conversation, tool or private path in documents, so
 	node scripts/check-wording.mjs
 test-contract: ## The tokens and the components keep their own rules
 	node --test "tests/contract/*.test.mjs"
-test: test-contract test-go test-rust
+test-ts: ## The web package: components to pieces
+	cd packages/ts && npm ci --ignore-scripts --no-audit --no-fund && npx tsc && node --test "tests/*.test.mjs"
+test: test-contract test-ts test-go test-rust
 test-go:
 	cd packages/go && CGO_ENABLED=0 go test ./...
 test-rust:
