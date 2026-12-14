@@ -64,8 +64,11 @@ var contents = []string{"text", "runs", "icon", "image", "view", "placeholder", 
 // An Expander turns the elements of a screen into pieces. It reads only its input, so equal input gives equal pieces.
 type Expander struct {
 	components map[string]*recipe
-	hues       int
-	lines      map[string]float64 // the height of a line of every step of text
+	text       map[string][2]float64 // the size and the height of a line of every step
+	corner     map[string]float64
+	weight     map[string]float64
+	colors     Colors
+	hue        []Color
 }
 
 // NewExpander reads the contracts components.json and tokens.json.
@@ -75,18 +78,36 @@ func NewExpander(components, tokens []byte) (*Expander, error) {
 		return nil, fmt.Errorf("components: %w", err)
 	}
 	var t struct {
-		Hue  []string
-		Text map[string][2]float64
+		Hue            []string
+		OnHue          string
+		Text           map[string][2]float64
+		Corner, Weight map[string]float64
+		Color          map[string]struct{ Light, Dark string }
 	}
 	if err := json.Unmarshal(tokens, &t); err != nil {
 		return nil, fmt.Errorf("tokens: %w", err)
 	}
-	if x.hues = len(t.Hue); x.hues == 0 {
+	if len(t.Hue) == 0 {
 		return nil, fmt.Errorf("tokens: there is no hue")
 	}
-	x.lines = make(map[string]float64, len(t.Text))
-	for step, size := range t.Text {
-		x.lines[step] = size[1]
+	x.text, x.corner, x.weight, x.colors = t.Text, t.Corner, t.Weight, Colors{}
+	var wrong error
+	read := func(s string) Color {
+		c, err := ParseColor(s)
+		if err != nil && wrong == nil {
+			wrong = fmt.Errorf("tokens: %w", err)
+		}
+		return c
+	}
+	for name, c := range t.Color {
+		x.colors[name] = [2]Color{read(c.Light), read(c.Dark)}
+	}
+	x.colors["onHue"] = [2]Color{read(t.OnHue), read(t.OnHue)}
+	for _, s := range t.Hue {
+		x.hue = append(x.hue, read(s))
+	}
+	if wrong != nil {
+		return nil, wrong
 	}
 	return x, nil
 }
@@ -344,7 +365,7 @@ func (x *Expander) read(v any, s *scope) (any, error) {
 				sum += int(c)
 			}
 		}
-		return map[string]any{"hue": float64(sum % x.hues)}, err
+		return map[string]any{"hue": float64(sum % len(x.hue))}, err
 	}
 	if each, ok := o["repeat"]; ok {
 		v, err := x.read(each, s)

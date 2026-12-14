@@ -2,14 +2,15 @@ package a2ui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/polyspec/ui/packages/go/layout"
 )
 
-// Measure gives the size of the content of a text or a view for a width, and its first baseline. The width is infinite when the content may
+// Measure gives the size of a text for a width, and its first baseline. The width is infinite when the text may
 // take all that it wants, and 0 when it must be as narrow as it can. The engine that draws the words measures them.
-type Measure func(p *Piece, width float64) (w, h, baseline float64)
+type Measure func(words *Words, width float64) (w, h, baseline float64)
 
 // painted are the words of a look that move nothing.
 var painted = map[string]bool{"anchor": true, "animation": true, "background": true, "borderColor": true, "borderRadius": true, "borderStyle": true, "borderWidth": true, "boxShadow": true, "color": true, "cursor": true, "divide": true, "fontFamily": true, "fontWeight": true, "opacity": true, "outline": true, "textDecoration": true, "textOverflow": true, "theme": true, "userSelect": true, "whiteSpace": true}
@@ -22,22 +23,23 @@ func (x *Expander) Place(p *Piece, measure Measure) (*layout.Node, error) {
 	s := &n.Style
 	s.Position = "relative"
 	step, _ := p.CSS["textStyle"].(string)
-	line := x.lines[step]
-	content := func(width float64) (float64, float64, float64) { return measure(p, width) }
+	line := x.text[step][1]
 	px := func(v float64) layout.Length { return layout.Length{Unit: layout.Px, Value: v} }
 	switch p.Kind {
 	case "box":
 		s.Display = "flex"
 	case "text":
-		n.Measure = content
+		words := x.words(p)
+		n.Measure = func(width float64) (float64, float64, float64) {
+			w, h, baseline := measure(words, width)
+			return math.Ceil(w*64) / 64, h, baseline // the step of a length in browsers; a box that is narrower than its words would cut them
+		}
 		s.Min[layout.Y], s.Max[layout.X] = px(line), layout.Length{Unit: layout.Percent, Value: 1}
 	case "field":
 		rows, _ := p.Content["rows"].(float64)
 		s.Size = [2]layout.Length{px(40), px(line * max(1, rows))}
 	case "icon":
 		s.Shrink = 0
-	case "view":
-		n.Measure = content
 	}
 	set := func(word string, v any) error {
 		text, ok := v.(string)

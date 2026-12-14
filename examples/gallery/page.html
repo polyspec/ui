@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>A page of the kit</title><style>body{margin:0}#place{display:flex;flex-direction:column;position:relative}</style><div id="place" class="ui"></div>
+<script type="module">
+// Draws the page that export.mjs writes, as the examples of other languages do: page.html?<page.json>&<width>&<height, 0 for what it needs>&<dark|light>
+import { Drawer, Expander } from "../../packages/ts/dist/index.js";
+const [file, width, height, mode] = location.search.slice(1).split("&"), page = await (await fetch(file)).json();
+place.style.width = `${width}px`; if (height !== "0") place.style.height = `${height}px`; if (mode === "dark") place.dataset.mode = "dark";
+const svg = (name) => page.icons[name] && { box: "0 0 16 16", svg: `<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${page.icons[name]}</g>` };
+const view = (source, place) => { place.textContent = source; place.style.cssText = "font:12px/18px Menlo,monospace;padding:8px;color:#888a96;white-space:pre-wrap"; };
+const drawer = new Drawer(document, page.tokens, { icon: svg, themes: page.themes, view }, { sans: "-apple-system, system-ui, sans-serif", mono: "Menlo, monospace" });
+place.append(drawer.draw(new Expander(page.components, page.tokens).expand(page.element)));
+document.documentElement.dataset.report = JSON.stringify([...place.querySelectorAll("[data-piece]")].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, el.dataset.piece, el.childElementCount ? "" : el.textContent]; }));
+</script>

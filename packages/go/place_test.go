@@ -11,45 +11,34 @@ import (
 )
 
 // squares measures the test font, whose letters are squares. A line breaks at a zero width space, and within a word that is wider than the line.
-func squares(sizes map[string][2]float64) Measure {
-	return func(p *Piece, width float64) (float64, float64, float64) {
-		if p.Kind != "text" {
-			return 0, 0, 0
-		}
-		step, _ := p.CSS["textStyle"].(string)
-		size, line := sizes[step][0], sizes[step][1]
-		words, _ := p.Content["text"].(string)
-		if v := p.Content["text"]; v != nil && words == "" {
-			words = text(v)
-		}
-		runs, _ := p.Content["runs"].([]any)
-		for _, r := range runs {
-			words += text(r.(map[string]any)["text"])
-		}
-		if p.CSS["whiteSpace"] == "nowrap" {
-			width = math.Inf(1)
-		}
-		lines, at, longest := 0.0, 0.0, 0.0
-		for i, word := range strings.Split(words, "​") {
-			if i > 0 && width+1.0/64 < size {
-				lines++ // the space of no width has its own line where not even a letter fits
-			}
-			w := size * float64(len([]rune(word)))
-			if w == 0 {
-				continue
-			}
-			if lines == 0 || at+w > width+1.0/64 {
-				lines, at = lines+1, 0
-			}
-			if fit := max(1, math.Floor((width+1.0/64)/size)) * size; w > fit {
-				more := math.Ceil(w/fit) - 1
-				lines, longest, w = lines+more, max(longest, fit), w-more*fit
-			}
-			at += w
-			longest = max(longest, at)
-		}
-		return longest, lines * line, line
+func squares(of *Words, width float64) (float64, float64, float64) {
+	size, line, words := of.Size, of.Line, ""
+	for _, r := range of.Runs {
+		words += r.Text
 	}
+	if of.Space == "nowrap" {
+		width = math.Inf(1)
+	}
+	lines, at, longest := 0.0, 0.0, 0.0
+	for i, word := range strings.Split(words, "​") {
+		if i > 0 && width+1.0/64 < size {
+			lines++ // the space of no width has its own line where not even a letter fits
+		}
+		w := size * float64(len([]rune(word)))
+		if w == 0 {
+			continue
+		}
+		if lines == 0 || at+w > width+1.0/64 {
+			lines, at = lines+1, 0
+		}
+		if fit := max(1, math.Floor((width+1.0/64)/size)) * size; w > fit {
+			more := math.Ceil(w/fit) - 1
+			lines, longest, w = lines+more, max(longest, fit), w-more*fit
+		}
+		at += w
+		longest = max(longest, at)
+	}
+	return longest, lines * line, line
 }
 
 // show prints every piece of a tree with its box and the one of Chrome.
@@ -68,8 +57,6 @@ func TestPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var tokens struct{ Text map[string][2]float64 }
-	contract(t, "contracts/ui/tokens.json", &tokens)
 	var cases []struct {
 		Element       map[string]any
 		Width, Height float64
@@ -92,7 +79,7 @@ func TestPlace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		n, err := x.Place(p, squares(tokens.Text))
+		n, err := x.Place(p, squares)
 		if err != nil {
 			t.Fatal(err)
 		}

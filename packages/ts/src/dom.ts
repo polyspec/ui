@@ -27,7 +27,7 @@ export class Drawer {
     const colors = (mode: "light" | "dark", of: Partial<Tokens["color"]> = tokens.color) => Object.entries(of).map(([name, c]) => `--ui-${name}:${c?.[mode]}`).join(";");
     this.rule(`.ui{${colors("light")};color:var(--ui-text);background:var(--ui-page)}`); this.rule(`.ui[data-mode=dark]{${colors("dark")}}`);
     for (const [name, of] of Object.entries(host.themes ?? {})) { const at = `[data-theme-of="${CSS.escape(name)}"]`; this.rule(`.ui ${at}{${colors("light", of)};color:var(--ui-text)}`); this.rule(`.ui[data-mode=dark] ${at}{${colors("dark", of)}}`); }
-    this.rule(".ui{user-select:none;-webkit-user-select:none}"); this.rule(".ui *,.ui{box-sizing:border-box;margin:0}"); this.rule("@keyframes ui-turn{to{transform:rotate(1turn)}}");
+    this.rule(".ui{user-select:none;-webkit-user-select:none}"); this.rule(".ui *,.ui{box-sizing:border-box;margin:0}"); this.rule(".ui ::placeholder{color:var(--ui-muted);opacity:1}"); this.rule("@keyframes ui-turn{to{transform:rotate(1turn)}}");
   }
 
   draw(piece: Piece): HTMLElement {
@@ -98,6 +98,7 @@ export class Drawer {
       case "padding": case "inset": own.push(`${word}:${(v as readonly number[]).map(px).join(" ")}`); break;
       case "gridTemplateColumns": own.push(`grid-template-columns:repeat(auto-fill,minmax(${px((v as Read)["repeat"])},1fr))`); break;
       case "anchor": case "theme": break;
+      case "position": own.push(`position:${String(v)}`, "z-index:1"); break;
       case "userSelect": own.push(`user-select:${String(v)}`, `-webkit-user-select:${String(v)}`, "cursor:text"); break;
       case "flexGrow": if (typeof v === "object") own.push(`flex-grow:${Number((v as Read)["share"])}`, "flex-basis:0", "flex-shrink:1", "min-width:0"); else own.push(`flex-grow:${String(v)}`); break;
       case "width": own.push(typeof v === "object" ? `width:${Number((v as Read)["share"]) * 100}%` : `width:${px(v)}`); break;
