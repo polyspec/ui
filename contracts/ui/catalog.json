@@ -1,0 +1,1408 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:polyspec:ui:catalog",
+ "protocolVersion": "1.0",
+ "title": "The components of polyspec/ui",
+ "catalogId": "polyspec:ui",
+ "components": {
+  "Row": {
+   "type": "object",
+   "description": "Puts its children side by side.",
+   "properties": {
+    "component": {
+     "const": "Row"
+    },
+    "children": {
+     "$ref": "common_types.json#/$defs/ChildList"
+    },
+    "gap": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "padding": {
+     "$ref": "common_types.json#/$defs/DynamicValue"
+    },
+    "align": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "start",
+        "center",
+        "end",
+        "stretch"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "justify": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "start",
+        "center",
+        "end",
+        "between"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "wrap": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "lines": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "scroll": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Column": {
+   "type": "object",
+   "description": "Puts its children one under the other.",
+   "properties": {
+    "component": {
+     "const": "Column"
+    },
+    "children": {
+     "$ref": "common_types.json#/$defs/ChildList"
+    },
+    "gap": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "padding": {
+     "$ref": "common_types.json#/$defs/DynamicValue"
+    },
+    "align": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "start",
+        "center",
+        "end",
+        "stretch"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "justify": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "start",
+        "center",
+        "end",
+        "between"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "lines": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "scroll": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Grid": {
+   "type": "object",
+   "description": "Puts its children in columns of one width, as many as fit.",
+   "properties": {
+    "component": {
+     "const": "Grid"
+    },
+    "children": {
+     "$ref": "common_types.json#/$defs/ChildList"
+    },
+    "column": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "gap": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Space": {
+   "type": "object",
+   "description": "Takes the room that the others of its row or column leave.",
+   "properties": {
+    "component": {
+     "const": "Space"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Divider": {
+   "type": "object",
+   "description": "A line between two things, with words in its middle when it has a label.",
+   "properties": {
+    "component": {
+     "const": "Divider"
+    },
+    "axis": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "horizontal",
+        "vertical"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "label": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Panel": {
+   "type": "object",
+   "description": "A ground under its child: a page, a bar, a card or a floating panel.",
+   "properties": {
+    "component": {
+     "const": "Panel"
+    },
+    "child": {
+     "$ref": "common_types.json#/$defs/ComponentId"
+    },
+    "ground": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "none",
+        "page",
+        "panel",
+        "sunken",
+        "raised",
+        "accent",
+        "ok",
+        "warn",
+        "danger"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "line": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "none",
+        "all",
+        "top",
+        "right",
+        "bottom",
+        "left"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "corner": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "none",
+        "small",
+        "medium",
+        "large",
+        "full"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "floating": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "selected": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "width": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "seed": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "theme": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Text": {
+   "type": "object",
+   "description": "Words. They break into lines unless lines is one.",
+   "properties": {
+    "component": {
+     "const": "Text"
+    },
+    "text": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "size": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "caption",
+        "small",
+        "body",
+        "title",
+        "heading",
+        "display"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "tone": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "text",
+        "soft",
+        "muted",
+        "accent",
+        "ok",
+        "warn",
+        "danger"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "emphasis": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "regular",
+        "medium",
+        "strong"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "mono": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "lines": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "many",
+        "one",
+        "kept"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "align": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "start",
+        "center",
+        "end"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "selectable": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Icon": {
+   "type": "object",
+   "description": "A drawing of one color from the set of the application.",
+   "properties": {
+    "component": {
+     "const": "Icon"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "size": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "tiny",
+        "small",
+        "medium",
+        "large"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "tone": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "text",
+        "soft",
+        "muted",
+        "accent",
+        "ok",
+        "warn",
+        "danger"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "turning": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Image": {
+   "type": "object",
+   "description": "A picture in a box of the given size. It is shown whole, and its own size moves nothing.",
+   "properties": {
+    "component": {
+     "const": "Image"
+    },
+    "url": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "description": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "width": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "height": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Dot": {
+   "type": "object",
+   "description": "The state of something in one color.",
+   "properties": {
+    "component": {
+     "const": "Dot"
+    },
+    "tone": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "neutral",
+        "accent",
+        "ok",
+        "warn",
+        "danger"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "label": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Avatar": {
+   "type": "object",
+   "description": "The first letters of a name on a color of that name.",
+   "properties": {
+    "component": {
+     "const": "Avatar"
+    },
+    "text": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "seed": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Badge": {
+   "type": "object",
+   "description": "A short state in the color of its tone.",
+   "properties": {
+    "component": {
+     "const": "Badge"
+    },
+    "text": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "icon": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "tone": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "neutral",
+        "accent",
+        "ok",
+        "warn",
+        "danger"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Key": {
+   "type": "object",
+   "description": "A key of the keyboard.",
+   "properties": {
+    "component": {
+     "const": "Key"
+    },
+    "text": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Progress": {
+   "type": "object",
+   "description": "How much of a work is done, from 0 to 1.",
+   "properties": {
+    "component": {
+     "const": "Progress"
+    },
+    "value": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "label": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "RichText": {
+   "type": "object",
+   "description": "Paragraphs, items and code, whose words are strong, code or links.",
+   "properties": {
+    "component": {
+     "const": "RichText"
+    },
+    "blocks": {
+     "$ref": "common_types.json#/$defs/DynamicValue"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Button": {
+   "type": "object",
+   "description": "Runs an action. Without a shown label it is as wide as it is high.",
+   "properties": {
+    "component": {
+     "const": "Button"
+    },
+    "label": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "icon": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "form": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "outline",
+        "solid",
+        "plain",
+        "link"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "tone": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "neutral",
+        "danger"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "size": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "tiny",
+        "small",
+        "medium",
+        "large"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "pressed": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "disabled": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "action": {
+     "$ref": "common_types.json#/$defs/Action"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Toggle": {
+   "type": "object",
+   "description": "Turns one thing on or off.",
+   "properties": {
+    "component": {
+     "const": "Toggle"
+    },
+    "value": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "disabled": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "CheckBox": {
+   "type": "object",
+   "description": "Takes one thing in or out.",
+   "properties": {
+    "component": {
+     "const": "CheckBox"
+    },
+    "label": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "value": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "disabled": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "ChoicePicker": {
+   "type": "object",
+   "description": "Takes one of a few options that all show.",
+   "properties": {
+    "component": {
+     "const": "ChoicePicker"
+    },
+    "options": {
+     "$ref": "common_types.json#/$defs/DynamicValue"
+    },
+    "value": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "form": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "segments",
+        "chips"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "disabled": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Select": {
+   "type": "object",
+   "description": "Takes one of many options from a list that opens under it.",
+   "properties": {
+    "component": {
+     "const": "Select"
+    },
+    "options": {
+     "$ref": "common_types.json#/$defs/DynamicValue"
+    },
+    "value": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "size": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "medium",
+        "large"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "invalid": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "disabled": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "TextField": {
+   "type": "object",
+   "description": "Takes a text in one line or in more.",
+   "properties": {
+    "component": {
+     "const": "TextField"
+    },
+    "value": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "placeholder": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "icon": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "key": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "rows": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "secret": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "mono": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "invalid": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "size": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "medium",
+        "large"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "disabled": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "action": {
+     "$ref": "common_types.json#/$defs/Action"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Stepper": {
+   "type": "object",
+   "description": "Takes a number by steps or by writing it.",
+   "properties": {
+    "component": {
+     "const": "Stepper"
+    },
+    "value": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "min": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "max": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "step": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "unit": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "disabled": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Slider": {
+   "type": "object",
+   "description": "Takes a number by its place on a line.",
+   "properties": {
+    "component": {
+     "const": "Slider"
+    },
+    "value": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "min": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "max": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "step": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "disabled": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Chip": {
+   "type": "object",
+   "description": "One value of a list, which can be taken out.",
+   "properties": {
+    "component": {
+     "const": "Chip"
+    },
+    "text": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "tone": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "neutral",
+        "missing"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "removable": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "remove": {
+     "$ref": "common_types.json#/$defs/Action"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Tab": {
+   "type": "object",
+   "description": "Shows one of several things in one place.",
+   "properties": {
+    "component": {
+     "const": "Tab"
+    },
+    "label": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "child": {
+     "$ref": "common_types.json#/$defs/ComponentId"
+    },
+    "selected": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "closable": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "mono": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "tone": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "neutral",
+        "accent"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "action": {
+     "$ref": "common_types.json#/$defs/Action"
+    },
+    "close": {
+     "$ref": "common_types.json#/$defs/Action"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Item": {
+   "type": "object",
+   "description": "One thing of a list or a menu, which can be pressed.",
+   "properties": {
+    "component": {
+     "const": "Item"
+    },
+    "title": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "text": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "icon": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "lead": {
+     "$ref": "common_types.json#/$defs/ComponentId"
+    },
+    "trail": {
+     "$ref": "common_types.json#/$defs/ComponentId"
+    },
+    "selected": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "disabled": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "action": {
+     "$ref": "common_types.json#/$defs/Action"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "List": {
+   "type": "object",
+   "description": "Things of one kind, parted by lines, in one frame.",
+   "properties": {
+    "component": {
+     "const": "List"
+    },
+    "children": {
+     "$ref": "common_types.json#/$defs/ChildList"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "plain": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Field": {
+   "type": "object",
+   "description": "The name of a setting beside the control that changes it. A wide one has the control under its name.",
+   "properties": {
+    "component": {
+     "const": "Field"
+    },
+    "label": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "help": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "error": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "child": {
+     "$ref": "common_types.json#/$defs/ComponentId"
+    },
+    "wide": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "inner": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Section": {
+   "type": "object",
+   "description": "A part of a page with its title, its words and a note after it. It folds when foldable.",
+   "properties": {
+    "component": {
+     "const": "Section"
+    },
+    "title": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "text": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "note": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "children": {
+     "$ref": "common_types.json#/$defs/ChildList"
+    },
+    "foldable": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "open": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Dialog": {
+   "type": "object",
+   "description": "Asks for an answer over everything else, which waits.",
+   "properties": {
+    "component": {
+     "const": "Dialog"
+    },
+    "title": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "child": {
+     "$ref": "common_types.json#/$defs/ComponentId"
+    },
+    "actions": {
+     "$ref": "common_types.json#/$defs/ChildList"
+    },
+    "close": {
+     "$ref": "common_types.json#/$defs/Action"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Popover": {
+   "type": "object",
+   "description": "Stands over the page at the thing that opened it.",
+   "properties": {
+    "component": {
+     "const": "Popover"
+    },
+    "child": {
+     "$ref": "common_types.json#/$defs/ComponentId"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "anchor": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "close": {
+     "$ref": "common_types.json#/$defs/Action"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Tooltip": {
+   "type": "object",
+   "description": "Tells what a thing is while the pointer is on it.",
+   "properties": {
+    "component": {
+     "const": "Tooltip"
+    },
+    "text": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "key": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "anchor": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "Splitter": {
+   "type": "object",
+   "description": "A line between two parts that a person drags to give one of them more room.",
+   "properties": {
+    "component": {
+     "const": "Splitter"
+    },
+    "axis": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "horizontal",
+        "vertical"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "value": {
+     "$ref": "common_types.json#/$defs/DynamicNumber"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
+  "View": {
+   "type": "object",
+   "description": "A place that the application itself draws, such as a terminal or a page of the web.",
+   "properties": {
+    "component": {
+     "const": "View"
+    },
+    "source": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  }
+ }
+}

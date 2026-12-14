@@ -120,7 +120,7 @@
       ]
     }
   },
-  "Surface": {
+  "Panel": {
     "about": "A ground under its child: a page, a bar, a card or a floating panel.",
     "props": {
       "child": {"type": "child"},

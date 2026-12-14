@@ -15,3 +15,4 @@
 | T1.11 | 언어마다 라이브러리의 크기를 재고 검사로 지킨다. | `docs/spec/size.md` | `make test-size` | [ ] |
 | T1.12 | Go와 Rust가 어떤 점에 어떤 조각이 있는지, 조각이 얼마나 스크롤되는지를 Chrome과 같게 안다. 아이콘과 선택할 수 없는 글자는 눌리지 않고 그것을 담은 조각이 눌린다. | `packages/go/act.go`, `packages/rust/src/act.rs` | `make test-random` | [o] |
 | T1.13 | 누르기, 휠, 키, 글자 입력이 그것을 받는 모든 부품에서 웹, Go, Rust에 같은 일을 한다. | `docs/spec/behavior.md`, `packages/`, `tests/behavior` | `make test-behavior` | [o] |
+| T1.14 | A2UI 메시지와 데이터로 된 화면이 웹, Go, Rust에서 같은 컴포넌트가 되고, 모든 쓰기와 이벤트를 앱에 알린다. | `docs/spec/screen.md`, `contracts/ui/catalog.json`, `packages/`, `tests/screen` | `make test-ts`, `make test-go`, `make test-rust` | [o] |

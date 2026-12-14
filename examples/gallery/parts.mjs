@@ -8,10 +8,10 @@ export const PARTS = {
   Layout: {
     Row: [[{ children: few() }, "start"], [{ children: few(), justify: "between" }, "between"], [{ children: few(), justify: "end", gap: 2 }, "end, gap 2"]],
     Column: [[{ children: few(), align: "start", gap: 4 }, "start"], [{ children: [text("One"), text("Two")], gap: 0, lines: true }, "lines"]],
-    Grid: [[{ column: 80, children: [1, 2, 3, 4, 5].map((n) => h("Surface", { ground: "raised", corner: "small", child: text(String(n), { align: "center" }) })) }, "as many as fit"]],
+    Grid: [[{ column: 80, children: [1, 2, 3, 4, 5].map((n) => h("Panel", { ground: "raised", corner: "small", child: text(String(n), { align: "center" }) })) }, "as many as fit"]],
     Space: [[{}, "between two", (c) => h("Row", { children: [text("Left"), c, text("Right")] })]],
     Divider: [[{}, "line"], [{ label: "Today" }, "with words"], [{ axis: "vertical" }, "vertical", (c) => h("Row", { children: [text("A"), c, text("B")] })]],
-    Surface: [...["page", "panel", "sunken", "raised", "accent", "warn"].map((ground) => [{ ground, line: ground === "page" ? "all" : "none", corner: "medium", child: h("Row", { padding: [8, 12, 8, 12], children: [text(ground)] }) }, null]), ...["api", "worker"].map((seed) => [{ seed, corner: "medium", child: h("Row", { padding: [8, 12, 8, 12], children: [text(`the color of ${seed}`)] }) }, null]), [{ theme: "forest", ground: "page", line: "all", corner: "medium", child: h("Row", { padding: [8, 12, 8, 12], children: [text("another theme"), h("Badge", { text: "Accent", tone: "accent" })] }) }, null]],
+    Panel: [...["page", "panel", "sunken", "raised", "accent", "warn"].map((ground) => [{ ground, line: ground === "page" ? "all" : "none", corner: "medium", child: h("Row", { padding: [8, 12, 8, 12], children: [text(ground)] }) }, null]), ...["api", "worker"].map((seed) => [{ seed, corner: "medium", child: h("Row", { padding: [8, 12, 8, 12], children: [text(`the color of ${seed}`)] }) }, null]), [{ theme: "forest", ground: "page", line: "all", corner: "medium", child: h("Row", { padding: [8, 12, 8, 12], children: [text("another theme"), h("Badge", { text: "Accent", tone: "accent" })] }) }, null]],
   },
   Content: {
     Text: [...["display", "heading", "title", "body", "small", "caption"].map((size) => [{ size, text: `${size}: The same on every screen` }, null]), [{ text: "These words can be chosen and copied.", selectable: true }, null], [{ text: "A long text in one line ends with three dots where its room ends, as here in this narrow card.", lines: "one" }, "one line"]],
@@ -46,7 +46,7 @@ export const PARTS = {
     Dialog: [[{ title: "Delete 2 files?", child: text("They go to the trash."), actions: [h("Button", { label: "Cancel" }), h("Button", { label: "Delete", form: "solid", tone: "danger" })] }, null, (c) => h("Frame", { height: 200, child: c })]],
     Popover: [[{ name: "Menu", child: h("Column", { gap: 0, children: [h("Item", { title: "Rename", action: go }), h("Item", { title: "Close", action: go })] }) }, null, (c) => h("Frame", { height: 80, child: c })]],
     Tooltip: [[{ text: "Full window", key: "⌘⇧F" }, null, (c) => h("Frame", { height: 32, child: c })]],
-    Splitter: [[{}, "drag", (c) => h("Row", { align: "stretch", gap: 0, children: [h("Surface", { ground: "raised", child: text("A", { align: "center" }) }, 1), c, h("Surface", { ground: "raised", child: text("B", { align: "center" }) }, 1)] })]],
+    Splitter: [[{}, "drag", (c) => h("Row", { align: "stretch", gap: 0, children: [h("Panel", { ground: "raised", child: text("A", { align: "center" }) }, 1), c, h("Panel", { ground: "raised", child: text("B", { align: "center" }) }, 1)] })]],
     View: [[{ source: "terminal", name: "Terminal" }, null, (c) => h("Frame", { height: 64, child: c })]],
   },
 };

@@ -8,6 +8,8 @@ A component has `about`, its properties in `props`, and a tree of pieces in `roo
 `values`, and its first or stated value is the default. Types: `text`, `number`, `boolean`, `icon`, `length`, `space`, `padding`, `choice`, `options`
 (a list of `value`, `label`, `icon` and `note`), `blocks` (paragraphs with `kind` and `runs`), `child`, `children` and `action`.
 
+No component is named `Surface`: A2UI has that word for a whole screen.
+
 ## Pieces
 
 | Piece | What it is |

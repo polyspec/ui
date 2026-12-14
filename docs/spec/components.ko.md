@@ -8,6 +8,8 @@
 종류: `text`, `number`, `boolean`, `icon`, `length`, `space`, `padding`, `choice`, `options`(`value`, `label`, `icon`, `note`의 목록), `blocks`(`kind`와
 `runs`가 있는 문단), `child`, `children`, `action`.
 
+`Surface`라는 이름의 컴포넌트는 없다. A2UI가 화면 전체를 그렇게 부른다.
+
 ## 조각
 
 | 조각 | 뜻 |
