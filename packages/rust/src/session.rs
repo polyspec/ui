@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use crate::act::{room, scrolls};
 use crate::behave::{
-    Act, Keyed, action, beside, disabled, dragged, find, first, keyed, layers, lift, part, pressed, reveal, steps, takes, written,
+    Act, Keyed, action, beside, disabled, dragged, find, first, keyed, layers, leaves, lift, part, pressed, reveal, steps, takes, written,
 };
 use crate::core::Error;
 use crate::expand::{Expander, Piece, text};

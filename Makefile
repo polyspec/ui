@@ -1,8 +1,9 @@
 # The shared checks of polyspec come from the release of its tools, in var/node_modules.
 KIT_VERSION := v0.0.124
+export PATH := $(PATH):$(HOME)/.cargo/bin
 KIT := var/node_modules/@polyspec/kit/dist
 
-.PHONY: web test-behavior behavior test-random pieces test-contract test-ts test-gallery install hooks check docs-check wording-check test test-go test-rust
+.PHONY: builds web test-behavior behavior test-random pieces test-contract test-ts test-gallery install hooks check docs-check wording-check test test-go test-rust
 install: ## Download the shared checks and install the hooks
 	mkdir -p var
 	gh release download $(KIT_VERSION) -R polyspec/kit -p 'polyspec-kit-*.tgz' -D var --clobber
@@ -10,7 +11,10 @@ install: ## Download the shared checks and install the hooks
 	$(MAKE) hooks
 hooks: ## Run the checks at every commit
 	node $(KIT)/git-hooks.mjs install --hooks-path .githooks --hook pre-commit --hook commit-msg
-check: docs-check wording-check test-contract ## All checks that run at every commit
+check: docs-check wording-check test-contract builds ## All checks that run at every commit
+builds: ## Every package builds, with its tests
+	cd packages/go && CGO_ENABLED=0 go vet ./...
+	cd packages/rust && cargo check --release --tests
 docs-check: ## Links, checklists and twins of the documents
 	node $(KIT)/check-documents.mjs --checklist-place --private-path /Users/
 wording-check: ## No person, conversation, tool or private path in documents, sources and messages
