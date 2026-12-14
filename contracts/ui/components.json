@@ -1,0 +1,1296 @@
+{
+  "Row": {
+    "about": "Puts its children side by side.",
+    "props": {
+      "children": {"type": "children"},
+      "gap": {"type": "space", "default": 8},
+      "padding": {"type": "padding", "default": [0, 0, 0, 0]},
+      "align": {"type": "choice", "values": ["start", "center", "end", "stretch"], "default": "center"},
+      "justify": {"type": "choice", "values": ["start", "center", "end", "between"], "default": "start"},
+      "wrap": {"type": "boolean"},
+      "lines": {"type": "boolean"},
+      "scroll": {"type": "boolean"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {
+        "flexDirection": "row",
+        "alignItems": {"prop": "align", "map": {"start": "flex-start", "center": "center", "end": "flex-end", "stretch": "stretch"}},
+        "justifyContent": {
+          "prop": "justify",
+          "map": {"start": "flex-start", "center": "center", "end": "flex-end", "between": "space-between"}
+        },
+        "gap": {"prop": "gap"},
+        "padding": {"prop": "padding"},
+        "minWidth": 0
+      },
+      "variants": [
+        {"when": {"wrap": true}, "css": {"flexWrap": "wrap"}},
+        {"when": {"lines": true}, "css": {"divide": "line"}},
+        {"when": {"scroll": true}, "css": {"overflow": "auto hidden"}}
+      ],
+      "children": [{"piece": "slot", "slot": "children"}]
+    }
+  },
+  "Column": {
+    "about": "Puts its children one under the other.",
+    "props": {
+      "children": {"type": "children"},
+      "gap": {"type": "space", "default": 8},
+      "padding": {"type": "padding", "default": [0, 0, 0, 0]},
+      "align": {"type": "choice", "values": ["start", "center", "end", "stretch"], "default": "stretch"},
+      "justify": {"type": "choice", "values": ["start", "center", "end", "between"], "default": "start"},
+      "lines": {"type": "boolean"},
+      "scroll": {"type": "boolean"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {
+        "flexDirection": "column",
+        "alignItems": {"prop": "align", "map": {"start": "flex-start", "center": "center", "end": "flex-end", "stretch": "stretch"}},
+        "justifyContent": {
+          "prop": "justify",
+          "map": {"start": "flex-start", "center": "center", "end": "flex-end", "between": "space-between"}
+        },
+        "gap": {"prop": "gap"},
+        "padding": {"prop": "padding"},
+        "minWidth": 0
+      },
+      "variants": [{"when": {"lines": true}, "css": {"divide": "line"}}, {"when": {"scroll": true}, "css": {"overflow": "hidden auto"}}],
+      "children": [{"piece": "slot", "slot": "children"}]
+    }
+  },
+  "Grid": {
+    "about": "Puts its children in columns of one width, as many as fit.",
+    "props": {"children": {"type": "children"}, "column": {"type": "length", "default": 160}, "gap": {"type": "space", "default": 8}},
+    "root": {
+      "piece": "box",
+      "css": {"display": "grid", "gridTemplateColumns": {"repeat": {"prop": "column"}}, "gap": {"prop": "gap"}, "minWidth": 0},
+      "children": [{"piece": "slot", "slot": "children"}]
+    }
+  },
+  "Space": {"about": "Takes the room that the others of its row or column leave.", "props": {}, "root": {"piece": "box", "css": {"flexGrow": 1}}},
+  "Divider": {
+    "about": "A line between two things, with words in its middle when it has a label.",
+    "props": {"axis": {"type": "choice", "values": ["horizontal", "vertical"], "default": "horizontal"}, "label": {"type": "text"}},
+    "root": {
+      "piece": "box",
+      "css": {"alignSelf": "stretch", "alignItems": "center", "gap": 8, "minHeight": 2, "minWidth": 2},
+      "children": [
+        {
+          "piece": "box",
+          "css": {"flexGrow": 1, "height": 2, "borderColor": "line", "borderWidth": [1, 0, 0, 0]},
+          "variants": [
+            {
+              "when": {"axis": "vertical"},
+              "css": {
+                "height": "auto",
+                "alignSelf": "stretch",
+                "width": 2,
+                "flexGrow": 0,
+                "borderWidth": [0, 0, 0, 1]
+              }
+            }
+          ]
+        },
+        {
+          "piece": "text",
+          "text": {"prop": "label"},
+          "css": {"textStyle": "caption", "color": "muted", "whiteSpace": "nowrap"},
+          "when": {"label": true}
+        },
+        {
+          "piece": "box",
+          "css": {"flexGrow": 1, "height": 2, "borderColor": "line", "borderWidth": [1, 0, 0, 0]},
+          "when": {"label": true}
+        }
+      ]
+    }
+  },
+  "Surface": {
+    "about": "A ground under its child: a page, a bar, a card or a floating panel.",
+    "props": {
+      "child": {"type": "child"},
+      "ground": {
+        "type": "choice",
+        "values": ["none", "page", "panel", "sunken", "raised", "accent", "ok", "warn", "danger"],
+        "default": "panel"
+      },
+      "line": {"type": "choice", "values": ["none", "all", "top", "right", "bottom", "left"], "default": "none"},
+      "corner": {"type": "choice", "values": ["none", "small", "medium", "large", "full"], "default": "none"},
+      "floating": {"type": "boolean"},
+      "selected": {"type": "boolean"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {
+        "flexDirection": "column",
+        "alignItems": "stretch",
+        "background": {
+          "prop": "ground",
+          "map": {
+            "none": "none",
+            "page": "page",
+            "panel": "panel",
+            "sunken": "sunken",
+            "raised": "raised",
+            "accent": {"color": "accent", "part": 0.15},
+            "ok": {"color": "ok", "part": 0.15},
+            "warn": {"color": "warn", "part": 0.15},
+            "danger": {"color": "danger", "part": 0.15}
+          }
+        },
+        "borderRadius": {"prop": "corner"},
+        "minWidth": 0
+      },
+      "variants": [
+        {"when": {"line": "all"}, "css": {"borderColor": "edge", "borderWidth": [1, 1, 1, 1]}},
+        {"when": {"line": "top"}, "css": {"borderColor": "line", "borderWidth": [1, 0, 0, 0]}},
+        {"when": {"line": "right"}, "css": {"borderColor": "line", "borderWidth": [0, 1, 0, 0]}},
+        {"when": {"line": "bottom"}, "css": {"borderColor": "line", "borderWidth": [0, 0, 1, 0]}},
+        {"when": {"line": "left"}, "css": {"borderColor": "line", "borderWidth": [0, 0, 0, 1]}},
+        {"when": {"corner": ["small", "medium", "large", "full"]}, "css": {"overflow": "hidden"}},
+        {"when": {"floating": true}, "css": {"boxShadow": "float", "borderColor": "edge", "borderWidth": [1, 1, 1, 1]}},
+        {"when": {"selected": true}, "css": {"borderColor": "accent", "borderWidth": [1, 1, 1, 1]}}
+      ],
+      "children": [{"piece": "slot", "slot": "child", "css": {"flexGrow": 1}}]
+    }
+  },
+  "Text": {
+    "about": "Words. They break into lines unless lines is one.",
+    "props": {
+      "text": {"type": "text"},
+      "size": {"type": "choice", "values": ["caption", "small", "body", "title", "heading", "display"], "default": "body"},
+      "tone": {"type": "choice", "values": ["text", "soft", "muted", "accent", "ok", "warn", "danger"], "default": "text"},
+      "emphasis": {"type": "choice", "values": ["regular", "medium", "strong"], "default": "regular"},
+      "mono": {"type": "boolean"},
+      "lines": {"type": "choice", "values": ["many", "one", "kept"], "default": "many"},
+      "align": {"type": "choice", "values": ["start", "center", "end"], "default": "start"}
+    },
+    "root": {
+      "piece": "text",
+      "text": {"prop": "text"},
+      "css": {
+        "textStyle": {"prop": "size"},
+        "color": {"prop": "tone"},
+        "fontWeight": {"prop": "emphasis"},
+        "textAlign": {"prop": "align"},
+        "whiteSpace": "normal",
+        "minWidth": 0
+      },
+      "variants": [
+        {"when": {"mono": true}, "css": {"fontFamily": "mono"}},
+        {"when": {"lines": "one"}, "css": {"whiteSpace": "nowrap", "overflow": "hidden", "textOverflow": "ellipsis", "minWidth": 0}},
+        {"when": {"lines": "kept"}, "css": {"whiteSpace": "pre-wrap"}}
+      ]
+    }
+  },
+  "Icon": {
+    "about": "A drawing of one color from the set of the application.",
+    "props": {
+      "name": {"type": "icon"},
+      "size": {"type": "choice", "values": ["tiny", "small", "medium", "large"], "default": "small"},
+      "tone": {"type": "choice", "values": ["text", "soft", "muted", "accent", "ok", "warn", "danger"], "default": "text"},
+      "turning": {"type": "boolean"}
+    },
+    "root": {
+      "piece": "icon",
+      "icon": {"prop": "name"},
+      "css": {"size": {"prop": "size", "map": {"tiny": 12, "small": 16, "medium": 20, "large": 24}}, "color": {"prop": "tone"}},
+      "variants": [{"when": {"turning": true}, "css": {"animation": "turn"}}]
+    }
+  },
+  "Image": {
+    "about": "A picture that keeps its proportions.",
+    "props": {"url": {"type": "text"}, "description": {"type": "text"}, "width": {"type": "length"}, "height": {"type": "length"}},
+    "root": {
+      "piece": "image",
+      "image": {"prop": "url"},
+      "label": {"prop": "description"},
+      "css": {"width": {"prop": "width"}, "height": {"prop": "height"}, "maxWidth": "100%", "borderRadius": "small"}
+    }
+  },
+  "Dot": {
+    "about": "The state of something in one color.",
+    "props": {"tone": {"type": "choice", "values": ["neutral", "accent", "ok", "warn", "danger"], "default": "neutral"}, "label": {"type": "text"}},
+    "root": {
+      "piece": "box",
+      "css": {
+        "width": 8,
+        "height": 8,
+        "flexShrink": 0,
+        "borderRadius": "full",
+        "background": {"prop": "tone", "map": {"neutral": "muted", "accent": "accent", "ok": "ok", "warn": "warn", "danger": "danger"}}
+      },
+      "role": "img",
+      "label": {"prop": "label"}
+    }
+  },
+  "Avatar": {
+    "about": "The first letters of a name on a color of that name.",
+    "props": {"text": {"type": "text"}, "seed": {"type": "text"}},
+    "root": {
+      "piece": "box",
+      "css": {
+        "width": 28,
+        "height": 28,
+        "flexShrink": 0,
+        "alignItems": "center",
+        "justifyContent": "center",
+        "borderRadius": "medium",
+        "background": {"hue": {"prop": "seed"}}
+      },
+      "children": [
+        {
+          "piece": "text",
+          "text": {"prop": "text"},
+          "css": {"textStyle": "body", "fontWeight": "strong", "color": "onHue", "whiteSpace": "nowrap"}
+        }
+      ]
+    }
+  },
+  "Badge": {
+    "about": "A short state in the color of its tone.",
+    "props": {
+      "text": {"type": "text"},
+      "icon": {"type": "icon"},
+      "tone": {"type": "choice", "values": ["neutral", "accent", "ok", "warn", "danger"], "default": "neutral"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {
+        "height": 20,
+        "flexShrink": 0,
+        "alignItems": "center",
+        "gap": 4,
+        "padding": [0, 8, 0, 8],
+        "borderRadius": "full",
+        "background": {
+          "color": {
+            "prop": "tone",
+            "map": {"neutral": "muted", "accent": "accent", "ok": "ok", "warn": "warn", "danger": "danger"}
+          },
+          "part": 0.15
+        }
+      },
+      "children": [
+        {
+          "piece": "icon",
+          "icon": {"prop": "icon"},
+          "css": {
+            "size": 12,
+            "color": {
+              "prop": "tone",
+              "map": {"neutral": "muted", "accent": "accent", "ok": "ok", "warn": "warn", "danger": "danger"}
+            }
+          },
+          "when": {"icon": true}
+        },
+        {
+          "piece": "text",
+          "text": {"prop": "text"},
+          "css": {
+            "textStyle": "small",
+            "fontWeight": "medium",
+            "color": {
+              "prop": "tone",
+              "map": {"neutral": "muted", "accent": "accent", "ok": "ok", "warn": "warn", "danger": "danger"}
+            },
+            "whiteSpace": "nowrap"
+          }
+        }
+      ]
+    }
+  },
+  "Key": {
+    "about": "A key of the keyboard.",
+    "props": {"text": {"type": "text"}},
+    "root": {
+      "piece": "box",
+      "css": {
+        "height": 20,
+        "flexShrink": 0,
+        "alignItems": "center",
+        "padding": [0, 6, 0, 6],
+        "borderColor": "edge",
+        "borderWidth": [1, 1, 1, 1],
+        "borderRadius": "small"
+      },
+      "children": [
+        {
+          "piece": "text",
+          "text": {"prop": "text"},
+          "css": {"textStyle": "caption", "fontFamily": "mono", "color": "muted", "whiteSpace": "nowrap"}
+        }
+      ]
+    }
+  },
+  "Progress": {
+    "about": "How much of a work is done, from 0 to 1.",
+    "props": {"value": {"type": "number", "default": 0}, "label": {"type": "text"}},
+    "root": {
+      "piece": "box",
+      "css": {"height": 4, "minWidth": 64, "borderRadius": "full", "background": "edge", "overflow": "hidden"},
+      "role": "progressbar",
+      "label": {"prop": "label"},
+      "children": [{"piece": "box", "css": {"width": {"part": {"prop": "value"}}, "background": "accent"}}]
+    }
+  },
+  "RichText": {
+    "about": "Paragraphs, items and code, whose words are strong, code or links.",
+    "props": {"blocks": {"type": "blocks"}},
+    "root": {
+      "piece": "box",
+      "css": {"flexDirection": "column", "alignItems": "stretch", "gap": 8, "minWidth": 0},
+      "children": [
+        {
+          "piece": "box",
+          "css": {"flexDirection": "column", "alignItems": "stretch", "minWidth": 0},
+          "each": "blocks",
+          "variants": [
+            {
+              "when": {"item.kind": "code"},
+              "css": {"background": "sunken", "padding": [8, 8, 8, 8], "borderRadius": "small"}
+            },
+            {"when": {"item.kind": "item"}, "css": {"padding": [0, 0, 0, 16]}}
+          ],
+          "children": [
+            {
+              "piece": "text",
+              "runs": {"item": "runs"},
+              "css": {"textStyle": "body", "color": "text", "whiteSpace": "pre-wrap", "minWidth": 0},
+              "variants": [{"when": {"item.kind": "code"}, "css": {"fontFamily": "mono", "textStyle": "small"}}]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "Button": {
+    "about": "Runs an action. Without a shown label it is as wide as it is high.",
+    "props": {
+      "label": {"type": "text"},
+      "icon": {"type": "icon"},
+      "name": {"type": "text"},
+      "form": {"type": "choice", "values": ["outline", "solid", "plain", "link"], "default": "outline"},
+      "tone": {"type": "choice", "values": ["neutral", "danger"], "default": "neutral"},
+      "size": {"type": "choice", "values": ["tiny", "small", "medium", "large"], "default": "medium"},
+      "pressed": {"type": "boolean"},
+      "disabled": {"type": "boolean"},
+      "action": {"type": "action"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {
+        "height": 28,
+        "flexShrink": 0,
+        "alignItems": "center",
+        "justifyContent": "center",
+        "gap": 6,
+        "padding": [0, 12, 0, 12],
+        "borderRadius": "medium",
+        "color": "text",
+        "cursor": "pointer"
+      },
+      "role": "button",
+      "label": [{"prop": "name"}, {"prop": "label"}],
+      "press": {"action": {"prop": "action"}},
+      "variants": [
+        {"when": {"size": "tiny"}, "css": {"height": 20, "padding": [0, 6, 0, 6], "gap": 4}},
+        {"when": {"size": "small"}, "css": {"height": 24, "padding": [0, 8, 0, 8], "gap": 4}},
+        {"when": {"size": "large"}, "css": {"height": 36, "padding": [0, 16, 0, 16], "gap": 8}},
+        {"when": {"label": false}, "css": {"width": 28, "padding": [0, 0, 0, 0]}},
+        {"when": {"size": "tiny", "label": false}, "css": {"width": 20, "padding": [0, 0, 0, 0]}},
+        {"when": {"size": "small", "label": false}, "css": {"width": 24, "padding": [0, 0, 0, 0]}},
+        {"when": {"size": "large", "label": false}, "css": {"width": 36, "padding": [0, 0, 0, 0]}},
+        {"when": {"form": "outline"}, "css": {"background": "page", "borderColor": "edge", "borderWidth": [1, 1, 1, 1]}},
+        {"when": {"form": "solid"}, "css": {"background": "accent", "color": "onAccent"}},
+        {"when": {"form": "link"}, "css": {"color": "accent", "padding": [0, 0, 0, 0]}},
+        {"when": {"tone": "danger"}, "css": {"color": "danger"}},
+        {"when": {"tone": "danger", "form": "outline"}, "css": {"borderColor": "danger"}},
+        {"when": {"tone": "danger", "form": "solid"}, "css": {"background": "danger", "color": "page"}},
+        {"when": {"form": ["outline", "plain"], "state": "hover"}, "css": {"background": "raised"}},
+        {"when": {"pressed": true}, "css": {"background": {"color": "accent", "part": 0.15}, "color": "accent"}},
+        {"when": {"disabled": true}, "css": {"opacity": 0.5}},
+        {"when": {"state": "focus"}, "css": {"outline": "focus"}}
+      ],
+      "children": [
+        {
+          "piece": "icon",
+          "icon": {"prop": "icon"},
+          "css": {"size": 16},
+          "when": {"icon": true},
+          "variants": [{"when": {"size": ["tiny", "small"]}, "css": {"size": 12}}]
+        },
+        {
+          "piece": "text",
+          "text": {"prop": "label"},
+          "css": {"textStyle": "body", "fontWeight": "medium", "whiteSpace": "nowrap"},
+          "when": {"label": true},
+          "variants": [{"when": {"size": ["tiny", "small"]}, "css": {"textStyle": "small"}}]
+        }
+      ]
+    }
+  },
+  "Toggle": {
+    "about": "Turns one thing on or off.",
+    "props": {"value": {"type": "boolean"}, "name": {"type": "text"}, "disabled": {"type": "boolean"}},
+    "root": {
+      "piece": "box",
+      "css": {
+        "width": 36,
+        "height": 20,
+        "flexShrink": 0,
+        "alignItems": "center",
+        "padding": [2, 2, 2, 2],
+        "borderRadius": "full",
+        "background": "edge",
+        "cursor": "pointer"
+      },
+      "role": "switch",
+      "label": {"prop": "name"},
+      "checked": {"prop": "value"},
+      "press": {"set": "value", "to": "not"},
+      "variants": [
+        {"when": {"value": true}, "css": {"background": "accent", "justifyContent": "flex-end"}},
+        {"when": {"disabled": true}, "css": {"opacity": 0.5}},
+        {"when": {"state": "focus"}, "css": {"outline": "focus"}}
+      ],
+      "children": [
+        {
+          "piece": "box",
+          "css": {"width": 16, "height": 16, "borderRadius": "full", "background": "muted"},
+          "variants": [{"when": {"value": true}, "css": {"background": "onAccent"}}]
+        }
+      ]
+    }
+  },
+  "CheckBox": {
+    "about": "Takes one thing in or out.",
+    "props": {"label": {"type": "text"}, "value": {"type": "boolean"}, "disabled": {"type": "boolean"}},
+    "root": {
+      "piece": "box",
+      "css": {"minHeight": 20, "alignItems": "center", "gap": 8, "cursor": "pointer"},
+      "role": "checkbox",
+      "label": {"prop": "label"},
+      "checked": {"prop": "value"},
+      "press": {"set": "value", "to": "not"},
+      "variants": [{"when": {"disabled": true}, "css": {"opacity": 0.5}}, {"when": {"state": "focus"}, "css": {"outline": "focus"}}],
+      "children": [
+        {
+          "piece": "box",
+          "css": {
+            "width": 16,
+            "height": 16,
+            "flexShrink": 0,
+            "alignItems": "center",
+            "justifyContent": "center",
+            "borderRadius": "small",
+            "background": "page",
+            "borderColor": "edge",
+            "borderWidth": [1, 1, 1, 1]
+          },
+          "variants": [{"when": {"value": true}, "css": {"background": "accent", "borderColor": "accent"}}],
+          "children": [{"piece": "icon", "icon": "check", "css": {"size": 12, "color": "onAccent"}, "when": {"value": true}}]
+        },
+        {
+          "piece": "text",
+          "text": {"prop": "label"},
+          "css": {"textStyle": "body", "color": "text", "whiteSpace": "normal", "minWidth": 0}
+        }
+      ]
+    }
+  },
+  "ChoicePicker": {
+    "about": "Takes one of a few options that all show.",
+    "props": {
+      "options": {"type": "options"},
+      "value": {"type": "text"},
+      "name": {"type": "text"},
+      "form": {"type": "choice", "values": ["segments", "chips"], "default": "segments"},
+      "disabled": {"type": "boolean"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {"flexWrap": "wrap", "alignItems": "center", "gap": 6},
+      "role": "radiogroup",
+      "label": {"prop": "name"},
+      "variants": [
+        {
+          "when": {"form": "segments"},
+          "css": {
+            "flexWrap": "nowrap",
+            "gap": 2,
+            "height": 28,
+            "padding": [2, 2, 2, 2],
+            "borderRadius": "medium",
+            "background": "page",
+            "borderColor": "edge",
+            "borderWidth": [1, 1, 1, 1]
+          }
+        },
+        {"when": {"disabled": true}, "css": {"opacity": 0.5}}
+      ],
+      "children": [
+        {
+          "piece": "box",
+          "css": {
+            "height": 24,
+            "flexShrink": 0,
+            "alignItems": "center",
+            "gap": 6,
+            "padding": [0, 8, 0, 8],
+            "borderRadius": "small",
+            "color": "soft",
+            "cursor": "pointer"
+          },
+          "each": "options",
+          "role": "radio",
+          "label": {"item": "label"},
+          "checked": {"item": "selected"},
+          "press": {"set": "value", "to": {"item": "value"}},
+          "variants": [
+            {
+              "when": {"form": "chips"},
+              "css": {
+                "height": 28,
+                "padding": [0, 12, 0, 12],
+                "borderRadius": "full",
+                "borderColor": "edge",
+                "borderWidth": [1, 1, 1, 1]
+              }
+            },
+            {
+              "when": {"item.selected": true},
+              "css": {
+                "background": {"color": "accent", "part": 0.15},
+                "color": "text",
+                "borderColor": "accent",
+                "borderWidth": [1, 1, 1, 1]
+              }
+            },
+            {"when": {"item.selected": false, "state": "hover"}, "css": {"background": "raised"}},
+            {"when": {"state": "focus"}, "css": {"outline": "focus"}}
+          ],
+          "children": [
+            {"piece": "icon", "icon": {"item": "icon"}, "css": {"size": 16}, "when": {"item.icon": true}},
+            {"piece": "text", "text": {"item": "label"}, "css": {"textStyle": "body", "whiteSpace": "nowrap"}},
+            {
+              "piece": "text",
+              "text": {"item": "note"},
+              "css": {"textStyle": "small", "color": "muted", "whiteSpace": "nowrap"},
+              "when": {"item.note": true}
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "Select": {
+    "about": "Takes one of many options from a list that opens under it.",
+    "props": {
+      "options": {"type": "options"},
+      "value": {"type": "text"},
+      "name": {"type": "text"},
+      "size": {"type": "choice", "values": ["medium", "large"], "default": "medium"},
+      "invalid": {"type": "boolean"},
+      "disabled": {"type": "boolean"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {
+        "height": 28,
+        "alignItems": "center",
+        "gap": 6,
+        "padding": [0, 8, 0, 8],
+        "background": "page",
+        "borderColor": "edge",
+        "borderWidth": [1, 1, 1, 1],
+        "borderRadius": "medium",
+        "minWidth": 0
+      },
+      "variants": [
+        {"when": {"invalid": true}, "css": {"borderColor": "danger"}},
+        {"when": {"size": "large"}, "css": {"height": 36, "padding": [0, 12, 0, 12], "gap": 8}},
+        {"when": {"disabled": true}, "css": {"opacity": 0.5}},
+        {"when": {"state": "focus"}, "css": {"borderColor": "accent", "outline": "focus"}}
+      ],
+      "children": [
+        {
+          "piece": "text",
+          "text": {"chosen": "label"},
+          "css": {
+            "textStyle": "body",
+            "color": "text",
+            "flexGrow": 1,
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "minWidth": 0
+          }
+        },
+        {"piece": "icon", "icon": "chevron-down", "css": {"size": 16, "color": "muted"}}
+      ],
+      "role": "combobox",
+      "label": {"prop": "name"},
+      "press": {"open": "options", "set": "value"}
+    }
+  },
+  "TextField": {
+    "about": "Takes a text in one line or in more.",
+    "props": {
+      "value": {"type": "text"},
+      "placeholder": {"type": "text"},
+      "name": {"type": "text"},
+      "icon": {"type": "icon"},
+      "key": {"type": "text"},
+      "rows": {"type": "number", "default": 1},
+      "secret": {"type": "boolean"},
+      "mono": {"type": "boolean"},
+      "invalid": {"type": "boolean"},
+      "size": {"type": "choice", "values": ["medium", "large"], "default": "medium"},
+      "disabled": {"type": "boolean"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {
+        "height": 28,
+        "alignItems": "center",
+        "gap": 6,
+        "padding": [0, 8, 0, 8],
+        "background": "page",
+        "borderColor": "edge",
+        "borderWidth": [1, 1, 1, 1],
+        "borderRadius": "medium",
+        "minWidth": 0
+      },
+      "variants": [
+        {"when": {"invalid": true}, "css": {"borderColor": "danger"}},
+        {"when": {"size": "large"}, "css": {"height": 36, "padding": [0, 12, 0, 12], "gap": 8}},
+        {"when": {"disabled": true}, "css": {"opacity": 0.5}},
+        {"when": {"state": "focus"}, "css": {"borderColor": "accent", "outline": "focus"}},
+        {"when": {"rows": {"above": 1}}, "css": {"height": "auto", "alignItems": "flex-start", "padding": [4, 8, 4, 8]}}
+      ],
+      "children": [
+        {"piece": "icon", "icon": {"prop": "icon"}, "css": {"size": 16, "color": "muted"}, "when": {"icon": true}},
+        {
+          "piece": "field",
+          "text": {"prop": "value"},
+          "placeholder": {"prop": "placeholder"},
+          "name": {"prop": "name"},
+          "rows": {"prop": "rows"},
+          "secret": {"prop": "secret"},
+          "set": "value",
+          "css": {"flexGrow": 1, "minWidth": 0, "textStyle": "body", "color": "text"},
+          "variants": [{"when": {"mono": true}, "css": {"fontFamily": "mono"}}]
+        },
+        {
+          "piece": "text",
+          "text": {"prop": "key"},
+          "css": {"textStyle": "caption", "fontFamily": "mono", "color": "muted", "whiteSpace": "nowrap"},
+          "when": {"key": true}
+        }
+      ]
+    }
+  },
+  "Stepper": {
+    "about": "Takes a number by steps or by writing it.",
+    "props": {
+      "value": {"type": "number", "default": 0},
+      "min": {"type": "number"},
+      "max": {"type": "number"},
+      "step": {"type": "number", "default": 1},
+      "unit": {"type": "text"},
+      "name": {"type": "text"},
+      "disabled": {"type": "boolean"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {
+        "height": 28,
+        "flexShrink": 0,
+        "alignItems": "stretch",
+        "background": "page",
+        "borderColor": "edge",
+        "borderWidth": [1, 1, 1, 1],
+        "borderRadius": "medium",
+        "overflow": "hidden"
+      },
+      "role": "group",
+      "label": {"prop": "name"},
+      "variants": [{"when": {"disabled": true}, "css": {"opacity": 0.5}}],
+      "children": [
+        {
+          "piece": "box",
+          "css": {"width": 28, "alignItems": "center", "justifyContent": "center", "color": "soft", "cursor": "pointer"},
+          "role": "button",
+          "label": "-",
+          "press": {"set": "value", "take": {"prop": "step"}, "min": {"prop": "min"}},
+          "children": [{"piece": "icon", "icon": "minus", "css": {"size": 12}}]
+        },
+        {
+          "piece": "box",
+          "css": {"alignItems": "center", "gap": 4, "padding": [0, 8, 0, 8], "borderColor": "line", "borderWidth": [0, 1, 0, 1]},
+          "children": [
+            {
+              "piece": "field",
+              "text": {"prop": "value"},
+              "name": {"prop": "name"},
+              "set": "value",
+              "css": {"width": 40, "textStyle": "body", "textAlign": "end", "color": "text"}
+            },
+            {
+              "piece": "text",
+              "text": {"prop": "unit"},
+              "css": {"textStyle": "small", "color": "muted", "whiteSpace": "nowrap"},
+              "when": {"unit": true}
+            }
+          ]
+        },
+        {
+          "piece": "box",
+          "css": {"width": 28, "alignItems": "center", "justifyContent": "center", "color": "soft", "cursor": "pointer"},
+          "role": "button",
+          "label": "+",
+          "press": {"set": "value", "add": {"prop": "step"}, "max": {"prop": "max"}},
+          "children": [{"piece": "icon", "icon": "plus", "css": {"size": 12}}]
+        }
+      ]
+    }
+  },
+  "Slider": {
+    "about": "Takes a number by its place on a line.",
+    "props": {
+      "value": {"type": "number", "default": 0},
+      "min": {"type": "number", "default": 0},
+      "max": {"type": "number", "default": 100},
+      "step": {"type": "number", "default": 1},
+      "name": {"type": "text"},
+      "disabled": {"type": "boolean"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {"height": 20, "minWidth": 96, "alignItems": "center", "cursor": "pointer"},
+      "role": "slider",
+      "label": {"prop": "name"},
+      "drag": {"set": "value", "step": {"prop": "step"}, "min": {"prop": "min"}, "max": {"prop": "max"}},
+      "variants": [{"when": {"disabled": true}, "css": {"opacity": 0.5}}, {"when": {"state": "focus"}, "css": {"outline": "focus"}}],
+      "children": [
+        {
+          "piece": "box",
+          "css": {
+            "height": 4,
+            "flexGrow": {"part": {"prop": "value"}, "from": {"prop": "min"}, "to": {"prop": "max"}},
+            "borderRadius": "full",
+            "background": "accent"
+          }
+        },
+        {
+          "piece": "box",
+          "css": {
+            "width": 16,
+            "height": 16,
+            "flexShrink": 0,
+            "borderRadius": "full",
+            "background": "accent",
+            "borderColor": "page",
+            "borderWidth": [1, 1, 1, 1]
+          }
+        },
+        {
+          "piece": "box",
+          "css": {
+            "height": 4,
+            "flexGrow": {"part": {"prop": "value"}, "from": {"prop": "min"}, "to": {"prop": "max"}, "rest": true},
+            "borderRadius": "full",
+            "background": "edge"
+          }
+        }
+      ]
+    }
+  },
+  "Chip": {
+    "about": "One value of a list, which can be taken out.",
+    "props": {
+      "text": {"type": "text"},
+      "tone": {"type": "choice", "values": ["neutral", "missing"], "default": "neutral"},
+      "removable": {"type": "boolean"},
+      "remove": {"type": "action"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {
+        "height": 24,
+        "flexShrink": 0,
+        "alignItems": "center",
+        "gap": 4,
+        "padding": [0, 8, 0, 8],
+        "borderRadius": "small",
+        "background": "raised"
+      },
+      "variants": [
+        {
+          "when": {"tone": "missing"},
+          "css": {"background": "none", "borderStyle": "dashed", "borderColor": "edge", "borderWidth": [1, 1, 1, 1]}
+        }
+      ],
+      "children": [
+        {
+          "piece": "text",
+          "text": {"prop": "text"},
+          "css": {"textStyle": "body", "color": "text", "whiteSpace": "nowrap"},
+          "variants": [{"when": {"tone": "missing"}, "css": {"textDecoration": "line-through", "color": "muted"}}]
+        },
+        {
+          "piece": "box",
+          "css": {
+            "width": 16,
+            "height": 16,
+            "alignItems": "center",
+            "justifyContent": "center",
+            "color": "muted",
+            "cursor": "pointer"
+          },
+          "when": {"removable": true},
+          "role": "button",
+          "label": "remove",
+          "press": {"action": {"prop": "remove"}},
+          "variants": [{"when": {"state": "hover"}, "css": {"color": "text"}}],
+          "children": [{"piece": "icon", "icon": "close", "css": {"size": 12}}]
+        }
+      ]
+    }
+  },
+  "Tab": {
+    "about": "Shows one of several things in one place.",
+    "props": {
+      "label": {"type": "text"},
+      "child": {"type": "child"},
+      "selected": {"type": "boolean"},
+      "closable": {"type": "boolean"},
+      "mono": {"type": "boolean"},
+      "tone": {"type": "choice", "values": ["neutral", "accent"], "default": "neutral"},
+      "action": {"type": "action"},
+      "close": {"type": "action"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {
+        "height": 24,
+        "minWidth": 0,
+        "maxWidth": 224,
+        "alignItems": "center",
+        "gap": 6,
+        "padding": [0, 8, 0, 8],
+        "borderRadius": "small",
+        "color": "muted",
+        "cursor": "pointer"
+      },
+      "role": "tab",
+      "label": {"prop": "label"},
+      "checked": {"prop": "selected"},
+      "press": {"action": {"prop": "action"}},
+      "variants": [
+        {
+          "when": {"selected": true},
+          "css": {"background": "page", "color": "text", "borderColor": "line", "borderWidth": [1, 1, 1, 1]}
+        },
+        {
+          "when": {"selected": true, "tone": "accent"},
+          "css": {"background": {"color": "accent", "part": 0.15}, "borderColor": "accent"}
+        },
+        {"when": {"selected": false, "state": "hover"}, "css": {"color": "text"}},
+        {"when": {"state": "focus"}, "css": {"outline": "focus"}}
+      ],
+      "children": [
+        {"piece": "slot", "slot": "child"},
+        {
+          "piece": "text",
+          "text": {"prop": "label"},
+          "css": {"textStyle": "body", "whiteSpace": "nowrap", "overflow": "hidden", "textOverflow": "ellipsis", "minWidth": 0},
+          "variants": [{"when": {"mono": true}, "css": {"fontFamily": "mono", "textStyle": "small"}}]
+        },
+        {
+          "piece": "box",
+          "css": {"width": 16, "height": 16, "flexShrink": 0, "alignItems": "center", "justifyContent": "center"},
+          "when": {"closable": true},
+          "role": "button",
+          "label": "close",
+          "press": {"action": {"prop": "close"}},
+          "children": [{"piece": "icon", "icon": "close", "css": {"size": 12}}]
+        }
+      ]
+    }
+  },
+  "Item": {
+    "about": "One thing of a list or a menu, which can be pressed.",
+    "props": {
+      "title": {"type": "text"},
+      "text": {"type": "text"},
+      "icon": {"type": "icon"},
+      "lead": {"type": "child"},
+      "trail": {"type": "child"},
+      "selected": {"type": "boolean"},
+      "disabled": {"type": "boolean"},
+      "name": {"type": "text"},
+      "action": {"type": "action"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {
+        "minHeight": 28,
+        "alignItems": "center",
+        "gap": 8,
+        "padding": [4, 8, 4, 8],
+        "borderRadius": "medium",
+        "color": "soft",
+        "minWidth": 0
+      },
+      "role": "listitem",
+      "label": [{"prop": "name"}, {"prop": "title"}],
+      "press": {"action": {"prop": "action"}},
+      "variants": [
+        {"when": {"text": true}, "css": {"minHeight": 48, "padding": [6, 12, 6, 12], "gap": 12}},
+        {"when": {"action": true}, "css": {"cursor": "pointer"}},
+        {"when": {"action": true, "state": "hover"}, "css": {"background": "raised"}},
+        {"when": {"selected": true}, "css": {"background": {"color": "accent", "part": 0.15}, "color": "text"}},
+        {"when": {"disabled": true}, "css": {"opacity": 0.5}},
+        {"when": {"state": "focus"}, "css": {"outline": "focus"}}
+      ],
+      "children": [
+        {"piece": "icon", "icon": {"prop": "icon"}, "css": {"size": 16}, "when": {"icon": true}},
+        {"piece": "slot", "slot": "lead"},
+        {
+          "piece": "box",
+          "css": {"flexDirection": "column", "alignItems": "stretch", "flexGrow": 1, "minWidth": 0},
+          "children": [
+            {
+              "piece": "text",
+              "text": {"prop": "title"},
+              "css": {
+                "textStyle": "body",
+                "whiteSpace": "nowrap",
+                "overflow": "hidden",
+                "textOverflow": "ellipsis",
+                "minWidth": 0
+              },
+              "variants": [
+                {"when": {"selected": true}, "css": {"fontWeight": "medium"}},
+                {"when": {"text": true}, "css": {"color": "text", "fontWeight": "medium"}}
+              ]
+            },
+            {
+              "piece": "text",
+              "text": {"prop": "text"},
+              "css": {
+                "textStyle": "small",
+                "color": "muted",
+                "whiteSpace": "nowrap",
+                "overflow": "hidden",
+                "textOverflow": "ellipsis",
+                "minWidth": 0
+              },
+              "when": {"text": true}
+            }
+          ]
+        },
+        {"piece": "slot", "slot": "trail"}
+      ]
+    }
+  },
+  "List": {
+    "about": "Things of one kind, parted by lines, in one frame.",
+    "props": {"children": {"type": "children"}, "name": {"type": "text"}, "plain": {"type": "boolean"}},
+    "root": {
+      "piece": "box",
+      "css": {
+        "flexDirection": "column",
+        "alignItems": "stretch",
+        "divide": "line",
+        "background": "panel",
+        "borderColor": "edge",
+        "borderWidth": [1, 1, 1, 1],
+        "borderRadius": "large",
+        "overflow": "hidden",
+        "minWidth": 0
+      },
+      "role": "list",
+      "label": {"prop": "name"},
+      "variants": [{"when": {"plain": true}, "css": {"background": "none", "borderWidth": [0, 0, 0, 0], "borderRadius": "none"}}],
+      "children": [{"piece": "slot", "slot": "children"}]
+    }
+  },
+  "Field": {
+    "about": "The name of a setting beside the control that changes it. A wide one has the control under its name.",
+    "props": {
+      "label": {"type": "text"},
+      "help": {"type": "text"},
+      "error": {"type": "text"},
+      "child": {"type": "child"},
+      "wide": {"type": "boolean"},
+      "inner": {"type": "boolean"}
+    },
+    "root": {
+      "piece": "box",
+      "css": {"minHeight": 44, "alignItems": "center", "gap": 16, "padding": [8, 12, 8, 12], "minWidth": 0},
+      "role": "group",
+      "label": {"prop": "label"},
+      "variants": [
+        {"when": {"wide": true}, "css": {"flexDirection": "column", "alignItems": "stretch", "gap": 8}},
+        {"when": {"inner": true}, "css": {"padding": [8, 12, 8, 32]}}
+      ],
+      "children": [
+        {
+          "piece": "box",
+          "css": {"flexDirection": "column", "alignItems": "stretch", "gap": 2, "flexGrow": 1, "flexBasis": 0, "minWidth": 0},
+          "variants": [{"when": {"wide": true}, "css": {"flexGrow": 0, "flexBasis": "auto"}}],
+          "children": [
+            {
+              "piece": "text",
+              "text": {"prop": "label"},
+              "css": {
+                "textStyle": "body",
+                "fontWeight": "medium",
+                "color": "text",
+                "whiteSpace": "normal",
+                "minWidth": 0
+              }
+            },
+            {
+              "piece": "text",
+              "text": {"prop": "help"},
+              "css": {"textStyle": "small", "color": "muted", "whiteSpace": "normal", "minWidth": 0},
+              "when": {"help": true}
+            },
+            {
+              "piece": "text",
+              "text": {"prop": "error"},
+              "css": {"textStyle": "small", "color": "danger", "whiteSpace": "normal", "minWidth": 0},
+              "when": {"error": true}
+            }
+          ]
+        },
+        {
+          "piece": "box",
+          "css": {"flexDirection": "column", "alignItems": "flex-end", "minWidth": 0, "flexShrink": 0, "maxWidth": "50%"},
+          "variants": [{"when": {"wide": true}, "css": {"alignItems": "stretch", "maxWidth": "none"}}],
+          "children": [{"piece": "slot", "slot": "child"}]
+        }
+      ]
+    }
+  },
+  "Section": {
+    "about": "A part of a page with its title, its words and a note after it. It folds when foldable.",
+    "props": {
+      "title": {"type": "text"},
+      "text": {"type": "text"},
+      "note": {"type": "text"},
+      "children": {"type": "children"},
+      "foldable": {"type": "boolean"},
+      "open": {"type": "boolean", "default": true}
+    },
+    "root": {
+      "piece": "box",
+      "css": {"flexDirection": "column", "alignItems": "stretch", "gap": 8, "minWidth": 0},
+      "role": "region",
+      "label": {"prop": "title"},
+      "children": [
+        {
+          "piece": "box",
+          "css": {"alignItems": "center", "gap": 6, "minWidth": 0},
+          "press": {"set": "open", "to": "not", "when": "foldable"},
+          "variants": [{"when": {"foldable": true}, "css": {"cursor": "pointer"}}],
+          "children": [
+            {
+              "piece": "icon",
+              "icon": "chevron-right",
+              "css": {"size": 16, "color": "muted"},
+              "when": {"foldable": true, "open": false}
+            },
+            {
+              "piece": "icon",
+              "icon": "chevron-down",
+              "css": {"size": 16, "color": "muted"},
+              "when": {"foldable": true, "open": true}
+            },
+            {
+              "piece": "box",
+              "css": {"flexDirection": "column", "alignItems": "stretch", "flexGrow": 1, "minWidth": 0},
+              "children": [
+                {
+                  "piece": "text",
+                  "text": {"prop": "title"},
+                  "css": {
+                    "textStyle": "body",
+                    "fontWeight": "strong",
+                    "color": "text",
+                    "whiteSpace": "normal",
+                    "minWidth": 0
+                  },
+                  "when": {"title": true}
+                },
+                {
+                  "piece": "text",
+                  "text": {"prop": "text"},
+                  "css": {"textStyle": "small", "color": "muted", "whiteSpace": "normal", "minWidth": 0},
+                  "when": {"text": true}
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "piece": "box",
+          "css": {"flexDirection": "column", "alignItems": "stretch", "gap": 8, "minWidth": 0},
+          "when": {"open": true},
+          "children": [{"piece": "slot", "slot": "children"}]
+        },
+        {
+          "piece": "text",
+          "text": {"prop": "note"},
+          "css": {"textStyle": "small", "color": "muted", "whiteSpace": "normal", "minWidth": 0},
+          "when": {"note": true}
+        }
+      ]
+    }
+  },
+  "Dialog": {
+    "about": "Asks for an answer over everything else, which waits.",
+    "props": {"title": {"type": "text"}, "child": {"type": "child"}, "actions": {"type": "children"}},
+    "root": {
+      "piece": "box",
+      "css": {
+        "position": "absolute",
+        "inset": [0, 0, 0, 0],
+        "alignItems": "center",
+        "justifyContent": "center",
+        "padding": [24, 24, 24, 24],
+        "background": "scrim"
+      },
+      "children": [
+        {
+          "piece": "box",
+          "css": {
+            "flexDirection": "column",
+            "alignItems": "stretch",
+            "width": 400,
+            "maxWidth": "100%",
+            "maxHeight": "100%",
+            "gap": 12,
+            "padding": [16, 16, 16, 16],
+            "background": "panel",
+            "borderColor": "edge",
+            "borderWidth": [1, 1, 1, 1],
+            "borderRadius": "large",
+            "boxShadow": "float",
+            "overflow": "hidden auto"
+          },
+          "role": "dialog",
+          "label": {"prop": "title"},
+          "children": [
+            {
+              "piece": "text",
+              "text": {"prop": "title"},
+              "css": {"textStyle": "title", "fontWeight": "strong", "color": "text", "whiteSpace": "normal"},
+              "when": {"title": true}
+            },
+            {"piece": "slot", "slot": "child"},
+            {
+              "piece": "box",
+              "css": {"justifyContent": "flex-end", "flexWrap": "wrap", "gap": 8},
+              "children": [{"piece": "slot", "slot": "actions"}]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "Popover": {
+    "about": "Stands over the page at the thing that opened it.",
+    "props": {"child": {"type": "child"}, "name": {"type": "text"}, "anchor": {"type": "text"}},
+    "root": {
+      "piece": "box",
+      "css": {
+        "position": "absolute",
+        "anchor": {"prop": "anchor"},
+        "flexDirection": "column",
+        "alignItems": "stretch",
+        "minWidth": 160,
+        "maxWidth": 400,
+        "padding": [4, 4, 4, 4],
+        "background": "panel",
+        "borderColor": "edge",
+        "borderWidth": [1, 1, 1, 1],
+        "borderRadius": "medium",
+        "boxShadow": "float"
+      },
+      "role": "menu",
+      "label": {"prop": "name"},
+      "children": [{"piece": "slot", "slot": "child"}]
+    }
+  },
+  "Tooltip": {
+    "about": "Tells what a thing is while the pointer is on it.",
+    "props": {"text": {"type": "text"}, "key": {"type": "text"}, "anchor": {"type": "text"}},
+    "root": {
+      "piece": "box",
+      "css": {
+        "position": "absolute",
+        "anchor": {"prop": "anchor"},
+        "height": 24,
+        "alignItems": "center",
+        "gap": 8,
+        "padding": [0, 8, 0, 8],
+        "background": "raised",
+        "borderColor": "edge",
+        "borderWidth": [1, 1, 1, 1],
+        "borderRadius": "small",
+        "boxShadow": "float"
+      },
+      "role": "tooltip",
+      "label": {"prop": "text"},
+      "children": [
+        {"piece": "text", "text": {"prop": "text"}, "css": {"textStyle": "small", "color": "text", "whiteSpace": "nowrap"}},
+        {
+          "piece": "text",
+          "text": {"prop": "key"},
+          "css": {"textStyle": "caption", "fontFamily": "mono", "color": "muted", "whiteSpace": "nowrap"},
+          "when": {"key": true}
+        }
+      ]
+    }
+  },
+  "Splitter": {
+    "about": "A line between two parts that a person drags to give one of them more room.",
+    "props": {"axis": {"type": "choice", "values": ["horizontal", "vertical"], "default": "vertical"}, "value": {"type": "number"}},
+    "root": {
+      "piece": "box",
+      "css": {
+        "alignSelf": "stretch",
+        "flexShrink": 0,
+        "width": 12,
+        "alignItems": "center",
+        "justifyContent": "center",
+        "cursor": "col-resize"
+      },
+      "role": "separator",
+      "drag": {"set": "value"},
+      "variants": [{"when": {"axis": "horizontal"}, "css": {"width": "auto", "height": 12, "cursor": "row-resize"}}],
+      "children": [
+        {
+          "piece": "box",
+          "css": {"width": 4, "height": 24, "borderRadius": "full", "background": "edge"},
+          "variants": [
+            {"when": {"axis": "horizontal"}, "css": {"width": 24, "height": 4}},
+            {"when": {"state": "hover"}, "css": {"background": "focus"}}
+          ]
+        }
+      ]
+    }
+  },
+  "View": {
+    "about": "A place that the application itself draws, such as a terminal or a page of the web.",
+    "props": {"source": {"type": "text"}, "name": {"type": "text"}},
+    "root": {"piece": "view", "view": {"prop": "source"}, "label": {"prop": "name"}, "css": {"flexGrow": 1, "minWidth": 0, "minHeight": 0}}
+  }
+}

@@ -4,7 +4,7 @@
 | --- | --- | --- | --- | --- |
 | T1.1 | The repository has its principles, its plan and checks that run at every commit. The module names are the ones of polyspec/ui. | `PRINCIPLES.md`, `AGENTS.md`, `Makefile`, `scripts/`, `.githooks/` | `make check` | [o] |
 | T1.2 | The grid, the space scale, the text steps, the corners, the control sizes and the colors of a theme are one contract with a check. | `docs/spec/tokens.md`, `contracts/ui/tokens.json`, `tests/contract` | `make test-contract` | [o] |
-| T1.3 | The general components are data: trees of seven pieces with CSS names. A value outside the tokens, an unknown word or a margin is an error. | `docs/spec/components.md`, `contracts/ui/components.json`, `tests/contract` | `make test-contract` | [ ] |
+| T1.3 | The general components are data: trees of seven pieces with CSS names. A value outside the tokens, an unknown word or a margin is an error. | `docs/spec/components.md`, `contracts/ui/components.json`, `tests/contract` | `make test-contract` | [o] |
 | T1.4 | The web package turns a component and its properties into pieces and draws the pieces with one function. | `packages/ts` | `make test-ts` | [ ] |
 | T1.5 | A page shows every component in every state, and Chrome measures that every box is on the grid. | `examples/gallery` | `make test-gallery` | [ ] |
 | T1.6 | Go turns components into the same pieces as the web, for all cases. | `packages/go` | `make test-go` | [ ] |
