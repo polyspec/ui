@@ -21,6 +21,14 @@ pub struct Error {
     pub path: Rc<str>,
 }
 
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.code, self.message)
+    }
+}
+
+impl std::error::Error for Error {}
+
 pub(crate) fn fail(code: &'static str, message: impl Into<String>) -> Error {
     Error { code, surface: "".into(), message: message.into(), component: "".into(), path: "".into() }
 }
