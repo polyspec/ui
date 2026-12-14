@@ -159,3 +159,42 @@ func typeIn(s *Session, words *string) []Act {
 	}
 	return nil
 }
+
+// A part gives a Tab back at its two ends, takes no key before it has been entered, and keeps the keys of a layer.
+func TestPart(t *testing.T) {
+	x, err := NewExpander(ComponentsContract, TokensContract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewSession(x, squares)
+	s.Part = true
+	button := func(label string) any {
+		return map[string]any{"component": "Button", "id": label, "props": map[string]any{"label": label, "action": "a"}}
+	}
+	screen := func(more ...any) Element {
+		return Element{"component": "Row", "props": map[string]any{"children": append([]any{button("a"), button("b")}, more...)}}
+	}
+	step := func(key string, shift, known bool, focus string) {
+		t.Helper()
+		if _, got := s.Key(key, shift); got != known || s.focus != "" != (focus != "") || focus != "" && s.pieces[s.focus].At != focus {
+			t.Fatalf("%s: known %v, the keys are at %q, not %q", key, got, s.focus, focus)
+		}
+	}
+	if err := s.Show(screen(), 300, 300); err != nil {
+		t.Fatal(err)
+	}
+	step("Tab", false, false, "")
+	if !s.Enter(false) {
+		t.Fatal("no stop")
+	}
+	step("Tab", false, true, "b")
+	step("Tab", false, false, "")
+	s.Enter(true)
+	step("Tab", true, true, "a")
+	step("Tab", true, false, "")
+	layer := map[string]any{"component": "Dialog", "props": map[string]any{"title": "x", "child": button("c")}}
+	if err := s.Show(screen(layer), 300, 300); err != nil {
+		t.Fatal(err)
+	}
+	step("Tab", false, true, "c")
+}

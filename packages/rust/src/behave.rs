@@ -123,6 +123,18 @@ fn within(p: &Rc<Piece>, wanted: &Rc<Piece>) -> bool {
     Rc::ptr_eq(p, wanted) || p.children.iter().any(|c| within(c, wanted))
 }
 
+/// leaves says whether a Tab goes beyond the last stop of a page, or beyond the first one.
+pub(crate) fn leaves(page: &Piece, focus: Option<&Rc<Piece>>, key: &str, shift: bool) -> bool {
+    let all = layers(page);
+    if key != "Tab" || all.len() != 1 {
+        return false;
+    }
+    let mut list = Vec::new();
+    stops(all[0], focus, &mut list);
+    let end = if shift { list.first() } else { list.last() };
+    end.is_none_or(|end| focus.is_some_and(|p| Rc::ptr_eq(p, end)))
+}
+
 /// stops are the pieces that the Tab key reaches, in their order.
 fn stops<'a>(top: &'a Rc<Piece>, focus: Option<&Rc<Piece>>, out: &mut Vec<&'a Rc<Piece>>) {
     if takes(top) {

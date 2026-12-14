@@ -1,4 +1,4 @@
-import { type Act, type Key, type Keyed, beside, dragged, first, keyed, layers, leave, lift, options, press, reveal, scrolls, steps, takes, written } from "./act.ts";
+import { type Act, type Key, type Keyed, beside, dragged, first, keyed, layers, leave, leaves, lift, options, press, reveal, scrolls, steps, takes, written } from "./act.ts";
 import type { Element as Part, Piece } from "./contract.ts";
 import type { Drawer } from "./dom.ts";
 import type { Expander } from "./expand.ts";
@@ -27,11 +27,12 @@ export class Live {
 
   private readonly end = new AbortController();
 
-  readonly root: HTMLElement; private readonly x: Expander; private readonly drawer: Drawer; private readonly act: (act: Act) => void;
-  constructor(root: HTMLElement, x: Expander, drawer: Drawer, act: (act: Act) => void) {
-    this.root = root; this.x = x; this.drawer = drawer; this.act = act;
+  readonly root: HTMLElement; private readonly x: Expander; private readonly drawer: Drawer; private readonly act: (act: Act) => void; private readonly part: boolean;
+  /** A part stands in a page that the application draws, which has the keys beside it. */
+  constructor(root: HTMLElement, x: Expander, drawer: Drawer, act: (act: Act) => void, { part = false } = {}) {
+    this.root = root; this.x = x; this.drawer = drawer; this.act = act; this.part = part;
     const on = { signal: this.end.signal };
-    root.addEventListener("click", (e) => this.click(e), on); root.ownerDocument.addEventListener("keydown", (e) => { if ((e.target === root.ownerDocument.body || root.contains(e.target as Node)) && this.key({ key: e.key, shift: e.shiftKey }, e)) e.preventDefault(); }, on);
+    root.addEventListener("click", (e) => this.click(e), on); root.ownerDocument.addEventListener("keydown", (e) => { if ((!part && e.target === root.ownerDocument.body || root.contains(e.target as Node)) && this.key({ key: e.key, shift: e.shiftKey }, e)) e.preventDefault(); }, on);
     root.addEventListener("beforeinput", (e) => this.reveal(e.target as HTMLElement), on); // before the browser brings the caret by another way
     root.addEventListener("input", (e) => { const el = e.target as HTMLInputElement, p = this.drawer.piece(el); if (p?.piece === "field" && !p.content?.["number"]) this.act({ at: p.at, set: p.content?.["set"] as string, to: el.value }); }, on);
     root.addEventListener("focusout", (e) => { if (!e.relatedTarget) this.mark(false); this.write(e.target as HTMLInputElement); }, on);
@@ -131,6 +132,7 @@ export class Live {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-piece]"), p = this.drawer.piece(el); if (e.isComposing || p?.piece === "view") return false;
     if (p && takes(p)) this.mark(true);
     if (key.key === "Enter" && p?.piece === "field") this.write(el as HTMLInputElement);
+    if (this.part && leaves(this.now(), p, key)) return false;
     const done = keyed(this.now(), p && takes(p) ? this.drawer.piece(el) : undefined, key, this.x.tokens.move.arrow); if (done) { this.run(done); return true; }
     const page = key.key.startsWith("Page"); return (p?.piece !== "field" || page) && (this.wander(key.key) || page || key.key === " "); // a browser would scroll by itself
   }

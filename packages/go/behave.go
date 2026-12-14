@@ -119,6 +119,22 @@ func holdsPiece(p, wanted *Piece) bool {
 	return p == wanted || slices.ContainsFunc(p.Children, func(c *Piece) bool { return holdsPiece(c, wanted) })
 }
 
+// leaves says whether a Tab goes beyond the last stop of a page, or beyond the first one.
+func leaves(page, focus *Piece, key string, shift bool) bool {
+	all := layers(page)
+	if key != "Tab" || len(all) != 1 {
+		return false
+	}
+	list := stops(all[0], focus)
+	if len(list) == 0 {
+		return true
+	}
+	if shift {
+		return focus == list[0]
+	}
+	return focus == list[len(list)-1]
+}
+
 // stops are the pieces that the Tab key reaches, in their order.
 func stops(top, focus *Piece) []*Piece {
 	var out []*Piece

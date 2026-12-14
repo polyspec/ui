@@ -53,6 +53,12 @@ export function stops(top: Piece, focus?: Piece): Piece[] {
   walk(top); return out;
 }
 
+/** Whether a Tab goes beyond the last stop of a page, or beyond the first one. */
+export function leaves(page: Piece, focus: Piece | undefined, { key, shift }: Key): boolean {
+  const all = layers(page), [top] = all; if (key !== "Tab" || all.length !== 1 || !top) return false;
+  const list = stops(top, focus); return list.length === 0 || focus === (shift ? list[0] : list.at(-1));
+}
+
 /** The piece that takes the keys when a layer opens: the chosen option, else the first field, else the first stop. */
 export function first(top: Piece): Piece | undefined {
   const all = stops(top); return all.find((p) => role(p) === "option") ?? all.find((p) => p.piece === "field") ?? all[0];

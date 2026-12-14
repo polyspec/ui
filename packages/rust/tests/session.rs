@@ -155,3 +155,26 @@ fn every_step_does_what_it_does_in_chrome() {
     println!("{} screens and {steps} steps, {wrong} differ", cases.len());
     assert_eq!(wrong, 0);
 }
+
+/// A part gives a Tab back at its two ends, and takes no key before it has been entered.
+#[test]
+fn a_part_gives_the_keys_back() {
+    let x = Rc::new(Expander::new(&Value::parse(polyspec_ui::COMPONENTS).unwrap(), &Value::parse(polyspec_ui::TOKENS).unwrap()).unwrap());
+    let mut s = Session::new(x, squares());
+    s.part = true;
+    let button = |id: &str| format!(r#"{{"component":"Button","id":"{id}","props":{{"label":"{id}","action":"a"}}}}"#);
+    let screen = format!(r#"{{"component":"Row","props":{{"children":[{},{}]}}}}"#, button("a"), button("b"));
+    s.show(&Value::parse(&screen).unwrap(), 300.0, 300.0).unwrap();
+    let mut step = |enter: Option<bool>, shift: bool, known: bool, focus: Option<&str>| {
+        if let Some(back) = enter {
+            assert!(s.enter(back));
+        }
+        assert_eq!(s.key("Tab", shift).1, known);
+        assert_eq!(s.focus().map(|(p, _)| p.at.to_string()).as_deref(), focus);
+    };
+    step(None, false, false, None);
+    step(Some(false), false, true, Some("b"));
+    step(None, false, false, None);
+    step(Some(true), true, true, Some("a"));
+    step(None, true, false, None);
+}

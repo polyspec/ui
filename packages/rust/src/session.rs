@@ -41,6 +41,8 @@ struct Drag {
 /// The host gives it the pointer, the wheel, the keys and the words that its own place of writing holds.
 pub struct Session {
     pub dark: bool,
+    /// It stands in a page that the application draws, which has the keys beside it.
+    pub part: bool,
     /// The themes of the application.
     pub themes: BTreeMap<Rc<str>, Colors>,
     x: Rc<Expander>,
@@ -99,6 +101,7 @@ impl Session {
     pub fn new(x: Rc<Expander>, measure: Measure) -> Session {
         Session {
             dark: false,
+            part: false,
             themes: BTreeMap::new(),
             x,
             measure,
@@ -443,6 +446,9 @@ impl Session {
     /// one belongs to the place of writing, to a view or to the application.
     pub fn key(&mut self, key: &str, shift: bool) -> (Vec<Act>, bool) {
         let focus = self.taker();
+        if self.part && (focus.is_none() && layers(&self.page).len() == 1 || leaves(&self.page, focus.as_ref(), key, shift)) {
+            return (self.blur(), false);
+        }
         let writes = focus.as_ref().is_some_and(|p| &*p.kind == "field");
         if writes && key == "Enter" {
             self.commit();
@@ -453,6 +459,20 @@ impl Session {
         self.run(did.unwrap_or_default());
         let known = known || (!writes || key.starts_with("Page")) && self.wander(key);
         (std::mem::take(&mut self.acts), known)
+    }
+
+    /// enter gives the keys to the first stop of a part, or to the last one when they come from behind it. It says whether there is one.
+    pub fn enter(&mut self, back: bool) -> bool {
+        let did = keyed(&self.page.clone(), None, "Tab", back, 0.0).unwrap_or_default();
+        let found = did.focus.is_some();
+        self.run(did);
+        found
+    }
+
+    /// blur takes the keys away. A field of a number writes its words.
+    pub fn blur(&mut self) -> Vec<Act> {
+        self.give(&"".into(), false);
+        std::mem::take(&mut self.acts)
     }
 
     /// wander scrolls by a key what holds the piece with the keys, or else the last place of a press.

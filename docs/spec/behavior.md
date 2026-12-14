@@ -44,6 +44,9 @@ The stop among pieces beside each other is the one with the keys, else the chose
 and in a field, not after a press of the pointer.  A key that is none of these belongs to the
 application.
 
+A screen may be a part of a page that the application draws. Then Tab at its last stop, and Shift Tab at its first one, belong to the application too, and
+so does every key while nothing of the part has the keys.
+
 ## Writing
 
 A field writes its property at every change. A field of a number writes when it is left or at Enter, only when its words are a number, and within `min` and

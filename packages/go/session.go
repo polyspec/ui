@@ -14,6 +14,7 @@ import (
 type Session struct {
 	Dark   bool
 	Themes map[string]Colors // of the application
+	Part   bool              // it stands in a page that the application draws, which has the keys beside it
 
 	x       *Expander
 	measure Measure
@@ -420,8 +421,27 @@ func (s *Session) Wheel(x, y, dx, dy float64) {
 // Key is a key by its name on the web: Tab, Enter, Escape, ArrowDown, Home or " ". It tells whether the key was one of the kit. Another one
 // belongs to the place of writing, to a view or to the application.
 func (s *Session) Key(key string, shift bool) ([]Act, bool) {
+	if s.Part && s.page != nil && (s.focus == "" && len(layers(s.page)) == 1 || leaves(s.page, s.pieces[s.focus], key, shift)) {
+		return s.Blur(), false
+	}
 	known := s.key(key, shift)
 	return s.done(), known
+}
+
+// Enter gives the keys to the first stop of a part, or to the last one when they come from behind it. It says whether there is one.
+func (s *Session) Enter(back bool) bool {
+	if s.page == nil {
+		return false
+	}
+	did, _ := keyOf(s.page, nil, "Tab", back, 0)
+	s.run(did)
+	return did.focus != nil
+}
+
+// Blur takes the keys away. A field of a number writes its words.
+func (s *Session) Blur() []Act {
+	s.give("", false)
+	return s.done()
 }
 
 func (s *Session) key(key string, shift bool) bool {
