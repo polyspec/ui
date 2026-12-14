@@ -5,7 +5,7 @@ use crate::behave::Act;
 use crate::catalog::Catalog;
 use crate::core::{Core, Error, Event};
 use crate::node::{Node, NodeId, Prop, State};
-use crate::value::{read, Object, Value};
+use crate::value::{Object, Value, read};
 
 /// What the application is told: a person changed the value at a path of the data, or ran an action, which gives an event.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,7 +34,9 @@ fn name_of(id: &str, path: &str) -> Rc<str> {
 fn kept(before: &Value, after: &Value, now: &Value) -> Value {
     match (before, after, now) {
         (Value::Object(old), Value::Object(new), Value::Object(_)) => {
-            let each = |(k, v): (&Rc<str>, &Value)| (k.clone(), old.get(k).map_or_else(|| v.clone(), |was| crate::deep(|| kept(was, v, now.get(k)))));
+            let each = |(k, v): (&Rc<str>, &Value)| {
+                (k.clone(), old.get(k).map_or_else(|| v.clone(), |was| crate::deep(|| kept(was, v, now.get(k)))))
+            };
             new.iter().map(each).collect::<Object>().into()
         }
         (Value::List(old), Value::List(new), Value::List(held)) => {

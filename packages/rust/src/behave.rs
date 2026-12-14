@@ -9,8 +9,16 @@ use crate::value::Value;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
     /// A property gets a value. A held one comes from a drag that goes on, so it may still change.
-    Set { at: Rc<str>, set: Rc<str>, to: Value, held: bool },
-    Run { at: Rc<str>, action: Value },
+    Set {
+        at: Rc<str>,
+        set: Rc<str>,
+        to: Value,
+        held: bool,
+    },
+    Run {
+        at: Rc<str>,
+        action: Value,
+    },
 }
 
 /// What a key or a press does: another piece takes the keys, something happens, a list of options opens, or the layer on top is left.
@@ -226,7 +234,12 @@ pub(crate) fn written(p: &Piece, words: &str) -> Option<Act> {
     }
     let n = tidy(words.parse().ok()?);
     let to: Value = n.min(number(ends.get("max"), f64::INFINITY)).max(number(ends.get("min"), f64::NEG_INFINITY)).into();
-    (to != *part(p, "text")).then(|| Act::Set { at: p.at.clone(), set: part(p, "set").as_text().cloned().unwrap_or_default(), to, held: false })
+    (to != *part(p, "text")).then(|| Act::Set {
+        at: p.at.clone(),
+        set: part(p, "set").as_text().cloned().unwrap_or_default(),
+        to,
+        held: false,
+    })
 }
 
 /// drag writes the value of a drag, unless it is the one of before.
@@ -238,6 +251,25 @@ pub(crate) fn drag(p: &Piece, to: f64, before: &Value, held: bool) -> Option<Act
 /// bounded is the value of a drag within its ends.
 fn bounded(d: &Value, to: f64) -> f64 {
     tidy(if d.get("axis").is_null() { to.min(number(d.get("max"), 100.0)).max(number(d.get("min"), 0.0)) } else { to.max(0.0) })
+}
+
+/// stepped is one step of the value of a piece that a drag changes, up for 1 and down for -1.
+pub(crate) fn stepped(p: &Piece, by: f64, arrow: f64) -> Option<Act> {
+    let d = part(p, "drag");
+    let step = if d.get("axis").is_null() { number(d.get("step"), 1.0) } else { arrow };
+    (!d.is_null()).then(|| drag(p, bounded(d, number(d.get("value"), 0.0) + by * step), d.get("value"), false)).flatten()
+}
+
+impl Piece {
+    /// range is the value of a piece that a drag changes, with its least and its greatest one, or none for another piece.
+    /// A piece that has no greatest one, such as a splitter, gives its value for it.
+    pub fn range(&self) -> Option<[f64; 3]> {
+        let d = part(self, "drag");
+        let value = number(d.get("value"), 0.0);
+        (!d.is_null()).then(|| {
+            if d.get("axis").is_null() { [value, number(d.get("min"), 0.0), number(d.get("max"), 100.0)] } else { [value, 0.0, value] }
+        })
+    }
 }
 
 /// dragged is the value that a drag gives, or none. From and now are places of the pointer, value is the value at its start, and knob is the part of the length that goes along.

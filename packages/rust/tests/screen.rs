@@ -27,13 +27,17 @@ fn screens_are_the_ones_of_the_web() {
                 }
             };
             let (done, _) = s.act(&acts.iter().map(act).collect::<Vec<_>>());
-            let events: Vec<Object> = done.iter().filter_map(|t| if let Told::Event(e) = t { Some(e.takes.clone()) } else { None }).collect();
+            let events: Vec<Object> =
+                done.iter().filter_map(|t| if let Told::Event(e) = t { Some(e.takes.clone()) } else { None }).collect();
             let told = |t: Told| -> Value {
                 match t {
                     Told::Write { path, value } => Object::from([("path".into(), path.into()), ("value".into(), value)]).into(),
-                    Told::Event(e) => {
-                        Object::from([("event".into(), e.name.into()), ("context".into(), e.context.unwrap_or_default().into()), ("takes".into(), e.takes.into())]).into()
-                    }
+                    Told::Event(e) => Object::from([
+                        ("event".into(), e.name.into()),
+                        ("context".into(), e.context.unwrap_or_default().into()),
+                        ("takes".into(), e.takes.into()),
+                    ])
+                    .into(),
                 }
             };
             let told: Value = done.into_iter().map(told).collect::<Vec<_>>().into();

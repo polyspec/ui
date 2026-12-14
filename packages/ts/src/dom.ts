@@ -69,6 +69,8 @@ export class Drawer {
     const theme = piece.css["theme"] ? String(piece.css["theme"]) : undefined; if (theme && !this.host.themes?.[theme]) throw new Error(`the application has no theme ${theme}`); put("data-theme-of", theme);
     const role = content["role"], label = role || piece.piece === "field" ? content["label"] ?? (piece.piece === "field" ? content["name"] : undefined) : undefined, chosen = role === "tab" || role === "option";
     put("role", role); put("aria-label", label); put("aria-selected", chosen ? content["checked"] : undefined); put("aria-checked", chosen ? undefined : content["checked"]); put("aria-disabled", content["disabled"]);
+    const drag = content["drag"] as Read | undefined;
+    put("aria-valuenow", role && drag ? drag["value"] ?? 0 : undefined); put("aria-valuemin", role && drag ? drag["min"] ?? 0 : undefined); put("aria-valuemax", role && drag ? drag["max"] ?? 100 : undefined);
     if (piece.piece === "field") { (el as HTMLInputElement).disabled = content["disabled"] === true; return; }
     put("tabindex", content["press"] || content["drag"] ? 0 : undefined);
   }

@@ -186,3 +186,20 @@ fn a_part_gives_the_keys_back() {
     step(Some(true), true, true, Some("a"));
     step(None, true, false, None);
 }
+
+/// A step of assistive technology changes a slider within its ends and gives it no keys.
+#[test]
+fn a_step_changes_a_slider() {
+    let x = Rc::new(Expander::new(&Value::parse(polyspec_ui::COMPONENTS).unwrap(), &Value::parse(polyspec_ui::TOKENS).unwrap()).unwrap());
+    let mut s = Session::new(x, squares());
+    s.show(&Value::parse(r#"{"component":"Slider","id":"gap","props":{"value":9,"max":10,"step":2}}"#).unwrap(), 300.0, 300.0).unwrap();
+    let slider = s.pieces().find(|(p, _)| &*p.at == "gap").map(|(p, _)| p.clone()).unwrap();
+    assert_eq!(slider.range(), Some([9.0, 0.0, 10.0]));
+    for (up, want) in [(true, 10.0), (false, 7.0)] {
+        match &s.step(&slider, up)[..] {
+            [Act::Set { to, held: false, .. }] => assert_eq!(*to, want.into()),
+            acts => panic!("{} acts", acts.len()),
+        }
+    }
+    assert!(s.focus().is_none());
+}

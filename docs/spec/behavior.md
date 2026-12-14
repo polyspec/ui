@@ -67,6 +67,11 @@ A field writes its property at every change. A field of a number writes when it 
 `max`; otherwise it shows its value again. Writing ends when the field is left or at Enter; when its words were changed, the action `done` of the field runs then, before the one of
 Enter. The place of writing itself, with its caret, its selection and its input method, is the one of the host.
 
+## Assistive technology
+
+A piece that a drag changes tells its value, its least and its greatest one. A step that assistive technology asks for changes it as an arrow key does,
+by `step` or by `move.arrow`, and runs `change`. It gives the piece no keys.
+
 ## Layers
 
 A dialog, a popover and a tooltip stand over the page wherever they are in the tree, in that order. `anchor` is the `at` of the element beside which one

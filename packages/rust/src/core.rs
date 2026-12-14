@@ -5,7 +5,7 @@ use std::rc::Rc;
 use crate::catalog::Catalog;
 use crate::check::{Checker, Rulebook, invalid, pointer};
 use crate::node::{Action, Binding, Node, NodeId, Place, Scope, Settling, Told};
-use crate::value::{join, Object, Value, read, write};
+use crate::value::{Object, Value, join, read, write};
 
 /// Function is a function of a catalog. An error gives the call no value and is reported.
 pub type Function = Box<dyn Fn(&Object) -> Result<Value, String>>;

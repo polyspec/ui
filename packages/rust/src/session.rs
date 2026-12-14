@@ -3,7 +3,8 @@ use std::rc::Rc;
 
 use crate::act::{room, scrolls};
 use crate::behave::{
-    Act, Keyed, action, after, before, beside, disabled, drag, dragged, find, first, keyed, layers, leaves, lift, part, pressed, reveal, stands, steps, takes, written,
+    Act, Keyed, action, after, before, beside, disabled, drag, dragged, find, first, keyed, layers, leaves, lift, part, pressed, reveal,
+    stands, stepped, steps, takes, written,
 };
 use crate::core::Error;
 use crate::expand::{Expander, Piece};
@@ -480,6 +481,13 @@ impl Session {
         std::mem::take(&mut self.acts)
     }
 
+    /// step changes the value of a piece that a drag changes, as an arrow does, for a program or assistive technology: up, or down.
+    pub fn step(&mut self, p: &Rc<Piece>, up: bool) -> Vec<Act> {
+        let arrow = self.x.token("move", "arrow");
+        self.run(Keyed { act: stepped(p, if up { 1.0 } else { -1.0 }, arrow), ..Keyed::default() });
+        std::mem::take(&mut self.acts)
+    }
+
     /// again lays the same screen out. It had no fault when it was shown.
     fn again(&mut self) {
         let (screen, [width, height]) = (self.screen.clone(), self.size);
@@ -534,7 +542,10 @@ impl Session {
             self.take(&p, true);
             return (std::mem::take(&mut self.acts), true);
         }
-        if self.part && (focus.is_none() && (self.lost.is_none() || key == "Tab") && layers(&self.page).len() == 1 || leaves(&self.page, focus.as_ref(), key, shift)) {
+        if self.part
+            && (focus.is_none() && (self.lost.is_none() || key == "Tab") && layers(&self.page).len() == 1
+                || leaves(&self.page, focus.as_ref(), key, shift))
+        {
             return (self.blur(), false);
         }
         let writes = focus.as_ref().is_some_and(|p| &*p.kind == "field");

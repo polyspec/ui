@@ -487,6 +487,35 @@ func (s *Session) Press(p *Piece) []Act {
 	return s.done()
 }
 
+// Step changes the value of a piece that a drag changes, as an arrow does, for a program or assistive technology: up, or down.
+func (s *Session) Step(p *Piece, up bool) []Act {
+	if d := valueOf(p, "drag"); d != nil {
+		by := numberOr(d["step"], 1)
+		if d["axis"] != nil {
+			by = s.x.room.Move.Arrow
+		}
+		if !up {
+			by = -by
+		}
+		s.run(keyed{act: dragTo(p, bounded(d, numberOr(d["value"], 0)+by), d["value"], false)})
+	}
+	return s.done()
+}
+
+// Range is the value of a piece that a drag changes, with its least and its greatest one, and false for another piece.
+// A piece that has no greatest one, such as a splitter, gives its value for it.
+func (p *Piece) Range() (value, least, most float64, ok bool) {
+	d := valueOf(p, "drag")
+	if d == nil {
+		return 0, 0, 0, false
+	}
+	value = numberOr(d["value"], 0)
+	if d["axis"] != nil {
+		return value, 0, value, true
+	}
+	return value, numberOr(d["min"], 0), numberOr(d["max"], 100), true
+}
+
 func (s *Session) close() {
 	s.opened = ""
 	s.Show(s.screen, s.width, s.height)

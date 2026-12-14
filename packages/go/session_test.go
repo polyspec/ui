@@ -312,3 +312,35 @@ func TestTheKeysStayInAnotherStyle(t *testing.T) {
 		t.Fatalf("the list is open: %v, and %v has the keys", s.Layered(), p)
 	}
 }
+
+// A step of assistive technology changes a slider within its ends and gives it no keys.
+func TestAStepChangesASlider(t *testing.T) {
+	x, err := NewExpander(ComponentsContract, TokensContract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewSession(x, squares)
+	if err := s.Show(Element{"component": "Slider", "id": "gap", "props": map[string]any{"value": 9.0, "max": 10.0, "step": 2.0}}, 300, 300); err != nil {
+		t.Fatal(err)
+	}
+	var slider *Piece
+	for p := range s.names {
+		if p.At == "gap" && p.Content["drag"] != nil {
+			slider = p
+		}
+	}
+	if value, least, most, ok := slider.Range(); value != 9 || least != 0 || most != 10 || !ok {
+		t.Fatalf("the range is %v from %v to %v", value, least, most)
+	}
+	for _, c := range []struct {
+		up bool
+		to float64
+	}{{true, 10}, {false, 7}} {
+		if acts := s.Step(slider, c.up); len(acts) != 1 || acts[0].To != c.to || acts[0].Held {
+			t.Fatalf("a step up %v gives %v, want %v", c.up, acts, c.to)
+		}
+	}
+	if p, _ := s.Focus(); p != nil {
+		t.Fatalf("%s has the keys", p.At)
+	}
+}
