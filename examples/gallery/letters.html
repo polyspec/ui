@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Letters</title><style>body{margin:0}</style><body><div class="ui" id="ui"></div>
+<script type="module">
+// Draws H and a syllable block in every text step, weight and font, and in a field. The check reads from the picture where their ink is.
+import { Drawer, Expander } from "../../packages/ts/dist/index.js";
+const [components, tokens] = await Promise.all(["components", "tokens"].map((name) => fetch(`../../contracts/ui/${name}.json`).then((r) => r.json())));
+const expander = new Expander(components, tokens), root = document.getElementById("ui"), places = [];
+for (const sans of ["-apple-system, system-ui, sans-serif", "Helvetica, Arial, sans-serif", "'Apple SD Gothic Neo', 'Noto Sans CJK KR', sans-serif"]) {
+  const drawer = new Drawer(document, tokens, { icon: () => undefined }, { sans, mono: "ui-monospace, Menlo, monospace" }), part = document.createElement("div"); root.append(part);
+  const samples = ["H", "한"].flatMap((text) => [...components.Text.props.size.values.flatMap((size) => ["regular", "strong"].flatMap((emphasis) => [false, true].map((mono) => ({ component: "Text", props: { text, size, emphasis, mono } })))), { component: "TextField", props: { value: text, name: "field" } }, { component: "TextField", props: { value: text, name: "field", size: "large" } }]);
+  part.append(drawer.draw(expander.expand({ component: "Row", props: { wrap: true, gap: 8, children: samples } }))); drawer.settle(part);
+  for (const el of part.querySelectorAll("[data-piece=text],[data-piece=field]")) { const r = el.getBoundingClientRect(); places.push({ words: el.value ?? el.textContent, style: `${el.dataset.piece} ${getComputedStyle(el).font}`, size: Number.parseFloat(getComputedStyle(el).fontSize), x: r.left, y: r.top, width: Math.min(r.width, 30), height: r.height }); }
+}
+document.documentElement.dataset.report = JSON.stringify(places);
+</script></body></html>

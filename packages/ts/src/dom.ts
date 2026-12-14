@@ -13,13 +13,15 @@ const px = (v: Value) => (typeof v === "number" ? `${v}px` : String(v));
 export class Drawer {
   readonly document: Document; readonly tokens: Tokens; readonly host: Host;
   private readonly sheet: CSSStyleSheet; private readonly classes = new Map<string, string>(); private readonly pen: CanvasRenderingContext2D;
+  private readonly prefix: string;
   private readonly texts = new WeakMap<HTMLElement, Piece>();
   private readonly fonts: { readonly [family: string]: string };
 
   constructor(document: Document, tokens: Tokens, host: Host, fonts: { readonly sans: string; readonly mono: string }) {
     this.document = document; this.tokens = tokens; this.host = host; this.fonts = fonts;
     const pen = document.createElement("canvas").getContext("2d"); if (!pen) throw new Error("the document gives no canvas to measure texts with"); this.pen = pen;
-    const style = document.createElement("style"); document.head.append(style); if (!style.sheet) throw new Error("the document takes no style"); this.sheet = style.sheet;
+    this.prefix = `ui${document.querySelectorAll("style[data-ui]").length}-`; // another drawer of the document has its own names
+    const style = document.createElement("style"); style.dataset["ui"] = ""; document.head.append(style); if (!style.sheet) throw new Error("the document takes no style"); this.sheet = style.sheet;
     const colors = (mode: "light" | "dark") => Object.entries(tokens.color).map(([name, c]) => `--ui-${name}:${c[mode]}`).join(";");
     this.rule(`.ui{${colors("light")};color:var(--ui-text);background:var(--ui-page)}`); this.rule(`.ui[data-mode=dark]{${colors("dark")}}`);
     this.rule(".ui *,.ui{box-sizing:border-box;margin:0}"); this.rule("@keyframes ui-turn{to{transform:rotate(1turn)}}");
@@ -47,8 +49,18 @@ export class Drawer {
    */
   settle(root: HTMLElement) {
     for (const el of root.querySelectorAll<HTMLElement>("[data-piece=text]")) { const piece = this.texts.get(el); if (piece) this.width(el, piece); }
-    const unit = this.tokens.unit, shares = [...root.querySelectorAll<HTMLElement>("[data-share]")];
-    for (const el of shares) for (const word of ["flex", "width", "height", "grid-template-columns", "column-gap", "row-gap", "justify-content"]) el.style.removeProperty(word);
+    const unit = this.tokens.unit, texts = [...root.querySelectorAll<HTMLElement>("[data-piece=text]")], all = [...root.querySelectorAll<HTMLElement>("[data-share]")];
+    for (const el of texts) el.style.removeProperty("height");
+    for (const el of all) for (const word of ["flex", "width", "height", "grid-template-columns", "column-gap", "row-gap", "justify-content"]) el.style.removeProperty(word);
+    const upright = (el: HTMLElement) => el.dataset["share"] === "height" || el.dataset["share"] === "rowGap";
+    this.settleShares(all.filter((el) => !upright(el)), unit);
+    // Widths are settled, so the lines are: a browser loses a part of a point when it halves the room of a line, and a text is as high as its lines.
+    for (const [el, height] of texts.map((el) => [el, el.getBoundingClientRect().height] as const)) { const on = Math.round(height / unit) * unit; if (on !== height) el.style.height = `${on}px`; }
+    this.settleShares(all.filter(upright), unit);
+    this.settleCenters(root);
+  }
+
+  private settleShares(shares: readonly HTMLElement[], unit: number) {
     for (const el of shares) {
       if (el.dataset["share"] === "columns") {
         const columns = getComputedStyle(el).gridTemplateColumns.split(" "), width = Number.parseFloat(columns[0] ?? "");
@@ -63,7 +75,6 @@ export class Drawer {
       const side = el.dataset["share"] === "height" ? "height" : "width", room = el.getBoundingClientRect()[side], on = down(room, unit);
       if (room - on > 0.001) { el.style.flex = `0 0 ${on}px`; el.style[side] = `${on}px`; }
     }
-    this.settleCenters(root);
   }
 
   /** The room before a child in the middle is a share too: it is rounded down to the grid. */
@@ -111,7 +122,7 @@ export class Drawer {
   private className(piece: Piece, direction: "row" | "column") {
     const key = JSON.stringify([piece.piece, piece.css, piece.states, direction]); let name = this.classes.get(key);
     if (!name) {
-      name = `ui-${this.classes.size.toString(36)}`; this.classes.set(key, name); const base = `.ui .${name}`;
+      name = `${this.prefix}${this.classes.size.toString(36)}`; this.classes.set(key, name); const base = `.ui .${name}`;
       for (const [suffix, css] of [["", piece.css], [":hover", piece.states?.hover], [":focus-within", piece.states?.focus]] as const) if (css) this.rules(base, suffix, css, piece, suffix === "");
     }
     return name;
@@ -121,13 +132,16 @@ export class Drawer {
     const own: string[] = [], edge: string[] = [];
     if (first) {
       if (piece.piece === "box") own.push(`display:${css["display"] ?? "flex"}`, "position:relative");
-      if (piece.piece === "field") own.push("border:0", "outline:0", "background:none", "padding:0", "resize:none", "width:40px");
+      if (piece.piece === "field") own.push("border:0", "outline:0", "background:none", "resize:none", "width:40px");
       if (piece.piece === "text") own.push("max-width:100%", "overflow-wrap:anywhere");
       if (piece.piece === "icon") own.push("flex-shrink:0");
     }
     for (const [word, v] of Object.entries(css)) switch (word) {
       case "display": break;
-      case "textStyle": { const [size, line] = this.tokens.text[String(v)] ?? []; own.push(`font-size:${size}px`, `line-height:${line}px`); if (!("fontFamily" in css)) own.push(`font-family:${this.fonts["sans"]}`); break; }
+      case "textStyle": { const [size, line] = this.tokens.text[String(v)] ?? []; own.push(`font-size:${size}px`, `line-height:${line}px`); if (piece.piece !== "box") {
+          // The baseline is at a whole point: without it a browser cuts the part of a point off, always in one direction.
+          const baseline = `round((${line}px + 1cap) / 2,1px)`; own.push("text-box:trim-both cap alphabetic", `${piece.piece === "field" && !((piece.content?.["rows"] as number) > 1) ? "height" : "min-height"}:${line}px`, `padding-block:calc(${baseline} - 1cap) calc(${line}px - ${baseline})`);
+        } if (!("fontFamily" in css)) own.push(`font-family:${this.fonts["sans"]}`); break; }
       case "fontFamily": own.push(`font-family:${this.fonts[String(v)]}`); break;
       case "fontWeight": own.push(`font-weight:${this.tokens.weight[String(v)]}`); break;
       case "color": case "background": own.push(`${word}:${this.color(v)}`); break;

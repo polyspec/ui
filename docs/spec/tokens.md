@@ -8,6 +8,8 @@
   nothing.
 - **Middle.** The height of every line of text, icon and control is a multiple of 4, so one stands in the middle of another on the grid. Words in the
   middle of a wider box fill the box and are aligned inside it.
+- **Letters.** The empty room that a font puts over and under its letters is cut off, and a line has the same room over its capital letters as under its
+  baseline, with the baseline at a whole point. So the middle of a box is the middle of its letters in every font, and no piece is moved by a number.
 - **Shares.** When boxes share the room of a row, a column or a grid, each share is rounded down to the grid, and what is left stays at the end. The
   room between boxes that are spread to both ends is such a share, and so is the room before a box in the middle.
 - **Space.** Padding and gap are one family and take their values from `space`. There is no margin: a component does not push its neighbours. The
