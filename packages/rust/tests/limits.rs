@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use polyspec_a2ui::{Catalog, Core, Prop, Value};
+use polyspec_ui::{Catalog, Core, Prop, Value};
 
 fn core(body: Value) -> Core {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../contracts/a2ui/basic_catalog.json");

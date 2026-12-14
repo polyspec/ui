@@ -1,7 +1,11 @@
-# polyspec/a2ui
+# polyspec/ui
 
-Resolves [A2UI 1.0](https://github.com/a2ui-project/a2ui) messages in Go and in Rust, each in its own language: no cgo, no WebAssembly, no JavaScript engine.
-The same messages and the same data give the same tree in every language. This is not a project of the authors of A2UI.
+One declaration of a screen, drawn the same on the web, in Go and in Rust. Screens are [A2UI 1.0](https://github.com/a2ui-project/a2ui) messages;
+layout is CSS as Chrome computes it. Each language has its own code: no cgo, no WebAssembly, no JavaScript engine. This is not a project of the
+authors of A2UI.
+
+The library is in its first version: messages and layout work in Go and Rust, components and drawing do not exist yet. The steps are in
+[the plan](docs/plans/first-version/plan.md), the rules in [PRINCIPLES.md](PRINCIPLES.md).
 
 | Part | State |
 | --- | --- |

@@ -1,0 +1,15 @@
+# 첫 버전 체크리스트
+
+| ID | Task | Deliverables | Verification | State |
+| --- | --- | --- | --- | --- |
+| T1.1 | 저장소에 원칙과 계획이 있고, 커밋마다 검사가 돈다. 모듈 이름은 polyspec/ui의 것이다. | `PRINCIPLES.md`, `AGENTS.md`, `Makefile`, `scripts/`, `.githooks/` | `make check` | [o] |
+| T1.2 | 격자, 간격, 글자 단계, 모서리, 조작 부품의 크기, 테마의 색이 계약 하나에 있고 검사가 있다. | `docs/spec/tokens.md`, `contracts/ui/tokens.json`, `tests/contract` | `make test-contract` | [ ] |
+| T1.3 | 범용 부품은 데이터다. CSS 이름을 쓰는 조각 일곱 가지의 나무다. 토큰 밖의 값, 모르는 낱말, margin은 오류다. | `docs/spec/components.md`, `contracts/ui/components.json`, `tests/contract` | `make test-contract` | [ ] |
+| T1.4 | 웹 패키지가 부품과 속성을 조각으로 바꾸고, 함수 하나로 조각을 그린다. | `packages/ts` | `make test-ts` | [ ] |
+| T1.5 | 페이지가 모든 부품을 모든 상태로 보이고, 모든 상자가 격자 위에 있음을 Chrome으로 잰다. | `examples/gallery` | `make test-gallery` | [ ] |
+| T1.6 | Go가 모든 사례에서 부품을 웹과 같은 조각으로 바꾼다. | `packages/go` | `make test-go` | [ ] |
+| T1.7 | Rust가 모든 사례에서 부품을 웹과 같은 조각으로 바꾼다. | `packages/rust` | `make test-rust` | [ ] |
+| T1.8 | 한 가지 측정이 모든 언어에서 글자의 폭과 줄을 준다. 방법마다 크기와 속도를 먼저 잰다. | `docs/spec/text.md`, `packages/` | `make test-text` | [ ] |
+| T1.9 | Go와 Rust가 함수 하나씩으로 조각을 그린다. | `packages/go`, `packages/rust` | `make test-go`, `make test-rust` | [ ] |
+| T1.10 | 무작위 부품 트리의 상자, 줄, 색이 셋 모두에서 같다. | `tests/random` | `make test-random` | [ ] |
+| T1.11 | 언어마다 라이브러리의 크기를 재고 검사로 지킨다. | `docs/spec/size.md` | `make test-size` | [ ] |

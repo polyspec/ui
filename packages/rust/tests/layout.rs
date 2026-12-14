@@ -3,7 +3,7 @@
 use std::fmt::Write;
 use std::rc::Rc;
 
-use polyspec_a2ui::layout::{Length, Measure, Node, Style, compute};
+use polyspec_ui::layout::{Length, Measure, Node, Style, compute};
 use serde_json::{Map, Value};
 
 /// ahem measures the test font: every letter is a square of 10 px, and a line breaks only at a zero width space or a space.

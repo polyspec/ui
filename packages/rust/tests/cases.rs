@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 use std::rc::Rc;
 
-use polyspec_a2ui::{Catalog, ChangeKind, Core, NodeId, Object, Prop, Surface, Value, number};
+use polyspec_ui::{Catalog, ChangeKind, Core, NodeId, Object, Prop, Surface, Value, number};
 
 struct Runner {
     core: Core,
@@ -214,7 +214,7 @@ impl Writer<'_> {
         (number as f64).into()
     }
 
-    fn group(&mut self, props: &polyspec_a2ui::Props) -> Value {
+    fn group(&mut self, props: &polyspec_ui::Props) -> Value {
         let all = props.iter().map(|(k, v)| (k.clone(), self.value(v)));
         all.filter(|(_, v)| !v.is_null()).collect::<Object>().into()
     }

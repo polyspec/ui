@@ -1,0 +1,4 @@
+#!/bin/sh
+cd "$(git rev-parse --show-toplevel)" || exit 1
+node scripts/check-commit.mjs "$1" && node scripts/check-wording.mjs --message "$1" &&
+  node var/node_modules/@polyspec/kit/dist/check-commits.mjs --message "$1" --rules commit-ai-footer,commit-ai-identity

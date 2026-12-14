@@ -1,0 +1,22 @@
+# The shared checks of polyspec come from the release of its tools, in var/node_modules.
+KIT_VERSION := v0.0.124
+KIT := var/node_modules/@polyspec/kit/dist
+
+.PHONY: install hooks check docs-check wording-check test test-go test-rust
+install: ## Download the shared checks and install the hooks
+	mkdir -p var
+	gh release download $(KIT_VERSION) -R polyspec/kit -p 'polyspec-kit-*.tgz' -D var --clobber
+	npm install --prefix var --ignore-scripts --no-audit --no-fund --no-save ./var/polyspec-kit-$(KIT_VERSION:v%=%).tgz
+	$(MAKE) hooks
+hooks: ## Run the checks at every commit
+	node $(KIT)/git-hooks.mjs install --hooks-path .githooks --hook pre-commit --hook commit-msg
+check: docs-check wording-check ## All checks that run at every commit
+docs-check: ## Links, checklists and twins of the documents
+	node $(KIT)/check-documents.mjs --checklist-place --private-path /Users/
+wording-check: ## No person, conversation, tool or private path in documents, sources and messages
+	node scripts/check-wording.mjs
+test: test-go test-rust
+test-go:
+	cd packages/go && CGO_ENABLED=0 go test ./...
+test-rust:
+	cd packages/rust && cargo test --release

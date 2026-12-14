@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::time::Instant;
 
-use polyspec_a2ui::layout::{Measure, Node, Style, compute};
+use polyspec_ui::layout::{Measure, Node, Style, compute};
 
 fn node(set: &[(&str, &str)], children: Vec<Node>) -> Node {
     let mut style = Style::default();
