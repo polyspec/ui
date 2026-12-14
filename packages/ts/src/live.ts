@@ -30,7 +30,7 @@ export class Live {
   readonly root: HTMLElement; private readonly x: Expander; private readonly drawer: Drawer; private readonly act: (act: Act) => void; private readonly part: boolean;
   /** A part stands in a page that the application draws, which has the keys beside it. */
   constructor(root: HTMLElement, x: Expander, drawer: Drawer, act: (act: Act) => void, { part = false } = {}) {
-    this.root = root; this.x = x; this.drawer = drawer; this.act = act; this.part = part;
+    this.root = root; this.x = x; this.drawer = drawer; this.act = act; this.part = part; root.toggleAttribute("data-part", part);
     this.end = new (root.ownerDocument.defaultView as Window & typeof globalThis).AbortController(); const on = { signal: this.end.signal }; // of the window of the page, which may be another one
     root.addEventListener("click", (e) => this.click(e), on); root.ownerDocument.addEventListener("keydown", (e) => { if ((!part && e.target === root.ownerDocument.body || root.contains(e.target as Node)) && this.key({ key: e.key, shift: e.shiftKey }, e)) e.preventDefault(); }, on);
     root.addEventListener("beforeinput", (e) => this.reveal(e.target as HTMLElement), on); // before the browser brings the caret by another way
@@ -47,7 +47,16 @@ export class Live {
       const el = e.target as HTMLElement, p = this.drawer.piece(el); if (p && p.piece !== "field" && !scrolls(p).includes(true)) el.scrollLeft = el.scrollTop = 0; // a browser moves what only cuts off, to show a caret
       this.place();
     }, { ...on, capture: true });
+    if (part) this.around(root.ownerDocument, on);
     root.addEventListener("pointermove", (e) => this.pull(e), on); for (const end of ["pointerup", "pointercancel"] as const) root.addEventListener(end, () => { this.drag = undefined; }, on);
+  }
+
+  /** A press beside the layers of a part leaves the one on top and does nothing else, and they stay beside what opened them. */
+  private around(document: Document, on: { readonly signal: AbortSignal }) {
+    let left = false; const outside = (e: Event) => !this.root.contains(e.target as Node);
+    document.addEventListener("pointerdown", (e) => { left = e.button === 0 && outside(e) && layers(this.now()).length > 1; if (left) { e.stopPropagation(); this.leave(); } }, { ...on, capture: true });
+    for (const kind of ["mousedown", "click"]) document.addEventListener(kind, (e) => { if (left && outside(e)) { e.stopPropagation(); e.preventDefault(); } }, { ...on, capture: true });
+    document.addEventListener("scroll", (e) => { if (outside(e)) this.place(); }, { ...on, capture: true }); document.defaultView?.addEventListener("resize", () => this.place(), on);
   }
 
   /** Shows a screen. What takes the keys, the words that are being written and the places of scrolling stay. */
@@ -72,12 +81,13 @@ export class Live {
 
   /** Puts every layer that has an anchor beside it. */
   place() {
-    if (!this.page) return; const page = this.page.getBoundingClientRect(), elements = this.elements();
+    if (!this.page) return; const { x: left, y: top, width, height } = this.page.getBoundingClientRect(), elements = this.elements(), { clientWidth, clientHeight } = this.root.ownerDocument.documentElement;
     for (const el of [...this.page.children].slice(1) as HTMLElement[]) {
+      if (this.part && el.popover !== "manual") { el.popover = "manual"; el.showPopover(); } // over everything in the window
       const name = this.drawer.piece(el)?.css["anchor"]; if (name === "page") continue;
       el.style.left = el.style.top = "0";
-      const anchor = elements.find((a) => this.drawer.piece(a)?.at === name)?.getBoundingClientRect(), [x, y] = beside(anchor ? [anchor.x - page.x, anchor.y - page.y, anchor.width, anchor.height] : [0, 0, 0, 0], [el.offsetWidth, el.offsetHeight], [page.width, page.height], this.x.tokens.layer);
-      el.style.translate = `${x}px ${y}px`;
+      const anchor = elements.find((a) => this.drawer.piece(a)?.at === name)?.getBoundingClientRect(), [x, y] = beside(anchor ? [anchor.x, anchor.y, anchor.width, anchor.height] : [left, top, 0, 0], [el.offsetWidth, el.offsetHeight], this.part ? [0, 0, clientWidth, clientHeight] : [left, top, width, height], this.x.tokens.layer);
+      el.style.translate = this.part ? `${x}px ${y}px` : `${x - left}px ${y - top}px`;
     }
   }
 

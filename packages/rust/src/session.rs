@@ -43,6 +43,8 @@ pub struct Session {
     pub dark: bool,
     /// It stands in a page that the application draws, which has the keys beside it.
     pub part: bool,
+    /// Where the window is around a part, in the points of the part: the page of its layers.
+    pub window: Place,
     /// The themes of the application.
     pub themes: BTreeMap<Rc<str>, Colors>,
     x: Rc<Expander>,
@@ -102,6 +104,7 @@ impl Session {
         Session {
             dark: false,
             part: false,
+            window: Place { x: 0.0, y: 0.0, w: 0.0, h: 0.0, radius: 0.0 },
             themes: BTreeMap::new(),
             x,
             measure,
@@ -142,12 +145,15 @@ impl Session {
                 _ => self.opened = None,
             }
         }
-        let mut node = self.x.place(&page, &self.measure)?;
+        let (mut node, around) = (self.x.place(&page, &self.measure)?, self.around());
         for (p, n) in page.children.iter().zip(&mut node.children).skip(1) {
-            if !over_all(p) {
-                for side in ["left", "top"] {
-                    n.style.set(side, "0px").or_else(crate::expand::wrong)?;
-                }
+            let css = if over_all(p) {
+                vec![("left", around.x), ("top", around.y), ("width", around.w), ("height", around.h)]
+            } else {
+                vec![("left", 0.0), ("top", 0.0)]
+            };
+            for (word, v) in css {
+                n.style.set(word, &format!("{v}px")).or_else(crate::expand::wrong)?;
             }
         }
         compute(&mut node, width, height);
@@ -228,6 +234,12 @@ impl Session {
         now != was
     }
 
+    /// around is the page of the layers: the window around a part, else the page of the screen.
+    fn around(&self) -> Place {
+        let [w, h] = self.size;
+        if self.part { self.window } else { Place { x: 0.0, y: 0.0, w, h, radius: 0.0 } }
+    }
+
     /// stand puts every layer that has an anchor beside it.
     fn stand(&mut self) {
         for k in 1..self.page.children.len() {
@@ -240,7 +252,7 @@ impl Session {
             let anchor = anchor.map_or(Place { x: 0.0, y: 0.0, w: 0.0, h: 0.0, radius: 0.0 }, |i| self.rect(i));
             let i = self.placed[&Rc::as_ptr(layer)];
             let [_, _, w, h] = self.laid[i].place;
-            let [x, y] = beside(anchor, [w, h], self.size, self.x.token("layer", "gap"), self.x.token("layer", "edge"));
+            let [x, y] = beside(anchor, [w, h], self.around(), self.x.token("layer", "gap"), self.x.token("layer", "edge"));
             self.laid[i].place = [x, y, w, h];
             if let Some(node) = &self.node {
                 node.children[k].stand(x, y);
@@ -281,10 +293,25 @@ impl Session {
         self.seen
     }
 
-    /// paint draws the page as it is now.
+    /// paint draws the page as it is now, without the layers of a part.
     pub fn paint(&self, canvas: &mut dyn Canvas) -> Result<(), Error> {
         let Some(node) = &self.node else { return Ok(()) };
+        if self.part {
+            return self.x.paint(&self.page.children[0], &node.children[0], &self.now(), canvas);
+        }
         self.x.paint(&self.page, node, &self.now(), canvas)
+    }
+
+    /// layered tells whether something stands over the screen.
+    pub fn layered(&self) -> bool {
+        self.page.children.len() > 1
+    }
+
+    /// paint_layers draws the layers of a part, which the application lets stand over everything in its window.
+    pub fn paint_layers(&self, canvas: &mut dyn Canvas) -> Result<(), Error> {
+        let Some(node) = &self.node else { return Ok(()) };
+        let now = self.now();
+        self.page.children.iter().zip(&node.children).skip(1).try_for_each(|(p, n)| self.x.paint(p, n, &now, canvas))
     }
 
     fn now(&self) -> Now<'_> {

@@ -127,10 +127,10 @@ export function keyed(page: Piece, focus: Piece | undefined, { key, shift }: Key
 }
 
 /** Where a layer stands: under what opened it, over it where only there is room, and within the page. In whole points. */
-export function beside(anchor: readonly [number, number, number, number], size: readonly [number, number], page: readonly [number, number], { gap, edge }: Tokens["layer"]): [number, number] {
-  const [x, y, , h] = anchor, under = y + h + gap, over = y - gap - size[1];
-  const top = under + size[1] > page[1] - edge && over >= edge ? over : under, keep = (v: number, own: number, all: number) => Math.round(Math.max(Math.min(v, all - edge - own), edge));
-  return [keep(x, size[0], page[0]), keep(top, size[1], page[1])];
+export function beside(anchor: readonly [number, number, number, number], size: readonly [number, number], page: readonly [number, number, number, number], { gap, edge }: Tokens["layer"]): [number, number] {
+  const [x, y, , h] = anchor, [left, top, wide, high] = page, under = y + h + gap, over = y - gap - size[1];
+  const at = under + size[1] > top + high - edge && over >= top + edge ? over : under, keep = (v: number, own: number, from: number, all: number) => Math.round(Math.max(Math.min(v, from + all - edge - own), from + edge));
+  return [keep(x, size[0], left, wide), keep(at, size[1], top, high)];
 }
 
 /** Whether a piece scrolls in x and in y. */

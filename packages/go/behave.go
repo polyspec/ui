@@ -342,13 +342,13 @@ func keyOf(page, focus *Piece, key string, shift bool, arrow float64) (keyed, bo
 }
 
 // beside is where a layer stands: under what opened it, over it where only there is room, and within the page. In whole points.
-func beside(anchor Box, w, h, width, height, gap, edge float64) (x, y float64) {
+func beside(anchor Box, w, h float64, page Box, gap, edge float64) (x, y float64) {
 	under, over := anchor.Y+anchor.H+gap, anchor.Y-gap-h
-	if under+h > height-edge && over >= edge {
+	if under+h > page.Y+page.H-edge && over >= page.Y+edge {
 		under = over
 	}
-	keep := func(v, own, all float64) float64 { return math.Floor(max(min(v, all-edge-own), edge) + 0.5) }
-	return keep(anchor.X, w, width), keep(under, h, height)
+	keep := func(v, own, from, all float64) float64 { return whole(max(min(v, from+all-edge-own), from+edge)) }
+	return keep(anchor.X, w, page.X, page.W), keep(under, h, page.Y, page.H)
 }
 
 // reveal is how far a holder scrolls on one axis until all of a thing is seen, or as much as finds room: not at all, or to the nearer edge.

@@ -297,11 +297,11 @@ pub(crate) fn keyed(page: &Piece, focus: Option<&Rc<Piece>>, key: &str, shift: b
 }
 
 /// beside is where a layer stands: under what opened it, over it where only there is room, and within the page. In whole points.
-pub(crate) fn beside(anchor: Place, size: [f64; 2], page: [f64; 2], gap: f64, edge: f64) -> [f64; 2] {
+pub(crate) fn beside(anchor: Place, size: [f64; 2], page: Place, gap: f64, edge: f64) -> [f64; 2] {
     let (under, over) = (anchor.y + anchor.h + gap, anchor.y - gap - size[1]);
-    let top = if under + size[1] > page[1] - edge && over >= edge { over } else { under };
-    let keep = |v: f64, i: usize| (v.min(page[i] - edge - size[i]).max(edge) + 0.5).floor();
-    [keep(anchor.x, 0), keep(top, 1)]
+    let top = if under + size[1] > page.y + page.h - edge && over >= page.y + edge { over } else { under };
+    let keep = |v: f64, own: f64, from: f64, all: f64| (v.min(from + all - edge - own).max(from + edge) + 0.5).floor();
+    [keep(anchor.x, size[0], page.x, page.w), keep(top, size[1], page.y, page.h)]
 }
 
 /// reveal is how far a holder scrolls on one axis until all of a thing is seen, or as much as finds room: not at all, or to the nearer edge.

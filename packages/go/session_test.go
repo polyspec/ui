@@ -197,4 +197,31 @@ func TestPart(t *testing.T) {
 		t.Fatal(err)
 	}
 	step("Tab", false, true, "c")
+
+	// Its layers stand in the window, which is 100 points more on the left and over it.
+	s = NewSession(x, squares)
+	s.Part, s.Window = true, Box{X: -100, Y: -100, W: 600, H: 500}
+	choose := Element{"component": "Select", "id": "s", "props": map[string]any{"value": "a", "options": []any{map[string]any{"value": "a", "label": "a"}, map[string]any{"value": "b", "label": "b"}}}}
+	if err := s.Show(choose, 300, 28); err != nil {
+		t.Fatal(err)
+	}
+	s.Enter(false)
+	step("ArrowDown", false, true, "s")
+	if err := s.Show(choose, 300, 28); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Layered() {
+		t.Fatal("no options")
+	}
+	list := s.Box(s.page.Children[1])
+	if under := s.Box(s.page.Children[0]).H; list.X != 0 || list.Y <= under {
+		t.Fatalf("the options stand at %v, not under %v", list, under)
+	}
+	s.Down(200, -80)
+	if err := s.Show(choose, 300, 28); err != nil {
+		t.Fatal(err)
+	}
+	if s.Layered() {
+		t.Fatal("a press beside the options does not leave them")
+	}
 }

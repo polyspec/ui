@@ -15,6 +15,8 @@ type Session struct {
 	Dark   bool
 	Themes map[string]Colors // of the application
 	Part   bool              // it stands in a page that the application draws, which has the keys beside it
+	// Window is where the window is around a part, in the points of the part: the page of its layers.
+	Window Box
 
 	x       *Expander
 	measure Measure
@@ -95,10 +97,17 @@ func (s *Session) Show(screen Element, width, height float64) error {
 	if err != nil {
 		return err
 	}
+	around := s.around()
 	for i, p := range page.Children {
-		if i > 0 && p.CSS["anchor"] != "page" {
-			node.Children[i].Style.Set("left", "0px")
-			node.Children[i].Style.Set("top", "0px")
+		if i == 0 {
+			continue
+		}
+		css := map[string]float64{"left": 0, "top": 0}
+		if p.CSS["anchor"] == "page" {
+			css = map[string]float64{"left": around.X, "top": around.Y, "width": around.W, "height": around.H}
+		}
+		for word, v := range css {
+			node.Children[i].Style.Set(word, strconv.FormatFloat(v, 'f', -1, 64)+"px")
 		}
 	}
 	layout.Compute(node, width, height)
@@ -172,6 +181,14 @@ func (s *Session) move(name string, dx, dy float64) bool {
 	return now != was
 }
 
+// around is the page of the layers: the window around a part, else the page of the screen.
+func (s *Session) around() Box {
+	if s.Part {
+		return s.Window
+	}
+	return Box{W: s.width, H: s.height}
+}
+
 // place puts every layer that has an anchor beside it.
 func (s *Session) place() {
 	for i, p := range s.page.Children[1:] {
@@ -184,7 +201,7 @@ func (s *Session) place() {
 				}
 			})
 			n := s.node.Children[i+1]
-			n.X, n.Y = beside(anchor, n.Width, n.Height, s.width, s.height, s.x.room.Layer.Gap, s.x.room.Layer.Edge)
+			n.X, n.Y = beside(anchor, n.Width, n.Height, s.around(), s.x.room.Layer.Gap, s.x.room.Layer.Edge)
 		}
 	}
 }
@@ -218,8 +235,26 @@ func (s *Session) Focus() (p *Piece, words string) {
 	return p, words
 }
 
-// Paint draws the page as it is now.
-func (s *Session) Paint(canvas Canvas) error { return s.x.Paint(s.page, s.node, s.view(), canvas) }
+// Paint draws the page as it is now, without the layers of a part.
+func (s *Session) Paint(canvas Canvas) error {
+	if s.Part {
+		return s.x.Paint(s.page.Children[0], s.node.Children[0], s.view(), canvas)
+	}
+	return s.x.Paint(s.page, s.node, s.view(), canvas)
+}
+
+// Layered tells whether something stands over the screen.
+func (s *Session) Layered() bool { return s.page != nil && len(s.page.Children) > 1 }
+
+// PaintLayers draws the layers of a part, which the application lets stand over everything in its window.
+func (s *Session) PaintLayers(canvas Canvas) error {
+	for i, p := range s.page.Children[1:] {
+		if err := s.x.Paint(p, s.node.Children[i+1], s.view(), canvas); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func (s *Session) view() *View {
 	in := map[*Piece]bool{}

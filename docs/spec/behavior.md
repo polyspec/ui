@@ -47,6 +47,8 @@ application.
 A screen may be a part of a page that the application draws. Then Tab at its last stop, and Shift Tab at its first one, belong to the application too, and
 so does every key while nothing of the part has the keys.
 
+A part has no ground of its own: what the page has there is seen behind it.
+
 A program, such as assistive technology, presses an element and not a point. It does what the press of a person does to it.
 
 ## Writing
@@ -60,3 +62,6 @@ A dialog, a popover and a tooltip stand over the page wherever they are in the t
 stands: `layer.gap` under it, over it where only there is room, and at least `layer.edge` from the edges of the page. These are [tokens](tokens.md). A layer that opens takes the keys: its
 chosen option, else its first field, else its first stop. They go back when it is gone. Escape, or a press beside it, runs its `close`, and that press does
 nothing else.
+
+The layers of a part stand over the window and not only over the part: the page of these rules is then the window. The application tells the part where
+the window is around it and draws the layers over everything in the window. A press anywhere in the window beside the layer on top leaves that layer.
