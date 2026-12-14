@@ -8,3 +8,4 @@
 - The general components are data, and a test refuses every value outside the tokens. (T1.3)
 - The web package turns components into pieces and draws them with one function. (T1.4)
 - A gallery shows every component, and Chrome measures every box on the grid. (T1.5)
+- Go turns components into the same pieces as the web, checked with 572 shared elements (T1.6)

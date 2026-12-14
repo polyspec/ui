@@ -22,7 +22,7 @@ export class Expander {
     for (const [name, v] of Object.entries(element.props ?? {})) {
       const p = component.props[name];
       if (!p) throw new Error(`${element.component} has no property ${name}`);
-      if (v === undefined) continue;
+      if (v === undefined || v === null) continue;
       if (p.values && !p.values.includes(v as string)) throw new Error(`${element.component}.${name} is not one of ${p.values.join(", ")}: ${String(v)}`);
       props[name] = v;
     }
