@@ -284,3 +284,31 @@ func TestTheOptionsOfARow(t *testing.T) {
 		t.Fatalf("the list is not the one of the row: %v", page.Children)
 	}
 }
+
+// Other tokens leave the open list and what has the keys.
+func TestTheKeysStayInAnotherStyle(t *testing.T) {
+	x, err := NewExpander(ComponentsContract, TokensContract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := NewExpander(ComponentsContract, TokensContract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewSession(x, squares)
+	choose := Element{"component": "Select", "id": "kind", "props": map[string]any{"value": "a", "options": []any{map[string]any{"value": "a", "label": "a"}}}}
+	show := func() {
+		if err := s.Show(choose, 300, 300); err != nil {
+			t.Fatal(err)
+		}
+	}
+	show()
+	s.Enter(false)
+	s.Key("ArrowDown", false)
+	show()
+	s.Restyle(other)
+	show()
+	if p, _ := s.Focus(); !s.Layered() || p == nil || p.Content["role"] != "option" {
+		t.Fatalf("the list is open: %v, and %v has the keys", s.Layered(), p)
+	}
+}

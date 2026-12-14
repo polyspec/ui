@@ -55,6 +55,10 @@ func NewSession(x *Expander, measure Measure) *Session {
 	return &Session{x: x, measure: measure, scroll: map[string][2]float64{}}
 }
 
+// Restyle gives the session the components in other tokens, such as the colors of another theme. The next Show draws with them, and what
+// takes the keys, the words that are being written, the open layers and the places of scrolling stay.
+func (s *Session) Restyle(x *Expander) { s.x = x }
+
 // done gives what was done since the last time. The application does it and shows the screen again.
 func (s *Session) done() []Act {
 	acts := s.acts

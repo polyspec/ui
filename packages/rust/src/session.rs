@@ -102,6 +102,12 @@ impl View for Now<'_> {
 
 impl Session {
     /// new makes a session without a screen.
+    /// restyle gives the session the components in other tokens, such as the colors of another theme. The next show draws with them, and what
+    /// takes the keys, the words that are being written, the open layers and the places of scrolling stay.
+    pub fn restyle(&mut self, x: Rc<Expander>) {
+        self.x = x;
+    }
+
     pub fn new(x: Rc<Expander>, measure: Measure) -> Session {
         Session {
             dark: false,
