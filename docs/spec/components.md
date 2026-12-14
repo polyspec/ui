@@ -61,6 +61,7 @@ sets the value by its place. A field writes the property that `set` names.
 
 ## Rules
 
+- Words that a component closely holds, such as the ones of a button, are aligned to the center: what their width was rounded up by is on both sides.
 - A run never changes the height of its line.
 - The size of a component never depends on its place. A component that should take the rest of a row gets `weight`, as in A2UI.
 - A component is general. What one application needs is a composition of these, written by that application.

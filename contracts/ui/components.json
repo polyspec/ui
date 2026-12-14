@@ -311,7 +311,8 @@
               "prop": "tone",
               "map": {"neutral": "muted", "accent": "accent", "ok": "ok", "warn": "warn", "danger": "danger"}
             },
-            "whiteSpace": "nowrap"
+            "whiteSpace": "nowrap",
+            "textAlign": "center"
           }
         }
       ]
@@ -335,7 +336,7 @@
         {
           "piece": "text",
           "text": {"prop": "text"},
-          "css": {"textStyle": "caption", "fontFamily": "mono", "color": "muted", "whiteSpace": "nowrap"}
+          "css": {"textStyle": "caption", "fontFamily": "mono", "color": "muted", "whiteSpace": "nowrap", "textAlign": "center"}
         }
       ]
     }
@@ -440,7 +441,7 @@
         {
           "piece": "text",
           "text": {"prop": "label"},
-          "css": {"textStyle": "body", "fontWeight": "medium", "whiteSpace": "nowrap"},
+          "css": {"textStyle": "body", "fontWeight": "medium", "whiteSpace": "nowrap", "textAlign": "center"},
           "when": {"label": true},
           "variants": [{"when": {"size": ["tiny", "small"]}, "css": {"textStyle": "small"}}]
         }
@@ -589,11 +590,15 @@
           ],
           "children": [
             {"piece": "icon", "icon": {"item": "icon"}, "css": {"size": 16}, "when": {"item.icon": true}},
-            {"piece": "text", "text": {"item": "label"}, "css": {"textStyle": "body", "whiteSpace": "nowrap"}},
+            {
+              "piece": "text",
+              "text": {"item": "label"},
+              "css": {"textStyle": "body", "whiteSpace": "nowrap", "textAlign": "center"}
+            },
             {
               "piece": "text",
               "text": {"item": "note"},
-              "css": {"textStyle": "small", "color": "muted", "whiteSpace": "nowrap"},
+              "css": {"textStyle": "small", "color": "muted", "whiteSpace": "nowrap", "textAlign": "center"},
               "when": {"item.note": true}
             }
           ]
@@ -853,7 +858,7 @@
         {
           "piece": "text",
           "text": {"prop": "text"},
-          "css": {"textStyle": "body", "color": "text", "whiteSpace": "nowrap"},
+          "css": {"textStyle": "body", "color": "text", "whiteSpace": "nowrap", "textAlign": "center"},
           "variants": [{"when": {"tone": "missing"}, "css": {"textDecoration": "line-through", "color": "muted"}}]
         },
         {
@@ -922,7 +927,14 @@
         {
           "piece": "text",
           "text": {"prop": "label"},
-          "css": {"textStyle": "body", "whiteSpace": "nowrap", "overflow": "hidden", "textOverflow": "ellipsis", "minWidth": 0},
+          "css": {
+            "textStyle": "body",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "minWidth": 0,
+            "textAlign": "center"
+          },
           "variants": [{"when": {"mono": true}, "css": {"fontFamily": "mono", "textStyle": "small"}}]
         },
         {
@@ -1265,11 +1277,15 @@
       "role": "tooltip",
       "label": {"prop": "text"},
       "children": [
-        {"piece": "text", "text": {"prop": "text"}, "css": {"textStyle": "small", "color": "text", "whiteSpace": "nowrap"}},
+        {
+          "piece": "text",
+          "text": {"prop": "text"},
+          "css": {"textStyle": "small", "color": "text", "whiteSpace": "nowrap", "textAlign": "center"}
+        },
         {
           "piece": "text",
           "text": {"prop": "key"},
-          "css": {"textStyle": "caption", "fontFamily": "mono", "color": "muted", "whiteSpace": "nowrap"},
+          "css": {"textStyle": "caption", "fontFamily": "mono", "color": "muted", "whiteSpace": "nowrap", "textAlign": "center"},
           "when": {"key": true}
         }
       ]
