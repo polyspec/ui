@@ -60,6 +60,7 @@ type Words struct {
 	Ellipsis   bool   // a line that is cut ends with dots
 	Struck     bool
 	Selectable bool
+	Mono       bool // the font of the lines; a run may have another one
 }
 
 // A Canvas is what the application draws with. Everything is in points, and what comes later is over what came before.
@@ -340,6 +341,7 @@ func (x *Expander) words(p *Piece) *Words {
 		emphasis = "regular"
 	}
 	whole := Run{Weight: x.weight[emphasis], Mono: css["fontFamily"] == "mono"}
+	w.Mono = whole.Mono
 	if v := p.Content["text"]; v != nil {
 		whole.Text = text(v)
 	}

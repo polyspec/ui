@@ -73,6 +73,8 @@ pub struct Words {
     pub ellipsis: bool,
     pub struck: bool,
     pub selectable: bool,
+    /// The font of the lines; a run may have another one.
+    pub mono: bool,
 }
 
 /// A canvas is what the application draws with. Everything is in points, and what comes later is over what came before.
@@ -198,6 +200,7 @@ impl Expander {
             ellipsis: is("textOverflow", "ellipsis"),
             struck: is("textDecoration", "line-through"),
             selectable: is("userSelect", "text"),
+            mono: is("fontFamily", "mono"),
         }
     }
 }
