@@ -65,6 +65,7 @@ var contents = []string{"text", "runs", "icon", "image", "view", "placeholder", 
 type Expander struct {
 	components map[string]*recipe
 	hues       int
+	lines      map[string]float64 // the height of a line of every step of text
 }
 
 // NewExpander reads the contracts components.json and tokens.json.
@@ -73,12 +74,19 @@ func NewExpander(components, tokens []byte) (*Expander, error) {
 	if err := json.Unmarshal(components, &x.components); err != nil {
 		return nil, fmt.Errorf("components: %w", err)
 	}
-	var t struct{ Hue []string }
+	var t struct {
+		Hue  []string
+		Text map[string][2]float64
+	}
 	if err := json.Unmarshal(tokens, &t); err != nil {
 		return nil, fmt.Errorf("tokens: %w", err)
 	}
 	if x.hues = len(t.Hue); x.hues == 0 {
 		return nil, fmt.Errorf("tokens: there is no hue")
+	}
+	x.lines = make(map[string]float64, len(t.Text))
+	for step, size := range t.Text {
+		x.lines[step] = size[1]
 	}
 	return x, nil
 }
@@ -134,7 +142,7 @@ func (x *Expander) Expand(element Element) (*Piece, error) {
 	if len(pieces) == 0 {
 		return nil, fmt.Errorf("%s shows nothing", name)
 	}
-	if w := element["weight"]; w != nil {
+	if w, _ := element["weight"].(float64); w != 0 {
 		pieces[0].CSS["flexGrow"], pieces[0].CSS["flexBasis"], pieces[0].CSS["minWidth"] = w, 0.0, 0.0
 	}
 	return pieces[0], nil

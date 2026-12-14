@@ -216,13 +216,18 @@
     }
   },
   "Image": {
-    "about": "A picture that keeps its proportions.",
-    "props": {"url": {"type": "text"}, "description": {"type": "text"}, "width": {"type": "length"}, "height": {"type": "length"}},
+    "about": "A picture in a box of the given size. It is shown whole, and its own size moves nothing.",
+    "props": {
+      "url": {"type": "text"},
+      "description": {"type": "text"},
+      "width": {"type": "length", "default": 160},
+      "height": {"type": "length", "default": 120}
+    },
     "root": {
       "piece": "image",
       "image": {"prop": "url"},
       "label": {"prop": "description"},
-      "css": {"width": {"prop": "width"}, "height": {"prop": "height"}, "maxWidth": "100%", "borderRadius": "small"}
+      "css": {"width": {"prop": "width"}, "height": {"prop": "height"}, "maxWidth": "100%", "borderRadius": "small", "flexShrink": 0}
     }
   },
   "Dot": {

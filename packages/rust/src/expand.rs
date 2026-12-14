@@ -14,7 +14,7 @@ pub struct Piece {
     /// What changes while the piece takes the keys.
     pub focus: Object,
     pub content: Object,
-    pub children: Vec<Piece>,
+    pub children: Vec<Rc<Piece>>,
 }
 
 struct Variant {
@@ -80,6 +80,8 @@ impl Template {
 pub struct Expander {
     components: std::collections::BTreeMap<Rc<str>, Recipe>,
     hues: u64,
+    /// The height of a line of every step of text.
+    lines: Object,
 }
 
 struct Scope<'a> {
@@ -143,11 +145,19 @@ impl Expander {
                 .collect(),
             root: Template::new(c.get("root")),
         };
-        Ok(Expander { components: all.iter().map(|(name, c)| (name.clone(), recipe(c))).collect(), hues })
+        Ok(Expander {
+            components: all.iter().map(|(name, c)| (name.clone(), recipe(c))).collect(),
+            hues,
+            lines: object(tokens.get("text")),
+        })
+    }
+
+    pub(crate) fn line(&self, step: &str) -> f64 {
+        self.lines.get(step).and_then(|size| list(size).get(1)).and_then(Value::as_number).unwrap_or(0.0)
     }
 
     /// expand turns one element into a piece: {"component": "Text", "props": {"text": "a"}, "weight": 1}. A property of components holds elements.
-    pub fn expand(&self, element: &Value) -> Result<Piece, Error> {
+    pub fn expand(&self, element: &Value) -> Result<Rc<Piece>, Error> {
         let name = element.word("component");
         let Some(c) = self.components.get(name) else { return wrong(format!("no component {name}")) };
         let mut props: Object = c.props.iter().map(|p| (p.name.clone(), p.default.clone())).collect();
@@ -170,13 +180,17 @@ impl Expander {
         }
         let mut piece = out.swap_remove(0);
         let weight = element.get("weight");
-        if !weight.is_null() {
-            piece.css.extend([("flexGrow".into(), weight.clone()), ("flexBasis".into(), 0.0.into()), ("minWidth".into(), 0.0.into())]);
+        if weight.as_number().is_some_and(|w| w != 0.0) {
+            Rc::make_mut(&mut piece).css.extend([
+                ("flexGrow".into(), weight.clone()),
+                ("flexBasis".into(), 0.0.into()),
+                ("minWidth".into(), 0.0.into()),
+            ]);
         }
         Ok(piece)
     }
 
-    fn pieces(&self, t: &Template, s: &Scope, out: &mut Vec<Piece>) -> Result<(), Error> {
+    fn pieces(&self, t: &Template, s: &Scope, out: &mut Vec<Rc<Piece>>) -> Result<(), Error> {
         if !t.each.is_empty() && s.item.is_none() {
             for v in list(s.prop(&t.each)) {
                 let mut item = object(v);
@@ -196,7 +210,7 @@ impl Expander {
             self.css(&mut css, &t.css, s)?;
             for element in if given.is_null() { &[] } else { given.as_list().map_or(one, |l| l) } {
                 let mut piece = self.expand(element)?;
-                piece.css.extend(css.iter().map(|(k, v)| (k.clone(), v.clone())));
+                Rc::make_mut(&mut piece).css.extend(css.iter().map(|(k, v)| (k.clone(), v.clone())));
                 out.push(piece);
             }
             return Ok(());
@@ -218,7 +232,7 @@ impl Expander {
             self.pieces(child, s, &mut piece.children)?;
         }
         piece.css = css;
-        out.push(piece);
+        out.push(Rc::new(piece));
         Ok(())
     }
 

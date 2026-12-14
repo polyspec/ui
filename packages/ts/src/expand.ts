@@ -28,7 +28,7 @@ export class Expander {
     }
     const [piece] = this.pieces(component.root, { name: element.component, component, props });
     if (!piece) throw new Error(`${element.component} shows nothing`);
-    if (element.weight !== undefined) Object.assign(piece.css, { flexGrow: element.weight, flexBasis: 0, minWidth: 0 });
+    if (element.weight) Object.assign(piece.css, { flexGrow: element.weight, flexBasis: 0, minWidth: 0 });
     return piece;
   }
 

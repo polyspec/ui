@@ -183,7 +183,8 @@ fn number(s: &str) -> Result<f64, String> {
 enum Field<'a> {
     Word(&'a mut String),
     Length(&'a mut Length),
-    Number(&'a mut f64),
+    /// A factor of flex, which browsers keep in 32 bits: the sum of two shares of one is one only then.
+    Factor(&'a mut f64),
     Tracks(&'a mut TrackList),
     /// Tracks without repeat().
     AutoTracks(&'a mut TrackList),
@@ -209,7 +210,7 @@ impl Style {
             _ => match self.field(name).ok_or_else(|| format!("layout: the property '{name}' is not known"))? {
                 Field::Word(to) => *to = value.into(),
                 Field::Length(to) => *to = Length::parse(value)?,
-                Field::Number(to) => *to = number(value)?,
+                Field::Factor(to) => *to = f64::from(number(value)? as f32),
                 Field::Tracks(to) => *to = parse_tracks(value)?,
                 Field::AutoTracks(to) => *to = parse_auto_tracks(value)?,
                 Field::Spot(to) => *to = parse_spot(value)?,
@@ -243,8 +244,8 @@ impl Style {
             "flex-basis" => Field::Length(&mut self.basis),
             "column-gap" => Field::Length(&mut self.gap[X]),
             "row-gap" => Field::Length(&mut self.gap[Y]),
-            "flex-grow" => Field::Number(&mut self.grow),
-            "flex-shrink" => Field::Number(&mut self.shrink),
+            "flex-grow" => Field::Factor(&mut self.grow),
+            "flex-shrink" => Field::Factor(&mut self.shrink),
             "grid-template-columns" => Field::Tracks(&mut self.own_grid().template[X]),
             "grid-template-rows" => Field::Tracks(&mut self.own_grid().template[Y]),
             "grid-auto-columns" => Field::AutoTracks(&mut self.own_grid().auto[X]),

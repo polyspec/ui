@@ -8,6 +8,7 @@ mod core;
 mod expand;
 pub mod layout;
 mod node;
+mod place;
 mod value;
 mod xid;
 
@@ -21,4 +22,5 @@ pub use catalog::Catalog;
 pub use core::{Change, ChangeKind, Core, Error, Event, Function, Surface, Update};
 pub use expand::{Expander, Piece};
 pub use node::{Action, Binding, Node, NodeId, Prop, Props, State};
+pub use place::Measure;
 pub use value::{Object, Value};

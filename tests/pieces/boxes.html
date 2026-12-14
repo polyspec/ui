@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../../contracts/layout/base.css">
+<style>.view{display:flex;flex-direction:column;align-items:stretch;position:relative;font-synthesis:none}</style>
+<body></body>
+<script type="module">
+addEventListener("unhandledrejection", (e) => { document.documentElement.dataset.wrong = String(e.reason?.stack ?? e.reason); }); addEventListener("error", (e) => { document.documentElement.dataset.wrong = String(e.error?.stack ?? e.message); });
+</script><script type="module">
+import { Drawer, Expander } from "../../packages/ts/dist/index.js";
+const read = async (name) => (await fetch(name)).json(), components = await read("../../contracts/ui/components.json"), tokens = await read("../../contracts/ui/tokens.json");
+const x = new Expander(components, tokens), drawer = new Drawer(document, tokens, { icon: () => ({ box: "0 0 16 16", svg: "" }), themes: Object.fromEntries([...await read("themes.tmp.json")].map((name) => [name, {}])) }, { sans: "ahem", mono: "ahem" });
+await document.fonts.load("10px ahem", "X");
+const boxes = [];
+for (const { element, width, height } of await read("boxes.tmp.json")) {
+  const view = document.createElement("div"); view.className = "ui view"; view.style.width = `${width}px`; view.style.height = `${height}px`; view.append(drawer.draw(x.expand(element))); document.body.append(view);
+  const at = view.getBoundingClientRect(); boxes.push([...view.querySelectorAll("[data-piece]")].map((el) => { const r = el.getBoundingClientRect(); return [r.left - at.left, r.top - at.top, r.width, r.height].map((n) => Math.round(n * 100) / 100); })); view.remove();
+}
+document.documentElement.dataset.report = JSON.stringify(boxes);
+</script>

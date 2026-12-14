@@ -55,6 +55,15 @@ box is a flex container unless it says `grid`. `margin` does not exist. These wo
 | `animation: turn` | one turn every second |
 | `gridTemplateColumns: {"repeat": 160}` | as many columns of at least that width as fit, of one width |
 
+A picture and an icon fill the box of their piece and move nothing: the box has the size that is stated, before the picture comes and without it.
+
+A `weight` of 0 is no weight.
+
+## Boxes
+
+Go and Rust lay the same pieces out with the same words: `Place` gives a node of the layout package for every piece, and the engine that draws the words
+measures them. `tests/pieces/boxes.json` holds the boxes that Chrome gives to the pieces, and both languages must give the same ones.
+
 ## Behavior
 
 `role`, `label` and `checked` tell assistive tools what a piece is. `press` runs an `action`, or sets a property: `"to": "not"` turns it, `"add"`

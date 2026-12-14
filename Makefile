@@ -20,8 +20,10 @@ test-contract: ## The tokens and the components keep their own rules
 test-ts: ## The web package: components to pieces
 	cd packages/ts && npm ci --ignore-scripts --no-audit --no-fund && npx tsc && node --test "tests/*.test.mjs"
 	node tests/pieces/make.mjs --check
+	node tests/pieces/boxes.mjs --check
 pieces: ## Write the cases of the pieces again after a change of the components
 	node tests/pieces/make.mjs
+	node tests/pieces/boxes.mjs
 test-gallery: test-ts ## Every component in Chrome, with every height on the grid and every middle in the middle
 	node examples/gallery/check.mjs
 test: test-contract test-gallery test-go test-rust

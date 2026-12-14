@@ -111,6 +111,15 @@ func numberOf(field func(*Style) *float64) setter {
 	return func(s *Style, value string) (err error) { *field(s), err = number(value); return }
 }
 
+// factorOf is for the factors of flex, which browsers keep in 32 bits: the sum of two shares of one is one only then.
+func factorOf(field func(*Style) *float64) setter {
+	return func(s *Style, value string) error {
+		v, err := number(value)
+		*field(s) = float64(float32(v))
+		return err
+	}
+}
+
 func wordOf(field func(*Style) *string) setter {
 	return func(s *Style, value string) error { *field(s) = value; return nil }
 }
@@ -172,8 +181,8 @@ var properties = map[string]setter{
 	"flex-basis":            lengthOf(func(s *Style) *Length { return &s.Basis }),
 	"column-gap":            lengthOf(func(s *Style) *Length { return &s.Gap[X] }),
 	"row-gap":               lengthOf(func(s *Style) *Length { return &s.Gap[Y] }),
-	"flex-grow":             numberOf(func(s *Style) *float64 { return &s.Grow }),
-	"flex-shrink":           numberOf(func(s *Style) *float64 { return &s.Shrink }),
+	"flex-grow":             factorOf(func(s *Style) *float64 { return &s.Grow }),
+	"flex-shrink":           factorOf(func(s *Style) *float64 { return &s.Shrink }),
 	"grid-template-columns": tracksOf(func(g *gridStyle) *trackList { return &g.template[X] }),
 	"grid-template-rows":    tracksOf(func(g *gridStyle) *trackList { return &g.template[Y] }),
 	"grid-auto-columns":     autoTracksOf(func(g *gridStyle) *trackList { return &g.auto[X] }),

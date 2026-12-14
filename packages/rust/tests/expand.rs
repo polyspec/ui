@@ -20,7 +20,7 @@ fn value(p: &Piece) -> Value {
         o.insert("content".into(), p.content.clone().into());
     }
     if !p.children.is_empty() {
-        o.insert("children".into(), p.children.iter().map(value).collect::<Vec<_>>().into());
+        o.insert("children".into(), p.children.iter().map(|p| value(p)).collect::<Vec<_>>().into());
     }
     o.into()
 }
