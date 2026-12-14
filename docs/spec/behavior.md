@@ -47,6 +47,8 @@ application.
 A screen may be a part of a page that the application draws. Then Tab at its last stop, and Shift Tab at its first one, belong to the application too, and
 so does every key while nothing of the part has the keys.
 
+A program, such as assistive technology, presses an element and not a point. It does what the press of a person does to it.
+
 ## Writing
 
 A field writes its property at every change. A field of a number writes when it is left or at Enter, only when its words are a number, and within `min` and

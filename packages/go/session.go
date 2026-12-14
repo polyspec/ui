@@ -375,6 +375,14 @@ func (s *Session) end(x, y float64) {
 	}
 }
 
+// Press presses a piece of the page for a program, which has no pointer.
+func (s *Session) Press(p *Piece) []Act {
+	if takes(p) {
+		s.run(pressed(p))
+	}
+	return s.done()
+}
+
 func (s *Session) close() {
 	s.opened = ""
 	s.Show(s.screen, s.width, s.height)

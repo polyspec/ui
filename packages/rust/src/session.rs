@@ -398,6 +398,14 @@ impl Session {
         std::mem::take(&mut self.acts)
     }
 
+    /// press presses a piece of the page for a program, which has no pointer.
+    pub fn press(&mut self, p: &Rc<Piece>) -> Vec<Act> {
+        if takes(p) {
+            self.run(pressed(p));
+        }
+        std::mem::take(&mut self.acts)
+    }
+
     /// again lays the same screen out. It had no fault when it was shown.
     fn again(&mut self) {
         let (screen, [width, height]) = (self.screen.clone(), self.size);

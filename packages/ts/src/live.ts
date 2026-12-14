@@ -25,13 +25,13 @@ export class Live {
   private seen = false; private last: EventTarget | null = null; private giving: boolean | undefined;
   private drag: { el: HTMLElement; start: [number, number]; value: number } | undefined;
 
-  private readonly end = new AbortController();
+  private readonly end: AbortController;
 
   readonly root: HTMLElement; private readonly x: Expander; private readonly drawer: Drawer; private readonly act: (act: Act) => void; private readonly part: boolean;
   /** A part stands in a page that the application draws, which has the keys beside it. */
   constructor(root: HTMLElement, x: Expander, drawer: Drawer, act: (act: Act) => void, { part = false } = {}) {
     this.root = root; this.x = x; this.drawer = drawer; this.act = act; this.part = part;
-    const on = { signal: this.end.signal };
+    this.end = new (root.ownerDocument.defaultView as Window & typeof globalThis).AbortController(); const on = { signal: this.end.signal }; // of the window of the page, which may be another one
     root.addEventListener("click", (e) => this.click(e), on); root.ownerDocument.addEventListener("keydown", (e) => { if ((!part && e.target === root.ownerDocument.body || root.contains(e.target as Node)) && this.key({ key: e.key, shift: e.shiftKey }, e)) e.preventDefault(); }, on);
     root.addEventListener("beforeinput", (e) => this.reveal(e.target as HTMLElement), on); // before the browser brings the caret by another way
     root.addEventListener("input", (e) => { const el = e.target as HTMLInputElement, p = this.drawer.piece(el); if (p?.piece === "field" && !p.content?.["number"]) this.act({ at: p.at, set: p.content?.["set"] as string, to: el.value }); }, on);
@@ -57,7 +57,7 @@ export class Live {
       const opener = this.all(page).find((p) => p.at === this.opened && (p.content?.["press"] as { open?: string } | undefined)?.open), box = opener && this.elements().find((el) => { const p = this.drawer.piece(el); return p?.at === this.opened && p?.content?.["role"] === "combobox"; });
       const part = find(screen, this.opened); if (opener && part) page.children?.push(options(this.x, opener, part, box?.getBoundingClientRect().width ?? 0)); else this.opened = undefined;
     }
-    const focus = document.activeElement, { seen } = this;
+    const focus = this.root.ownerDocument.activeElement, { seen } = this;
     if (this.page) this.page = this.drawer.change(this.page, page); else { this.page = this.drawer.draw(page); this.root.append(this.page); }
     this.place(); this.layer(page, focus, seen);
   }
@@ -86,7 +86,7 @@ export class Live {
     const now = layers(page).slice(1), known = this.open;
     const gone = known.filter((o) => !now.some((p) => p.at === o.at)); this.open = known.filter((o) => !gone.includes(o));
     for (const p of now) if (!this.open.some((o) => o.at === p.at)) { this.open.push({ at: p.at, back: focus }); this.take(this.element(first(p)), seen); }
-    const back = gone[0]?.back; if (back && !this.page?.contains(document.activeElement) && this.page?.contains(back)) this.take(back as HTMLElement, seen);
+    const back = gone[0]?.back; if (back && !this.page?.contains(this.root.ownerDocument.activeElement) && this.page?.contains(back)) this.take(back as HTMLElement, seen);
   }
 
   private take(el: HTMLElement | undefined, seen: boolean) {
@@ -139,7 +139,7 @@ export class Live {
 
   /** Scrolls by a key what holds the piece with the keys, or else the last place of a press. */
   private wander(key: string): boolean {
-    const here = this.drawer.piece(document.activeElement) ? document.activeElement as HTMLElement : this.pressed;
+    const here = this.drawer.piece(this.root.ownerDocument.activeElement) ? this.root.ownerDocument.activeElement as HTMLElement : this.pressed;
     for (let el = here?.closest<HTMLElement>("[data-piece]"); el; el = el.parentElement?.closest<HTMLElement>("[data-piece]")) {
       const [across, down] = scrolls(this.drawer.piece(el)), [x, y] = steps(key, el.clientHeight, this.x.tokens.move.scroll), was = el.scrollLeft + el.scrollTop;
       if (across) el.scrollLeft += x; if (down) el.scrollTop += y; if (el.scrollLeft + el.scrollTop !== was) return true;
