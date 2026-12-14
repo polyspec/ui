@@ -91,6 +91,17 @@ export class Live {
     return false;
   }
 
+  /** The page is about to move the root, by which a browser closes what stands over the window and drops the keys. What it gives is called after the move and puts both back. */
+  moves(): () => void {
+    const { activeElement: had } = this.root.ownerDocument, here = this.root.contains(had), { seen } = this;
+    return () => {
+      for (const el of this.page ? [...this.page.children].slice(1) : []) el.removeAttribute("popover");
+      this.place(); if (!here || this.root.contains(this.root.ownerDocument.activeElement)) return;
+      const p = this.page?.contains(had) ? this.drawer.piece(had) : undefined;
+      if (p && takes(p)) this.take(had as HTMLElement, seen); else if (this.lost) this.keep(this.lost);
+    };
+  }
+
   /** Takes the screen away. */
   close() { this.end.abort(); this.page?.remove(); this.page = undefined; }
 
