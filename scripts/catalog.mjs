@@ -1,5 +1,6 @@
-// Writes the A2UI catalog of the kit from its components. With --check it only compares.
-import { readFileSync, writeFileSync } from "node:fs";
+// Writes the A2UI catalog of the kit from its components, and the copies of the contracts that the Go package holds. With --check it only
+// compares.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const at = (p) => new URL(`../contracts/ui/${p}.json`, import.meta.url), { components = null, ...rest } = JSON.parse(readFileSync(at("components"))), all = components ?? rest;
 const ref = (name) => ({ $ref: `common_types.json#/$defs/${name}` }), bound = [ref("DataBinding"), ref("FunctionCall")];
 const TYPES = { text: "DynamicString", icon: "DynamicString", number: "DynamicNumber", length: "DynamicNumber", space: "DynamicNumber", boolean: "DynamicBoolean", padding: "DynamicValue", options: "DynamicValue", blocks: "DynamicValue", child: "ComponentId", children: "ChildList", action: "Action" };
@@ -10,4 +11,5 @@ const catalog = {
     properties: { component: { const: name }, ...Object.fromEntries(Object.entries(c.props).map(([k, p]) => [k, schema(p)])), weight: { type: "number" } }, required: ["component"] }])),
 };
 const text = `${JSON.stringify(catalog, null, 1)}\n`;
-if (process.argv.includes("--check")) { if (readFileSync(at("catalog"), "utf8") !== text) { console.error("contracts/ui/catalog.json is old: run node scripts/catalog.mjs"); process.exit(1); } } else writeFileSync(at("catalog"), text);
+const go = (name) => new URL(`../packages/go/contracts/${name}.json`, import.meta.url), files = [[at("catalog"), text], [go("catalog"), text], ...["components", "tokens"].map((name) => [go(name), readFileSync(at(name), "utf8")])];
+for (const [file, now] of files) if (!process.argv.includes("--check")) writeFileSync(file, now); else if (!existsSync(file) || readFileSync(file, "utf8") !== now) { console.error(`${file.pathname} is old: run node scripts/catalog.mjs`); process.exitCode = 1; }

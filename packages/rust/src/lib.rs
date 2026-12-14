@@ -1,6 +1,11 @@
 //! Resolves A2UI 1.0 messages to a tree of nodes, and lays boxes out. It draws nothing and measures nothing. The Go package beside
 //! this one has the same parts under the same names.
 
+/// The contracts of the kit: its components, its tokens and the catalog of its components for A2UI.
+pub const COMPONENTS: &str = include_str!("../../../contracts/ui/components.json");
+pub const TOKENS: &str = include_str!("../../../contracts/ui/tokens.json");
+pub const CATALOG: &str = include_str!("../../../contracts/ui/catalog.json");
+
 mod act;
 mod behave;
 mod canonical;

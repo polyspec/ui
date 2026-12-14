@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }, "./screen": { "types": "./dist/screen.d.ts", "default": "./dist/screen.js" } },
   "files": ["dist"],
-  "scripts": { "build": "tsc" },
+  "scripts": { "build": "tsc", "web": "esbuild src/web.ts --bundle --minify --format=esm --target=es2023,safari17 --outfile=dist/web.js" },
   "dependencies": { "@a2ui/web_core": "0.18.0" },
-  "devDependencies": { "@types/node": "24.10.1", "typescript": "5.9.3" }
+  "devDependencies": { "esbuild": "0.28.0", "@types/node": "24.10.1", "typescript": "5.9.3" }
 }
