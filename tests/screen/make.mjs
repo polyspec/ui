@@ -27,6 +27,19 @@ const CASES = {
     { id: "rows", component: "Column", children: { componentId: "row", path: "/rows" } }, { id: "row", component: "Toggle", value: path("on"), change: event("turn", { name: path("name"), on: path("on") }) },
   ], { name: "", rows: [{ name: "a", on: false }] })],
   steps: [{ acts: [{ at: "name", set: "value", to: "x" }] }, { acts: [{ at: "name", set: "value", to: "xy" }, { at: "name", action: { of: "name", run: "done" } }] }, { acts: [{ at: "row@/rows/0", set: "value", to: true }] }] },
+  "what a person wrote stays until the application changes or takes it": { messages: [create([
+    { id: "root", component: "Column", children: ["name", "rows"] }, { id: "name", component: "TextField", value: path("/name"), change: event("name", { name: path("/name") }) }, { id: "rows", component: "Column", children: { componentId: "row", path: "/rows" } },
+    { id: "row", component: "Row", children: ["label", "secret", "set"] }, { id: "label", component: "Text", text: path("label") }, { id: "secret", component: "TextField", value: path("typed"), secret: true }, { id: "set", component: "Button", label: "Set", action: event("set", { id: path("key"), value: path("typed"), fixed: 1 }) },
+  ], { name: "", rows: [{ key: "a", label: "A", typed: "" }, { key: "b", label: "B", typed: "" }] })],
+  steps: [
+    { acts: [{ at: "secret@/rows/1", set: "value", to: "x" }, { at: "name", set: "value", to: "n" }] },
+    { give: { name: "", rows: [{ key: "b", label: "B2", typed: "" }, { key: "c", label: "C", typed: "" }] } },
+    { give: { name: "m", rows: [{ key: "b", label: "B2", typed: "" }, { key: "c", label: "C", typed: "" }] } },
+    { acts: [{ at: "set@/rows/0", action: { of: "set@/rows/0", run: "action" } }], taken: true },
+    { acts: [{ at: "secret@/rows/1", set: "value", to: "y" }, { at: "set@/rows/1", action: { of: "set@/rows/1", run: "action" } }, { at: "secret@/rows/1", set: "value", to: "yz" }], taken: true },
+    { give: { name: "m", rows: [{ key: "b", label: "B2", typed: "" }, { key: "c", label: "C", typed: "z" }] } },
+    { give: { name: "m", rows: [] } },
+  ] },
   "an anchor inside of a template": { messages: [create([
     { id: "root", component: "Column", children: { componentId: "row", path: "/rows" } }, { id: "row", component: "Row", children: ["open", "menus"] }, { id: "open", component: "Button", label: path("name"), action: event("open") },
     { id: "menus", component: "Popover", anchor: "open", child: "same" }, { id: "same", component: "Text", text: path("name") },
@@ -39,7 +52,8 @@ const out = [];
 for (const [name, { messages, steps }] of Object.entries(CASES)) {
   let told = []; const screen = new Screen("s", components, catalog, (t) => told.push(t), () => {}), all = [];
   for (const step of [{ messages }, ...steps]) {
-    told = []; if (step.messages) screen.receive(...structuredClone(step.messages)); for (const act of step.acts ?? []) { screen.do(act); await new Promise((r) => setTimeout(r, 0)); }
+    told = []; if (step.messages) screen.receive(...structuredClone(step.messages)); if (step.give) screen.give(structuredClone(step.give)); for (const act of step.acts ?? []) { screen.do(act); await new Promise((r) => setTimeout(r, 0)); }
+    if (step.taken) for (const t of told) if (t.takes) screen.taken(t.takes);
     all.push({ ...step, then: structuredClone(screen.element() ?? null), told });
   }
   out.push({ name, steps: all });

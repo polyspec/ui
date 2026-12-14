@@ -19,6 +19,7 @@ type Told struct {
 type Screen struct {
 	ID    string
 	core  *Core
+	given any                          // the data as the application gave it
 	props map[string]map[string]string // the type of every property of every component
 	nodes map[string]*Node
 }
@@ -48,7 +49,88 @@ func NewScreen(id string, components, catalog []byte) (*Screen, error) {
 
 // Receive takes messages of A2UI in their order and gives what is wrong with them.
 func (s *Screen) Receive(messages ...map[string]any) []Error {
+	for _, m := range messages {
+		if c, _ := m["createSurface"].(map[string]any); c != nil && c["surfaceId"] == s.ID {
+			s.given = c["dataModel"]
+		}
+	}
 	return s.core.Receive(messages...).Errors
+}
+
+// Give takes the whole data of the application. What a person wrote stays where the application changed nothing.
+func (s *Screen) Give(data any) []Error {
+	v := kept(s.given, data, s.data("/"))
+	s.given = data
+	return s.write("/", v)
+}
+
+// Taken tells that the application did what an event asked for: what the event took is the data of the application again, unless a
+// person changed it since.
+func (s *Screen) Taken(e *Event) []Error {
+	var wrong []Error
+	for _, path := range slices.Sorted(maps.Keys(e.Takes)) {
+		if equal(s.data(path), e.Takes[path]) {
+			wrong = append(wrong, s.write(path, read(s.given, path))...)
+		}
+	}
+	return wrong
+}
+
+func (s *Screen) data(path string) any {
+	if surface := s.core.Surface(s.ID); surface != nil {
+		return surface.Data(path)
+	}
+	return nil
+}
+
+func (s *Screen) write(path string, v any) []Error {
+	return s.core.Receive(map[string]any{"version": "1.0", "updateDataModel": map[string]any{"surfaceId": s.ID, "path": path, "value": v}}).Errors
+}
+
+// kept gives the data that an application gives after before, with what a person wrote into now where the application changed nothing.
+func kept(before, after, now any) any {
+	switch after := after.(type) {
+	case map[string]any:
+		old, ok := before.(map[string]any)
+		held, is := now.(map[string]any)
+		if !ok || !is {
+			break
+		}
+		out := make(map[string]any, len(after))
+		for k, v := range after {
+			if was, ok := old[k]; ok {
+				v = kept(was, v, held[k])
+			}
+			out[k] = v
+		}
+		return out
+	case []any:
+		old, ok := before.([]any)
+		held, is := now.([]any)
+		if !ok || !is {
+			break
+		}
+		out := make([]any, len(after))
+		for i, row := range after {
+			key, at := rowKey(row), i
+			if key != nil {
+				at = slices.IndexFunc(old, func(r any) bool { return equal(rowKey(r), key) })
+			}
+			if out[i] = row; at >= 0 && at < len(old) && at < len(held) && (key != nil || rowKey(old[at]) == nil) {
+				out[i] = kept(old[at], row, held[at])
+			}
+		}
+		return out
+	}
+	if now != nil && equal(before, after) {
+		return now
+	}
+	return after
+}
+
+func rowKey(row any) any {
+	o, _ := row.(map[string]any)
+	return o["key"]
 }
 
 func nameOf(id, path string) string {

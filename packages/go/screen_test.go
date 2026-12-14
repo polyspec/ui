@@ -15,8 +15,10 @@ func TestScreens(t *testing.T) {
 				At, Set    string
 				To, Action any
 			}
-			Then Element
-			Told []any
+			Give  any
+			Taken bool
+			Then  Element
+			Told  []any
 		}
 	}
 	contract(t, "tests/screen/cases.json", &cases)
@@ -28,7 +30,10 @@ func TestScreens(t *testing.T) {
 		s.Element()
 		for i, step := range c.Steps {
 			s.Receive(step.Messages...)
-			told := []any{}
+			if step.Give != nil {
+				s.Give(step.Give)
+			}
+			told, events := []any{}, []*Event{}
 			for _, act := range step.Acts {
 				done, _ := s.Do(Act(act))
 				for _, d := range done {
@@ -37,10 +42,20 @@ func TestScreens(t *testing.T) {
 						if context == nil {
 							context = map[string]any{}
 						}
-						told = append(told, map[string]any{"event": d.Event.Name, "context": context})
+						takes := d.Event.Takes
+						if takes == nil {
+							takes = map[string]any{}
+						}
+						told = append(told, map[string]any{"event": d.Event.Name, "context": context, "takes": takes})
+						events = append(events, d.Event)
 					} else {
 						told = append(told, map[string]any{"path": d.Path, "value": d.Value})
 					}
+				}
+			}
+			for _, e := range events {
+				if step.Taken {
+					s.Taken(e)
 				}
 			}
 			got := s.Element()

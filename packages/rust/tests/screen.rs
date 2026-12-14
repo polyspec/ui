@@ -15,6 +15,9 @@ fn screens_are_the_ones_of_the_web() {
         for (i, step) in c.get("steps").as_list().unwrap().iter().enumerate() {
             let list = |k: &str| step.get(k).as_list().cloned().unwrap_or_default();
             s.receive(&list("messages"));
+            if !step.get("give").is_null() {
+                s.give(step.get("give"));
+            }
             let acts = list("acts");
             let act = |a: &Value| {
                 let at = a.word("at").into();
@@ -24,16 +27,20 @@ fn screens_are_the_ones_of_the_web() {
                 }
             };
             let (done, _) = s.act(&acts.iter().map(act).collect::<Vec<_>>());
+            let events: Vec<Object> = done.iter().filter_map(|t| if let Told::Event(e) = t { Some(e.takes.clone()) } else { None }).collect();
             let told = |t: Told| -> Value {
                 match t {
                     Told::Write { path, value } => Object::from([("path".into(), path.into()), ("value".into(), value)]).into(),
                     Told::Event(e) => {
-                        Object::from([("event".into(), e.name.into()), ("context".into(), e.context.unwrap_or_default().into())]).into()
+                        Object::from([("event".into(), e.name.into()), ("context".into(), e.context.unwrap_or_default().into()), ("takes".into(), e.takes.into())]).into()
                     }
                 }
             };
             let told: Value = done.into_iter().map(told).collect::<Vec<_>>().into();
             assert_eq!(told, *step.get("told"), "{} step {i} tells", c.word("name"));
+            for takes in events.iter().filter(|_| *step.get("taken") == true.into()) {
+                s.taken(takes);
+            }
             assert_eq!(s.element().unwrap_or_default(), *step.get("then"), "{} step {i}", c.word("name"));
         }
     }

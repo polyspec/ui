@@ -20,6 +20,7 @@ type Event struct {
 	Context                  map[string]any
 	UserMessage              string
 	Metadata                 any
+	Takes                    map[string]any // the values that the context read, by their paths
 }
 
 // ChangeKind says what happened to a node.
@@ -298,13 +299,18 @@ func (n *Node) event(e object, metadata any) *Event {
 	}
 	out := &Event{Surface: n.surface.ID, Component: n.Component, Name: name, Metadata: metadata}
 	if given, ok := e["context"].(object); ok {
-		out.Context = make(object, len(given))
+		out.Context, out.Takes = make(object, len(given)), object{}
 		for _, k := range sorted(given) {
 			v, ok := n.eval(given[k], 0)
 			if !ok {
 				return nil
 			}
 			out.Context[k] = v
+			if b, _ := given[k].(object); b != nil {
+				if path, ok := b["@path"].(string); ok {
+					out.Takes[join(n.Path, path)] = v
+				}
+			}
 		}
 	}
 	if raw, has := e["userMessage"]; has {

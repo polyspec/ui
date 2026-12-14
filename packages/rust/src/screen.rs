@@ -5,7 +5,7 @@ use crate::behave::Act;
 use crate::catalog::Catalog;
 use crate::core::{Core, Error, Event};
 use crate::node::{Node, NodeId, Prop, State};
-use crate::value::{Object, Value};
+use crate::value::{read, Object, Value};
 
 /// What the application is told: a person changed the value at a path of the data, or ran an action, which gives an event.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,6 +19,8 @@ pub enum Told {
 pub struct Screen {
     pub id: Rc<str>,
     core: Core,
+    /// The data as the application gave it.
+    given: Value,
     /// The type of every property of every component.
     props: HashMap<Rc<str>, BTreeMap<Rc<str>, Rc<str>>>,
     nodes: HashMap<Rc<str>, NodeId>,
@@ -26,6 +28,27 @@ pub struct Screen {
 
 fn name_of(id: &str, path: &str) -> Rc<str> {
     if path.is_empty() || path == "/" { id.into() } else { format!("{id}@{path}").into() }
+}
+
+/// The data that an application gives after before, with what a person wrote into now where the application changed nothing.
+fn kept(before: &Value, after: &Value, now: &Value) -> Value {
+    match (before, after, now) {
+        (Value::Object(old), Value::Object(new), Value::Object(_)) => {
+            let each = |(k, v): (&Rc<str>, &Value)| (k.clone(), old.get(k).map_or_else(|| v.clone(), |was| crate::deep(|| kept(was, v, now.get(k)))));
+            new.iter().map(each).collect::<Object>().into()
+        }
+        (Value::List(old), Value::List(new), Value::List(held)) => {
+            let each = |(i, row): (usize, &Value)| {
+                let key = row.get("key");
+                let at = if key.is_null() { Some(i) } else { old.iter().position(|r| r.get("key") == key) };
+                let was = at.and_then(|at| Some((old.get(at)?, held.get(at)?))).filter(|(was, _)| was.get("key") == key);
+                was.map_or_else(|| row.clone(), |(was, now)| crate::deep(|| kept(was, row, now)))
+            };
+            new.iter().enumerate().map(each).collect::<Vec<_>>().into()
+        }
+        _ if !now.is_null() && before == after => now.clone(),
+        _ => after.clone(),
+    }
 }
 
 impl Screen {
@@ -39,12 +62,42 @@ impl Screen {
         };
         let known = components.as_object().cloned().unwrap_or_default();
         let props = known.iter().map(|(name, c)| (name.clone(), of(c))).collect();
-        Ok(Screen { id: id.into(), core, props, nodes: HashMap::new() })
+        Ok(Screen { id: id.into(), core, given: Value::Null, props, nodes: HashMap::new() })
     }
 
     /// Takes messages of A2UI in their order and gives what is wrong with them.
     pub fn receive(&mut self, messages: &[Value]) -> Vec<Error> {
+        for created in messages.iter().map(|m| m.get("createSurface")).filter(|c| c.word("surfaceId") == &*self.id) {
+            self.given = created.get("dataModel").clone();
+        }
         self.core.receive(messages).errors
+    }
+
+    /// Takes the whole data of the application. What a person wrote stays where the application changed nothing.
+    pub fn give(&mut self, data: &Value) -> Vec<Error> {
+        let v = kept(&self.given, data, &self.data("/"));
+        self.given = data.clone();
+        self.write("/", v)
+    }
+
+    /// The application did what an event asked for: what the event took is the data of the application again, unless a person changed it since.
+    pub fn taken(&mut self, takes: &Object) -> Vec<Error> {
+        let mut wrong = Vec::new();
+        for (path, v) in takes {
+            if self.data(path) == *v {
+                wrong.extend(self.write(path, read(&self.given, path)));
+            }
+        }
+        wrong
+    }
+
+    fn data(&self, path: &str) -> Value {
+        self.core.surface(&self.id).map(|s| s.data(path)).unwrap_or_default()
+    }
+
+    fn write(&mut self, path: &str, value: Value) -> Vec<Error> {
+        let update = Value::from([("surfaceId", self.id.clone().into()), ("path", path.into()), ("value", value)]);
+        self.core.receive(&[Value::from([("version", "1.0".into()), ("updateDataModel", update)])]).errors
     }
 
     fn node(&self, id: NodeId) -> Option<&Node> {

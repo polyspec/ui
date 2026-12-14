@@ -17,5 +17,10 @@ and tells the application what a person did. It knows no size and no place.
 - **Change.** Every component with a value that a person changes takes the action `change`, which runs after the value is written. It sees the new value
   at its path.
 - **New data.** The words of a field that is being written in stay, whatever data comes, until the writing ends.
+- **Data of the application.** The application gives its whole data again whenever it changed. A value that the application changed is the new one. One that
+  it did not change stays as the person wrote it. A row of a list is the same row as long as it has the same `key`, wherever it stands; one without a `key` is
+  known by its place.
+- **Taken values.** An event says which values of the data it took. When the application has done what the event asks, it says so, and every one of them that
+  the person did not change since is the one of the application again. So a secret is gone from its field once it is stored, and stays there when it is refused.
 - **Actions.** An action gives the application its event with the context of that moment.
 - **Nothing to draw.** A component that has not arrived, is unknown or is inside itself is left out, and the resolver reports it.

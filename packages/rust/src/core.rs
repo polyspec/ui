@@ -5,7 +5,7 @@ use std::rc::Rc;
 use crate::catalog::Catalog;
 use crate::check::{Checker, Rulebook, invalid, pointer};
 use crate::node::{Action, Binding, Node, NodeId, Place, Scope, Settling, Told};
-use crate::value::{Object, Value, read, write};
+use crate::value::{join, Object, Value, read, write};
 
 /// Function is a function of a catalog. An error gives the call no value and is reported.
 pub type Function = Box<dyn Fn(&Object) -> Result<Value, String>>;
@@ -42,6 +42,8 @@ pub struct Event {
     pub context: Option<Object>,
     pub user_message: Option<Rc<str>>,
     pub metadata: Value,
+    /// The values that the context read, by their paths.
+    pub takes: Object,
 }
 
 /// ChangeKind says what happened to a node.
@@ -372,6 +374,8 @@ impl Scope<'_> {
             }
         };
         let (surface, component) = (self.surface.id.clone(), self.node.component.clone());
-        Some(Event { surface, component, name: name.clone(), context, user_message, metadata })
+        let took = |(k, v): (&Rc<str>, &Value)| Some((join(&self.node.path, v.get("@path").as_text()?), context.as_ref()?.get(k)?.clone()));
+        let takes = e.get("context").as_object().map(|given| given.iter().filter_map(took).collect()).unwrap_or_default();
+        Some(Event { surface, component, name: name.clone(), context, user_message, metadata, takes })
     }
 }
