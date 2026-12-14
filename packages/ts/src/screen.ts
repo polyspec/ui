@@ -89,7 +89,7 @@ export class Screen {
   private run(at: string, name: string) {
     const f = this.prop(at, name), n = this.nodes.get(at); if (typeof f !== "function" || !n) return;
     const raw = this.processor.model.getSurface(this.id)?.componentsModel.get(n.componentId)?.properties[name] as { event?: { context?: Record<string, unknown> } } | undefined;
-    const paths = Object.values(raw?.event?.context ?? {}).flatMap((v) => (isObject(v) && typeof v["@path"] === "string" ? [join(n.dataPath, v["@path"])] : []));
+    const paths = Object.values((name === "action" && raw?.event?.context) || {}).flatMap((v) => (isObject(v) && typeof v["@path"] === "string" ? [join(n.dataPath, v["@path"])] : []));
     this.takes = Object.fromEntries(paths.map((p) => [p, structuredClone(this.data(p))])); void f();
   }
   private prop(at: string, name: string) { const n = this.nodes.get(at); return n && !n.disposed ? peekValue(n.props)[name] : undefined; }

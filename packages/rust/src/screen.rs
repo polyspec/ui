@@ -190,7 +190,8 @@ impl Screen {
                 (Act::Run { .. }, Some(Prop::Action(a))) => {
                     let done = self.core.invoke(&id, &a, Value::Null);
                     wrong.extend(done.errors);
-                    told.extend(done.event.map(Told::Event));
+                    let takes = |e: Event| if name == "action" { e } else { Event { takes: Object::new(), ..e } };
+                    told.extend(done.event.map(takes).map(Told::Event));
                 }
                 (Act::Set { to, .. }, Some(Prop::Binding(b))) => {
                     let Some(path) = b.path.clone() else { continue };
@@ -200,7 +201,7 @@ impl Screen {
                         if let Some(Prop::Action(a)) = self.node(at).and_then(|n| n.props.get("change")).cloned() {
                             let done = self.core.invoke(&id, &a, Value::Null);
                             wrong.extend(done.errors);
-                            told.extend(done.event.map(Told::Event));
+                            told.extend(done.event.map(|e| Told::Event(Event { takes: Object::new(), ..e })));
                         }
                     }
                     wrong.extend(done.errors);

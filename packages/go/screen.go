@@ -245,6 +245,9 @@ func (s *Screen) Do(acts ...Act) ([]Told, []Error) {
 					done := s.core.Invoke(a, nil)
 					wrong = append(wrong, done.Errors...)
 					if done.Event != nil {
+						if run != "action" {
+							done.Event.Takes = nil
+						}
 						told = append(told, Told{Event: done.Event})
 					}
 				}
