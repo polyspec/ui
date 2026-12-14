@@ -126,7 +126,8 @@
       "line": {"type": "choice", "values": ["none", "all", "top", "right", "bottom", "left"], "default": "none"},
       "corner": {"type": "choice", "values": ["none", "small", "medium", "large", "full"], "default": "none"},
       "floating": {"type": "boolean"},
-      "selected": {"type": "boolean"}
+      "selected": {"type": "boolean"},
+      "width": {"type": "length"}
     },
     "root": {
       "piece": "box",
@@ -148,7 +149,8 @@
           }
         },
         "borderRadius": {"prop": "corner"},
-        "minWidth": 0
+        "minWidth": 0,
+        "width": {"prop": "width"}
       },
       "variants": [
         {"when": {"line": "all"}, "css": {"borderColor": "edge", "borderWidth": [1, 1, 1, 1]}},

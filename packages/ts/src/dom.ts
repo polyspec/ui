@@ -13,6 +13,7 @@ const px = (v: Value) => (typeof v === "number" ? `${v}px` : String(v));
 export class Drawer {
   readonly document: Document; readonly tokens: Tokens; readonly host: Host;
   private readonly sheet: CSSStyleSheet; private readonly classes = new Map<string, string>(); private readonly pen: CanvasRenderingContext2D;
+  private readonly texts = new WeakMap<HTMLElement, Piece>();
   private readonly fonts: { readonly [family: string]: string };
 
   constructor(document: Document, tokens: Tokens, host: Host, fonts: { readonly sans: string; readonly mono: string }) {
@@ -28,7 +29,8 @@ export class Drawer {
     const content = (piece.content ?? {}) as Read, el = this.element(piece, content);
     el.className = this.className(piece, direction); el.dataset["piece"] = piece.piece;
     const inner = piece.css["flexDirection"] === "column" ? "column" : "row";
-    if (piece.piece === "text") this.width(el, piece);
+    if (piece.piece === "text") { this.texts.set(el, piece); this.width(el, piece); }
+    if (["alignItems", "justifyContent"].some((word) => piece.css[word] === "center")) el.dataset["center"] = "";
     if (piece.css["gridTemplateColumns"]) el.dataset["share"] = "columns";
     else if (piece.css["justifyContent"] === "space-between" && (piece.children?.length ?? 0) > 2) el.dataset["share"] = inner === "row" ? "columnGap" : "rowGap";
     else if (piece.css["flexGrow"]) el.dataset["share"] = direction === "row" ? "width" : "height";
@@ -41,9 +43,10 @@ export class Drawer {
 
   /**
    * Rounds the shares of the room down to the grid, from the outside to the inside. It is called after the pieces are in the document and after
-   * every change of their room.
+   * every change of their room, and when a font has come: a text measured with another font has another width.
    */
   settle(root: HTMLElement) {
+    for (const el of root.querySelectorAll<HTMLElement>("[data-piece=text]")) { const piece = this.texts.get(el); if (piece) this.width(el, piece); }
     const unit = this.tokens.unit, shares = [...root.querySelectorAll<HTMLElement>("[data-share]")];
     for (const el of shares) for (const word of ["flex", "width", "height", "grid-template-columns", "column-gap", "row-gap", "justify-content"]) el.style.removeProperty(word);
     for (const el of shares) {
@@ -59,6 +62,18 @@ export class Drawer {
       }
       const side = el.dataset["share"] === "height" ? "height" : "width", room = el.getBoundingClientRect()[side], on = down(room, unit);
       if (room - on > 0.001) { el.style.flex = `0 0 ${on}px`; el.style[side] = `${on}px`; }
+    }
+    this.settleCenters(root);
+  }
+
+  /** The room before a child in the middle is a share too: it is rounded down to the grid. */
+  private settleCenters(root: HTMLElement) {
+    const unit = this.tokens.unit, boxes = [...root.querySelectorAll<HTMLElement>("[data-center]")], children = (box: HTMLElement) => [...box.children].filter((child) => child instanceof HTMLElement);
+    for (const box of boxes) for (const child of children(box)) child.style.removeProperty("translate");
+    for (const box of boxes) {
+      const { left, top } = box.getBoundingClientRect();
+      const moves = children(box).map((child) => { const r = child.getBoundingClientRect(), x = r.left - left, y = r.top - top; return [child, down(x, unit) - x, down(y, unit) - y] as const; });
+      for (const [child, x, y] of moves) if (x < -0.001 || y < -0.001) child.style.translate = `${x}px ${y}px`;
     }
   }
 
