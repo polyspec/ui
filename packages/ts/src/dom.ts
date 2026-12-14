@@ -2,6 +2,8 @@ import type { Piece, Tokens, Value } from "./contract.ts";
 
 /** What an application gives: its icons, its places, and what happens on a press. */
 export type Host = {
+  /** The colors of the other themes of the application by name. A color that a theme leaves out keeps the one of the place around it. */
+  readonly themes?: { readonly [name: string]: Partial<Tokens["color"]> };
   /** The drawing of an icon: a view box and the inside of an svg that uses currentColor. */
   readonly icon: (name: string) => { readonly box: string; readonly svg: string } | undefined;
   readonly view?: (source: string, place: HTMLElement) => void;
@@ -20,15 +22,17 @@ export class Drawer {
     this.document = document; this.tokens = tokens; this.host = host; this.fonts = fonts;
     this.prefix = `ui${document.querySelectorAll("style[data-ui]").length}-`; // another drawer of the document has its own names
     const style = document.createElement("style"); style.dataset["ui"] = ""; document.head.append(style); if (!style.sheet) throw new Error("the document takes no style"); this.sheet = style.sheet;
-    const colors = (mode: "light" | "dark") => Object.entries(tokens.color).map(([name, c]) => `--ui-${name}:${c[mode]}`).join(";");
+    const colors = (mode: "light" | "dark", of: Partial<Tokens["color"]> = tokens.color) => Object.entries(of).map(([name, c]) => `--ui-${name}:${c?.[mode]}`).join(";");
     this.rule(`.ui{${colors("light")};color:var(--ui-text);background:var(--ui-page)}`); this.rule(`.ui[data-mode=dark]{${colors("dark")}}`);
-    this.rule(".ui *,.ui{box-sizing:border-box;margin:0}"); this.rule("@keyframes ui-turn{to{transform:rotate(1turn)}}");
+    for (const [name, of] of Object.entries(host.themes ?? {})) { const at = `[data-theme-of="${CSS.escape(name)}"]`; this.rule(`.ui ${at}{${colors("light", of)};color:var(--ui-text)}`); this.rule(`.ui[data-mode=dark] ${at}{${colors("dark", of)}}`); }
+    this.rule(".ui{user-select:none;-webkit-user-select:none}"); this.rule(".ui *,.ui{box-sizing:border-box;margin:0}"); this.rule("@keyframes ui-turn{to{transform:rotate(1turn)}}");
   }
 
   draw(piece: Piece, direction: "row" | "column" = "column"): HTMLElement {
     const content = (piece.content ?? {}) as Read, el = this.element(piece, content);
     el.className = this.className(piece, direction); el.dataset["piece"] = piece.piece;
     const inner = piece.css["flexDirection"] === "column" ? "column" : "row";
+    if (piece.css["theme"]) { const name = String(piece.css["theme"]); if (!this.host.themes?.[name]) throw new Error(`the application has no theme ${name}`); el.dataset["themeOf"] = name; }
     if (piece.css["gridTemplateColumns"]) el.dataset["share"] = "columns";
     else if (piece.css["justifyContent"] === "space-between" && (piece.children?.length ?? 0) > 2) el.dataset["share"] = inner === "row" ? "columnGap" : "rowGap";
     else if (piece.css["flexGrow"]) el.dataset["share"] = direction === "row" ? "width" : "height";
@@ -132,7 +136,8 @@ export class Drawer {
       case "size": own.push(`width:${px(v)}`, `height:${px(v)}`); break;
       case "padding": case "inset": own.push(`${word}:${(v as readonly number[]).map(px).join(" ")}`); break;
       case "gridTemplateColumns": own.push(`grid-template-columns:repeat(auto-fill,minmax(min(100%,${px((v as Read)["repeat"])}),1fr))`); break;
-      case "anchor": break;
+      case "anchor": case "theme": break;
+      case "userSelect": own.push(`user-select:${String(v)}`, `-webkit-user-select:${String(v)}`, "cursor:text"); break;
       case "flexGrow": if (typeof v === "object") own.push(`flex-grow:${Number((v as Read)["share"])}`, "flex-basis:0", "flex-shrink:1", "min-width:0"); else own.push(`flex-grow:${String(v)}`); break;
       case "width": own.push(typeof v === "object" ? `width:${Number((v as Read)["share"]) * 100}%` : `width:${px(v)}`); break;
       case "flexBasis": case "flexShrink": case "opacity": own.push(`${kebab(word)}:${String(v)}`); break;

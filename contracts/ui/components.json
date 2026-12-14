@@ -127,7 +127,9 @@
       "corner": {"type": "choice", "values": ["none", "small", "medium", "large", "full"], "default": "none"},
       "floating": {"type": "boolean"},
       "selected": {"type": "boolean"},
-      "width": {"type": "length"}
+      "width": {"type": "length"},
+      "seed": {"type": "text"},
+      "theme": {"type": "text"}
     },
     "root": {
       "piece": "box",
@@ -150,9 +152,11 @@
         },
         "borderRadius": {"prop": "corner"},
         "minWidth": 0,
-        "width": {"prop": "width"}
+        "width": {"prop": "width"},
+        "theme": {"prop": "theme"}
       },
       "variants": [
+        {"when": {"seed": true}, "css": {"background": {"color": {"hue": {"prop": "seed"}}, "part": 0.25}}},
         {"when": {"line": "all"}, "css": {"borderColor": "edge", "borderWidth": [1, 1, 1, 1]}},
         {"when": {"line": "top"}, "css": {"borderColor": "line", "borderWidth": [1, 0, 0, 0]}},
         {"when": {"line": "right"}, "css": {"borderColor": "line", "borderWidth": [0, 1, 0, 0]}},
@@ -174,7 +178,8 @@
       "emphasis": {"type": "choice", "values": ["regular", "medium", "strong"], "default": "regular"},
       "mono": {"type": "boolean"},
       "lines": {"type": "choice", "values": ["many", "one", "kept"], "default": "many"},
-      "align": {"type": "choice", "values": ["start", "center", "end"], "default": "start"}
+      "align": {"type": "choice", "values": ["start", "center", "end"], "default": "start"},
+      "selectable": {"type": "boolean"}
     },
     "root": {
       "piece": "text",
@@ -190,7 +195,8 @@
       "variants": [
         {"when": {"mono": true}, "css": {"fontFamily": "mono"}},
         {"when": {"lines": "one"}, "css": {"whiteSpace": "nowrap", "overflow": "hidden", "textOverflow": "ellipsis", "minWidth": 0}},
-        {"when": {"lines": "kept"}, "css": {"whiteSpace": "pre-wrap"}}
+        {"when": {"lines": "kept"}, "css": {"whiteSpace": "pre-wrap"}},
+        {"when": {"selectable": true}, "css": {"userSelect": "text"}}
       ]
     }
   },

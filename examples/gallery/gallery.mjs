@@ -1,8 +1,8 @@
 import { Drawer, Expander } from "../../packages/ts/dist/index.js";
-import { PARTS, text } from "./parts.mjs";
+import { PARTS, THEMES, text } from "./parts.mjs";
 
 export function start(document, { components, tokens, icons }) {
-  const host = { icon: (name) => icons[name] && { box: "0 0 16 16", svg: `<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</g>` }, view: (source, place) => { place.textContent = source; place.style.cssText = "font:12px/18px ui-monospace,Menlo,monospace;padding:8px;background:var(--ui-sunken);color:var(--ui-muted)"; } };
+  const host = { themes: THEMES, icon: (name) => icons[name] && { box: "0 0 16 16", svg: `<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</g>` }, view: (source, place) => { place.textContent = source; place.style.cssText = "font:12px/18px ui-monospace,Menlo,monospace;padding:8px;background:var(--ui-sunken);color:var(--ui-muted)"; } };
   // The frame gives a part that stands over others a place of its own. It belongs to this page.
   const expander = new Expander({ ...components, Frame: { about: "", props: { height: { type: "length" }, child: { type: "child" } }, root: { piece: "box", css: { height: { prop: "height" }, flexDirection: "column", alignItems: "stretch" }, children: [{ piece: "slot", slot: "child" }] } } }, tokens);
   const drawer = new Drawer(document, tokens, host, { sans: "-apple-system, system-ui, sans-serif", mono: "ui-monospace, Menlo, monospace" });

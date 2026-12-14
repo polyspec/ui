@@ -18,7 +18,7 @@ const CSS = {
   width: size, height: size, minWidth: size, maxWidth: size, minHeight: size, maxHeight: size, position: one("absolute"), inset: sides(length), anchor: () => true, overflow: one("hidden", "auto hidden", "hidden auto"),
   background: isColor, color: isColor, divide: isColor, borderColor: isColor, borderWidth: sides(one(0, T.line)), borderStyle: one("dashed"), borderRadius: (x) => x in T.corner, boxShadow: (x) => T.shadow.includes(x), outline: one("focus"), opacity: one(0.5),
   textStyle: (x) => x in T.text, fontWeight: (x) => x in T.weight, fontFamily: (x) => T.font.includes(x), textAlign: one("start", "center", "end"), whiteSpace: one("nowrap", "normal", "pre-wrap"), textOverflow: one("ellipsis"), textDecoration: one("line-through"),
-  size: (x) => T.icon.includes(x), cursor: one("pointer", "col-resize", "row-resize"), animation: one("turn"),
+  size: (x) => T.icon.includes(x), cursor: one("pointer", "col-resize", "row-resize"), animation: one("turn"), userSelect: one("text"), theme: () => true,
 };
 /** Every value that a css word can take for the properties of the component. */
 function values(v, c, at) {

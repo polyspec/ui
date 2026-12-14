@@ -50,6 +50,8 @@ box is a flex container unless it says `grid`. `margin` does not exist. These wo
 | `borderColor`, `borderWidth` | a line inside the edge of the box. It is drawn last and takes no room |
 | `divide` | a line between every two children, in that color. It takes no room |
 | `outline: focus` | the mark of the piece that takes the keys |
+| `theme` | the piece and what is in it take the colors of the theme of that name, which the application gives |
+| `userSelect: text` | a person can choose and copy the words; other words cannot be chosen |
 | `animation: turn` | one turn every second |
 | `gridTemplateColumns: {"repeat": 160}` | as many columns of at least that width as fit, of one width |
 

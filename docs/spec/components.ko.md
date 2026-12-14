@@ -48,6 +48,8 @@
 | `borderColor`, `borderWidth` | 상자 가장자리 안쪽의 선. 마지막에 그리고 자리를 차지하지 않는다 |
 | `divide` | 자식 둘 사이마다 그 색의 선. 자리를 차지하지 않는다 |
 | `outline: focus` | 키를 받는 조각의 표시 |
+| `theme` | 조각과 그 안의 모든 것이 그 이름의 테마 색을 쓴다. 테마는 앱이 준다 |
+| `userSelect: text` | 사람이 글자를 골라 복사할 수 있다. 다른 글자는 고를 수 없다 |
 | `animation: turn` | 1초에 한 바퀴 |
 | `gridTemplateColumns: {"repeat": 160}` | 최소 그 폭의 같은 열을 들어가는 만큼 |
 

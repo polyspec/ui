@@ -11,10 +11,10 @@ export const PARTS = {
     Grid: [[{ column: 80, children: [1, 2, 3, 4, 5].map((n) => h("Surface", { ground: "raised", corner: "small", child: text(String(n), { align: "center" }) })) }, "as many as fit"]],
     Space: [[{}, "between two", (c) => h("Row", { children: [text("Left"), c, text("Right")] })]],
     Divider: [[{}, "line"], [{ label: "Today" }, "with words"], [{ axis: "vertical" }, "vertical", (c) => h("Row", { children: [text("A"), c, text("B")] })]],
-    Surface: ["page", "panel", "sunken", "raised", "accent", "warn"].map((ground) => [{ ground, line: ground === "page" ? "all" : "none", corner: "medium", child: h("Row", { padding: [8, 12, 8, 12], children: [text(ground)] }) }, null]),
+    Surface: [...["page", "panel", "sunken", "raised", "accent", "warn"].map((ground) => [{ ground, line: ground === "page" ? "all" : "none", corner: "medium", child: h("Row", { padding: [8, 12, 8, 12], children: [text(ground)] }) }, null]), ...["api", "worker"].map((seed) => [{ seed, corner: "medium", child: h("Row", { padding: [8, 12, 8, 12], children: [text(`the color of ${seed}`)] }) }, null]), [{ theme: "forest", ground: "page", line: "all", corner: "medium", child: h("Row", { padding: [8, 12, 8, 12], children: [text("another theme"), h("Badge", { text: "Accent", tone: "accent" })] }) }, null]],
   },
   Content: {
-    Text: [...["display", "heading", "title", "body", "small", "caption"].map((size) => [{ size, text: `${size}: The same on every screen` }, null]), [{ text: "A long text in one line ends with three dots where its room ends, as here in this narrow card.", lines: "one" }, "one line"]],
+    Text: [...["display", "heading", "title", "body", "small", "caption"].map((size) => [{ size, text: `${size}: The same on every screen` }, null]), [{ text: "These words can be chosen and copied.", selectable: true }, null], [{ text: "A long text in one line ends with three dots where its room ends, as here in this narrow card.", lines: "one" }, "one line"]],
     Icon: [[{ name: "settings" }, "small"], [{ name: "star", size: "large", tone: "warn" }, "large"], [{ name: "refresh", tone: "accent", turning: true }, "turning"]],
     Image: [[{ url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Crect width='120' height='60' fill='%237b82ff'/%3E%3Ccircle cx='90' cy='20' r='10' fill='%23fff'/%3E%3Cpath d='M0 60l40-34 26 22 20-12 34 24z' fill='%23333a80'/%3E%3C/svg%3E", description: "Hills", width: 120, height: 60 }, null]],
     Dot: ["neutral", "accent", "ok", "warn", "danger"].map((tone) => [{ tone, label: tone }, tone]),
@@ -50,3 +50,5 @@ export const PARTS = {
     View: [[{ source: "terminal", name: "Terminal" }, null, (c) => h("Frame", { height: 64, child: c })]],
   },
 };
+/** Another theme, as an application gives it. */
+export const THEMES = { forest: { page: { light: "#f3f8f1", dark: "#101a12" }, text: { light: "#17301c", dark: "#dcebdc" }, accent: { light: "#2f7a3d", dark: "#7bd08a" }, edge: { light: "#b9d2bd", dark: "#33523a" } } };
