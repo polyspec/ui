@@ -23,4 +23,7 @@ and tells the application what a person did. It knows no size and no place.
 - **Taken values.** `change` and `done` tell a value. The event of `action` takes values, and says which of the data. When the application has done what the event asks, it says so, and every one of them that
   the person did not change since is the one of the application again. So a secret is gone from its field once it is stored, and stays there when it is refused.
 - **Actions.** An action gives the application its event with the context of that moment.
+- **What an element asks.** A screen tells which event an element would give now: the first of `action`, `change`, `done` and `remove` that it has, with the
+  context of now. A value at a path to which a component with `change` binds its `value` is one that a person writes, so it is left out, and a typed secret
+  is never told before its action.
 - **Nothing to draw.** A component that has not arrived, is unknown or is inside itself is left out, and the resolver reports it.

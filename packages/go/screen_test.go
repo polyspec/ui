@@ -1,6 +1,8 @@
 package a2ui
 
 import (
+	"maps"
+	"slices"
 	"testing"
 )
 
@@ -20,6 +22,7 @@ func TestScreens(t *testing.T) {
 			Taken bool
 			Then  Element
 			Told  []any
+			Asks  map[string]any
 		}
 	}
 	contract(t, "tests/screen/cases.json", &cases)
@@ -63,9 +66,33 @@ func TestScreens(t *testing.T) {
 			if (got == nil) != (step.Then == nil) || (got != nil && !equal(clean(got), clean(step.Then))) {
 				t.Errorf("%s, step %d:\n%v\non the web\n%v", c.Name, i, got, step.Then)
 			}
+			asks := map[string]any{}
+			for at := range s.nodes {
+				if e := s.Asks(at); e != nil && named(got, at) {
+					context := e.Context
+					if context == nil {
+						context = map[string]any{}
+					}
+					asks[at] = map[string]any{"event": e.Name, "context": context}
+				}
+			}
+			if !equal(clean(asks), clean(step.Asks)) {
+				t.Errorf("%s, step %d asks %v, on the web %v", c.Name, i, asks, step.Asks)
+			}
 			if !equal(clean(told), clean(step.Told)) {
 				t.Errorf("%s, step %d tells %v, on the web %v", c.Name, i, told, step.Told)
 			}
 		}
 	}
+}
+
+// named tells whether the element at is in e, also in what its props hold.
+func named(e any, at string) bool {
+	switch e := e.(type) {
+	case map[string]any:
+		return e["id"] == at || slices.ContainsFunc(slices.Collect(maps.Values(e)), func(v any) bool { return named(v, at) })
+	case []any:
+		return slices.ContainsFunc(e, func(v any) bool { return named(v, at) })
+	}
+	return false
 }

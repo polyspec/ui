@@ -54,7 +54,9 @@ for (const [name, { messages, steps }] of Object.entries(CASES)) {
   for (const step of [{ messages }, ...steps]) {
     told = []; if (step.messages) screen.receive(...structuredClone(step.messages)); if (step.give) screen.give(structuredClone(step.give)); for (const act of step.acts ?? []) { screen.do(act); await new Promise((r) => setTimeout(r, 0)); }
     if (step.taken) for (const t of told) if (t.takes) screen.taken(t.takes);
-    all.push({ ...step, then: structuredClone(screen.element() ?? null), told });
+    const then = structuredClone(screen.element() ?? null), asks = {};
+    const each = (e) => { if (!e) return; const a = screen.asks(e.id); if (a) asks[e.id] = a; for (const v of Object.values(e.props).flat()) if (v?.component) each(v); };
+    each(then); all.push({ ...step, then, told, asks: structuredClone(asks) });
   }
   out.push({ name, steps: all });
 }

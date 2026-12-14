@@ -22,6 +22,8 @@ type Screen struct {
 	given any                          // the data as the application gave it
 	props map[string]map[string]string // the type of every property of every component
 	nodes map[string]*Node
+	// written are the paths of the values that a person writes.
+	written map[string]bool
 }
 
 // NewScreen gives a screen without a component. The components and the catalog are the contracts of the kit.
@@ -168,6 +170,12 @@ func (s *Screen) Element() Element {
 		}
 	}
 	each(surface.Root())
+	s.written = map[string]bool{}
+	for _, n := range s.nodes {
+		if b, _ := n.Props["value"].(Binding); b.Writable && s.props[n.Type]["change"] != "" {
+			s.written[b.Path] = true
+		}
+	}
 	return s.build(surface.Root(), names, true)
 }
 
@@ -229,6 +237,40 @@ func (s *Screen) build(n *Node, names map[*Node]string, root bool) Element {
 		e["weight"] = w
 	}
 	return e
+}
+
+// Asks gives the event that the element at would give now, the first of action, change, done and remove that it has, without the values
+// that a person writes, or nil for an element that gives none.
+func (s *Screen) Asks(at string) *Event {
+	n := s.nodes[at]
+	if n == nil || n.State != Resolved {
+		return nil
+	}
+	for _, name := range []string{"action", "change", "done", "remove"} {
+		a, _ := n.Props[name].(*Action)
+		if a == nil {
+			continue
+		}
+		e, ok := a.raw["event"].(object)
+		if !ok {
+			return nil
+		}
+		e = maps.Clone(e)
+		if given, ok := e["context"].(object); ok {
+			left := object{}
+			for k, v := range given {
+				if b, _ := v.(object); b != nil {
+					if path, ok := b["@path"].(string); ok && s.written[join(n.Path, path)] {
+						continue
+					}
+				}
+				left[k] = v
+			}
+			e["context"] = left
+		}
+		return s.core.Invoke(&Action{node: n, raw: object{"event": e}}, nil).Event
+	}
+	return nil
 }
 
 // Do does what a person did and gives what the application is told, and what went wrong.

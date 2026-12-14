@@ -46,6 +46,11 @@ fn screens_are_the_ones_of_the_web() {
                 s.taken(takes);
             }
             assert_eq!(s.element().unwrap_or_default(), *step.get("then"), "{} step {i}", c.word("name"));
+            for (at, asks) in step.get("asks").as_object().unwrap().iter() {
+                let e = s.asks(at).unwrap();
+                let got = Object::from([("event".into(), e.name.into()), ("context".into(), e.context.unwrap_or_default().into())]);
+                assert_eq!(Value::from(got), *asks, "{} step {i}: {at}", c.word("name"));
+            }
         }
     }
 }

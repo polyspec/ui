@@ -1,7 +1,7 @@
 import { Catalog } from "@a2ui/web_core/catalog";
 import { MessageProcessor, type ProcessableMessage } from "@a2ui/web_core/processing";
 import { peekValue } from "@a2ui/web_core/reactivity";
-import { type ComponentNode, NodeResolver, ResolvedBinding, WritableBinding, isComponentNode } from "@a2ui/web_core/resolution";
+import { type ComponentNode, DataContext, NodeResolver, ResolvedBinding, WritableBinding, isComponentNode } from "@a2ui/web_core/resolution";
 import type { Act } from "./act.ts";
 import type { Components, Element } from "./contract.ts";
 
@@ -28,7 +28,7 @@ function kept(before: unknown, after: unknown, now: unknown): unknown {
 
 /** One screen of an application: its A2UI messages and its data as components, and what is done to them as writes and events (docs/spec/screen.md). */
 export class Screen {
-  private nodes = new Map<string, ComponentNode>(); private resolver: NodeResolver | undefined; private from: unknown; private given: unknown; private takes: Record<string, unknown> = {};
+  private nodes = new Map<string, ComponentNode>(); private written = new Set<string>(); private resolver: NodeResolver | undefined; private from: unknown; private given: unknown; private takes: Record<string, unknown> = {};
   private readonly processor: MessageProcessor<never>;
   readonly id: string; private readonly components: Components; private readonly tell: (told: Told) => void;
   constructor(id: string, components: Components, catalog: Record<string, unknown>, tell: (told: Told) => void, failed: (message: string) => void) {
@@ -62,7 +62,9 @@ export class Screen {
         this.nodes.set(name, v); names.set(v, name); for (const k of this.named(v)) each(peekValue(v.props)[k]);
       } else if (Array.isArray(v)) v.forEach(each);
     };
-    each(root); return this.build(root, names, true);
+    each(root);
+    this.written = new Set([...this.nodes].flatMap(([, n]) => { const b = peekValue(n.props)["value"]; return this.components[n.type]?.props["change"] && b instanceof WritableBinding ? [join(n.dataPath, b.path)] : []; }));
+    return this.build(root, names, true);
   }
 
   private named(n: ComponentNode): string[] { return n.state === "resolved" ? Object.keys(this.components[n.type]?.props ?? {}).sort() : []; }
@@ -79,6 +81,15 @@ export class Screen {
       if (v !== undefined) props[k] = v;
     }
     const weight = given["weight"]; return { component: n.type, id, props, ...(typeof weight === "number" ? { weight } : {}) } as Element;
+  }
+
+  /** The event that the element at would give now, the first of action, change, done and remove that it has, without the values that a person writes. */
+  asks(at: string): { event: string; context: Record<string, unknown> } | undefined {
+    const n = this.nodes.get(at), surface = this.processor.model.getSurface(this.id); if (!n || !surface) return undefined;
+    const raw = surface.componentsModel.get(n.componentId)?.properties as Record<string, { event?: { name: string; context?: Record<string, unknown> } } | undefined> | undefined;
+    const event = raw?.[["action", "change", "done", "remove"].find((k) => raw[k] !== undefined) ?? ""]?.event; if (!event) return undefined;
+    const given = Object.entries(event.context ?? {}).filter(([, v]) => !(isObject(v) && typeof v["@path"] === "string" && this.written.has(join(n.dataPath, v["@path"]))));
+    const now = new DataContext(surface, n.dataPath); return { event: event.name, context: Object.fromEntries(given.map(([k, v]) => [k, now.resolveDynamicValue(v)])) };
   }
 
   /** Does what a person did, and tells the application. */

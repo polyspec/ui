@@ -1,11 +1,11 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::behave::Act;
 use crate::catalog::Catalog;
 use crate::core::{Core, Error, Event};
-use crate::node::{Node, NodeId, Prop, State};
-use crate::value::{Object, Value, read};
+use crate::node::{Action, Node, NodeId, Prop, State};
+use crate::value::{Object, Value, join, read};
 
 /// What the application is told: a person changed the value at a path of the data, or ran an action, which gives an event.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,6 +24,8 @@ pub struct Screen {
     /// The type of every property of every component.
     props: HashMap<Rc<str>, BTreeMap<Rc<str>, Rc<str>>>,
     nodes: HashMap<Rc<str>, NodeId>,
+    /// The paths of the values that a person writes.
+    written: HashSet<Rc<str>>,
 }
 
 fn name_of(id: &str, path: &str) -> Rc<str> {
@@ -64,7 +66,7 @@ impl Screen {
         };
         let known = components.as_object().cloned().unwrap_or_default();
         let props = known.iter().map(|(name, c)| (name.clone(), of(c))).collect();
-        Ok(Screen { id: id.into(), core, given: Value::Null, props, nodes: HashMap::new() })
+        Ok(Screen { id: id.into(), core, given: Value::Null, props, nodes: HashMap::new(), written: HashSet::new() })
     }
 
     /// Takes messages of A2UI in their order and gives what is wrong with them.
@@ -112,6 +114,11 @@ impl Screen {
         let root = self.core.surface(&self.id)?.root()?.id;
         let mut names = HashMap::new();
         self.name(&Prop::Node(root), &mut names);
+        let write = |id: &NodeId| {
+            let n = self.node(*id).filter(|n| self.props.get(&n.kind).is_some_and(|p| p.contains_key("change")))?;
+            if let Some(Prop::Binding(b)) = n.props.get("value") { b.path.clone() } else { None }
+        };
+        self.written = self.nodes.values().filter_map(write).collect();
         self.build(root, &names, true)
     }
 
@@ -175,6 +182,25 @@ impl Screen {
             e.insert("weight".into(), w.clone());
         }
         Some(e.into())
+    }
+
+    /// The event that the element at would give now, the first of action, change, done and remove that it has, without the values that a
+    /// person writes.
+    pub fn asks(&mut self, at: &str) -> Option<Event> {
+        let n = self.node(*self.nodes.get(at)?)?;
+        let held = ["action", "change", "done", "remove"].iter().find_map(|k| match n.props.get(*k) {
+            Some(Prop::Action(a)) => Some(a.clone()),
+            _ => None,
+        })?;
+        let mut event = held.raw.get("event")?.as_object()?.as_ref().clone();
+        if let Some(given) = event.get("context").and_then(Value::as_object) {
+            let own = |v: &Value| v.get("@path").as_text().is_none_or(|path| !self.written.contains(&join(&n.path, path)));
+            let left: Object = given.iter().filter(|(_, v)| own(v)).map(|(k, v)| (k.clone(), v.clone())).collect();
+            event.insert("context".into(), left.into());
+        }
+        let asked = Action { node: held.node, raw: Rc::new(Object::from([("event".into(), event.into())])) };
+        let id = self.id.clone();
+        self.core.invoke(&id, &asked, Value::Null).event
     }
 
     /// Does what a person did and gives what the application is told, and what went wrong.
