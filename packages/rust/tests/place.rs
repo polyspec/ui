@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use polyspec_ui::layout::{Length, Node, Style, Unit, compute};
-use polyspec_ui::{Canvas, Color, Colors, Expander, Measure, Piece, Place, SHADOW, Value, View, Words};
+use polyspec_ui::{Canvas, Color, Colors, Expander, Measure, Piece, Place, SHADOW, Value, View, Words, room};
 
 fn read(path: &str) -> Value {
     Value::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
@@ -158,6 +158,13 @@ fn above(root: &Piece, part: f64, count: usize) -> Vec<*const Piece> {
     held
 }
 
+fn all<'a>(p: &'a Rc<Piece>, n: &'a Node, out: &mut Vec<(&'a Rc<Piece>, &'a Node)>) {
+    out.push((p, n));
+    for (p, n) in p.children.iter().zip(&n.children) {
+        all(p, n, out);
+    }
+}
+
 /// placed puts the box of a piece in the place of its number.
 fn placed(mark: &Value, boxes: &[Value]) -> Value {
     let items = mark.as_list().unwrap();
@@ -221,6 +228,24 @@ fn boxes_and_marks_are_the_ones_of_chrome() {
             hovered: part("hover"),
             focused: part("focus"),
         };
+        let mut pieces = Vec::new();
+        all(&p, &view.children[0], &mut pieces);
+        let number = |v: &Value| v.as_number().unwrap();
+        for (point, hit) in c.get("points").as_list().unwrap().iter().zip(c.get("hits").as_list().unwrap().iter()) {
+            if hit.is_null() {
+                continue;
+            }
+            let at = point.as_list().unwrap();
+            let path = x.hit(&p, &view.children[0], &seen, number(&at[0]), number(&at[1])).unwrap();
+            let got = path.last().map_or(-1.0, |p| pieces.iter().position(|(q, _)| Rc::ptr_eq(p, q)).unwrap() as f64);
+            assert_eq!(got, number(hit), "case {i} at {point}");
+        }
+        for want in c.get("rooms").as_list().unwrap().iter() {
+            let want = want.as_list().unwrap();
+            let (piece, node) = pieces[number(&want[0]) as usize];
+            let got = room(piece, node);
+            assert!((0..2).all(|k| (got[k] - number(&want[k + 1])).abs() <= 1.0), "case {i}: {got:?}, want {want:?}"); // Chrome gives whole numbers
+        }
         let mut got = Recorder::default();
         x.paint(&p, &view.children[0], &seen, &mut got).unwrap();
         let want: Vec<Value> = c.get("marks").as_list().unwrap().iter().map(|m| placed(m, boxes)).collect();

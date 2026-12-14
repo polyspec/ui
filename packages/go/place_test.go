@@ -163,6 +163,9 @@ func TestPlaceAndPaint(t *testing.T) {
 		Marks         []any
 		Dark          bool
 		Hover, Focus  float64
+		Points        [][2]float64
+		Hits          []*int
+		Rooms         [][3]float64
 	}
 	if extra := os.Getenv("CASES"); extra != "" {
 		data, _ := os.ReadFile(extra)
@@ -181,6 +184,7 @@ func TestPlaceAndPaint(t *testing.T) {
 		themes[name] = Colors{"accent": accent, "text": text}
 	}
 	total, wrong, unlike, marks := 0, 0, 0, 0
+	hits, missed, rooms, narrow := 0, 0, 0, 0
 	for i, c := range cases {
 		p, err := x.Expand(c.Element)
 		if err != nil {
@@ -224,6 +228,45 @@ func TestPlaceAndPaint(t *testing.T) {
 		if err := x.Paint(p, n, &View{Dark: c.Dark, Themes: themes, Hovered: above(p, c.Hover), Focused: above(p, c.Focus)}, got); err != nil {
 			t.Fatal(err)
 		}
+		number := map[*Piece]int{}
+		var nodes []*layout.Node
+		var pieces []*Piece
+		var count func(p *Piece, n *layout.Node)
+		count = func(p *Piece, n *layout.Node) {
+			number[p] = len(nodes)
+			nodes, pieces = append(nodes, n), append(pieces, p)
+			for k, child := range p.Children {
+				count(child, n.Children[k])
+			}
+		}
+		count(p, n)
+		for k, point := range c.Points {
+			if c.Hits[k] == nil {
+				continue
+			}
+			path, err := x.Hit(p, n, &View{Dark: c.Dark, Themes: themes}, point[0], point[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			hit := -1
+			if len(path) > 0 {
+				hit = number[path[len(path)-1]]
+			}
+			if hits++; hit != *c.Hits[k] {
+				if missed++; missed < 8 {
+					t.Errorf("case %d %s: at %v is piece %d, and Chrome has %d", i, Canonical(c.Element), point, hit, *c.Hits[k])
+				}
+			}
+		}
+		for _, room := range c.Rooms {
+			at := int(room[0])
+			w, h := Room(pieces[at], nodes[at])
+			if rooms++; math.Abs(w-room[1]) > 1 || math.Abs(h-room[2]) > 1 { // Chrome gives whole numbers
+				if narrow++; narrow < 8 {
+					t.Errorf("case %d %s: piece %d scrolls %v %v, and in Chrome %v", i, Canonical(c.Element), at, w, h, room[1:])
+				}
+			}
+		}
 		marks += len(c.Marks)
 		for k := range max(len(got.marks), len(c.Marks)) {
 			var one, want any
@@ -242,4 +285,5 @@ func TestPlaceAndPaint(t *testing.T) {
 		}
 	}
 	t.Logf("%d boxes and %d marks in %d cases, %d cases differ in a box and %d in a mark", total, marks, len(cases), wrong, unlike)
+	t.Logf("%d points, %d hit another piece; %d pieces that scroll, %d by another length", hits, missed, rooms, narrow)
 }

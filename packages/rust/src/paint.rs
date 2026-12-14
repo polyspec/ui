@@ -77,6 +77,8 @@ pub struct Words {
 
 /// A canvas is what the application draws with. Everything is in points, and what comes later is over what came before.
 pub trait Canvas {
+    /// piece tells the place of every piece before the piece is drawn.
+    fn piece(&mut self, _place: Place, _piece: &Rc<Piece>) {}
     fn shadow(&mut self, place: Place);
     fn fill(&mut self, place: Place, color: Color);
     /// border draws lines inside the edge of the place: top, right, bottom and left.
@@ -297,6 +299,7 @@ impl<'a> Painter<'a> {
         if let Some(corner) = css.get("borderRadius").and_then(Value::as_text) {
             place.radius = self.x.token("corner", corner).min(w / 2.0).min(h / 2.0);
         }
+        c.piece(place, p);
         if css.contains_key("boxShadow") {
             c.shadow(place);
         }

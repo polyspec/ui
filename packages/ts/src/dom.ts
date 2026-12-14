@@ -80,6 +80,7 @@ export class Drawer {
       if (piece.piece === "text" || piece.piece === "view" || piece.piece === "image" || piece.piece === "icon") own.push("display:block");
       if (piece.piece === "text") own.push("max-width:100%", "overflow-wrap:anywhere");
       if (piece.piece === "icon") own.push("flex-shrink:0");
+      if (piece.piece === "icon" || (piece.piece === "text" && css["userSelect"] !== "text")) own.push("pointer-events:none"); // what holds them is pressed
     }
     for (const [word, v] of Object.entries(css)) switch (word) {
       case "display": break;

@@ -13,3 +13,5 @@
 | T1.9 | Go and Rust draw the pieces with one function each. | `packages/go`, `packages/rust` | `make test-go`, `make test-rust` | [o] |
 | T1.10 | Random trees of components have the same boxes, lines and colors in all three. | `tests/random` | `make test-random` | [o] |
 | T1.11 | The size of the library is measured in each language, and a check holds it. | `docs/spec/size.md` | `make test-size` | [ ] |
+| T1.12 | Go and Rust know which piece is at a point and how far a piece scrolls, as Chrome does. An icon and words that cannot be chosen are never pressed, but what holds them. | `packages/go/act.go`, `packages/rust/src/act.rs` | `make test-random` | [o] |
+| T1.13 | A press, a wheel, a key and written text do the same on the web, in Go and in Rust, for every component that takes one. | `docs/spec/behavior.md`, `packages/`, `tests/behavior` | `make test-behavior` | [ ] |

@@ -185,15 +185,17 @@ func (d *painter) paint(p *Piece, n *layout.Node, x, y float64, color Color, div
 		}
 	}
 	if part, ok := css["opacity"].(float64); ok && part != 1 {
-		plain := *p
-		plain.CSS = maps.Clone(css)
-		delete(plain.CSS, "opacity")
-		plain.Hover, plain.Focus, plain.Children = nil, nil, p.Children
 		c.Fade(part, func() {
-			err = d.layer(func() error { return d.paint(&plain, n, x, y, color, divide, func(draw func()) { draw() }) })
+			err = d.layer(func() error { return d.seen(p, n, css, x, y, color, divide, func(draw func()) { draw() }) })
 		})
 		return err
 	}
+	return d.seen(p, n, css, x, y, color, divide, clipped)
+}
+
+// seen draws a piece with the look that it has now.
+func (d *painter) seen(p *Piece, n *layout.Node, css map[string]any, x, y float64, color Color, divide any, clipped func(draw func())) (err error) {
+	c := d.canvas
 	if v, ok := css["color"]; ok {
 		if color, err = d.color(v); err != nil {
 			return err
@@ -202,6 +204,9 @@ func (d *painter) paint(p *Piece, n *layout.Node, x, y float64, color Color, div
 	box := Box{X: x + n.X, Y: y + n.Y, W: n.Width, H: n.Height}
 	if corner, ok := css["borderRadius"].(string); ok {
 		box.Radius = min(d.x.corner[corner], box.W/2, box.H/2)
+	}
+	if m, ok := c.(Marker); ok {
+		m.Piece(box, p)
 	}
 	if css["boxShadow"] != nil {
 		c.Shadow(box)

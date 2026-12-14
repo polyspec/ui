@@ -1,6 +1,7 @@
 //! Resolves A2UI 1.0 messages to a tree of nodes, and lays boxes out. It draws nothing and measures nothing. The Go package beside
 //! this one has the same parts under the same names.
 
+mod act;
 mod canonical;
 mod catalog;
 mod check;
@@ -18,6 +19,7 @@ pub(crate) fn deep<T>(step: impl FnOnce() -> T) -> T {
     stacker::maybe_grow(256 * 1024, 4 * 1024 * 1024, step)
 }
 
+pub use act::room;
 pub use canonical::number;
 pub use catalog::Catalog;
 pub use core::{Change, ChangeKind, Core, Error, Event, Function, Surface, Update};

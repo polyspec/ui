@@ -12,3 +12,4 @@
 - Rust turns components into the same pieces as the web, checked with the same elements, and reads numbers exactly (T1.7)
 - Go and Rust draw the pieces on a canvas that an application gives, in the colors and the order of the web (T1.9)
 - Random screens have the same boxes, lines, colors and words in Chrome, Go and Rust (T1.10)
+- Go and Rust tell which piece is at a point and how far a piece scrolls (T1.12)

@@ -44,12 +44,15 @@ function drawn(root) {
   };
   layer(root); return out;
 }
-const boxes = [], marks = [];
-for (const { element, width, height, dark, hover, focus } of await read("boxes.tmp.json")) {
+const boxes = [], marks = [], hits = [], rooms = [];
+for (const { element, width, height, dark, hover, focus, points } of await read("boxes.tmp.json")) {
   const view = document.createElement("div"); view.className = "ui view"; view.style.width = `${width}px`; view.style.height = `${height}px`; if (dark) view.dataset.mode = "dark"; view.append(drawer.draw(x.expand(element))); document.body.append(view); states();
-  const at = view.getBoundingClientRect(), pieces = [...view.querySelectorAll("[data-piece]")]; boxes.push(pieces.map((el) => { const r = el.getBoundingClientRect(); return [r.left - at.left, r.top - at.top, r.width, r.height].map(round); }));
+  const origin = view.getBoundingClientRect(), pieces = [...view.querySelectorAll("[data-piece]")]; boxes.push(pieces.map((el) => { const r = el.getBoundingClientRect(); return [r.left - origin.left, r.top - origin.top, r.width, r.height].map(round); }));
   for (const [name, part] of [["hover", hover], ["focus", focus]]) for (let el = pieces[Math.floor(part * pieces.length)]; el && el !== view; el = el.parentElement) el.dataset[name] = "";
-  marks.push(drawn(view.firstChild)); view.remove();
+  marks.push(drawn(view.firstChild)); view.scrollIntoView({ block: "start", behavior: "instant" });
+  const now = view.getBoundingClientRect(); const at = (x, y) => { let el = document.elementFromPoint(x, y)?.closest("[data-piece]"); const r = el?.dataset.piece === "text" && el.getBoundingClientRect(); return r && (x + 1 <= r.left || x >= r.right || y + 1 <= r.top || y >= r.bottom) ? el.parentElement.closest("[data-piece]") : el; }; // words that overflow belong to what holds them
+  hits.push(points.map(([x, y]) => { const near = [-2, 0, 2].flatMap((dx) => [-2, 0, 2].map((dy) => at(now.left + x + dx, now.top + y + dy))); return near.every((el) => el === near[4]) ? pieces.indexOf(near[4]) : null; })); // a browser counts an edge in whole points, so a point beside an edge tells nothing
+  rooms.push(pieces.flatMap((el, i) => (/auto|scroll/.test(look(el).overflow) && !/^(INPUT|TEXTAREA)$/.test(el.tagName) ? [[i, look(el).overflowX === "auto" ? el.scrollWidth - el.clientWidth : 0, look(el).overflowY === "auto" ? el.scrollHeight - el.clientHeight : 0]] : []))); view.remove();
 }
-document.documentElement.dataset.report = JSON.stringify({ boxes, marks });
+document.documentElement.dataset.report = JSON.stringify({ boxes, marks, hits, rooms });
 </script>
