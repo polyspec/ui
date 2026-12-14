@@ -5,7 +5,7 @@ const read = (name) => JSON.parse(readFileSync(new URL(`../../contracts/ui/${nam
 const T = read("tokens"), C = read("components");
 const PIECES = ["box", "text", "icon", "field", "image", "slot", "view"];
 const TYPES = ["text", "number", "boolean", "icon", "length", "space", "padding", "choice", "options", "blocks", "child", "children", "action"];
-const FIELDS = ["piece", "css", "when", "each", "variants", "children", "text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "slot", "role", "label", "checked", "press", "drag", "number", "enter", "done", "escape"];
+const FIELDS = ["piece", "css", "when", "each", "variants", "children", "text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "slot", "role", "label", "checked", "value", "press", "drag", "number", "enter", "done", "escape"];
 const isColor = (x) => x === "none" || x in T.color || x === "onHue";
 const length = (n) => typeof n === "number" && n % T.unit === 0 && n >= 0;
 const one = (...values) => (x) => values.includes(x);

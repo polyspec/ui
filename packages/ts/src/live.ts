@@ -1,4 +1,4 @@
-import { type Act, type Key, type Keyed, action, before, beside, dragged, first, keyed, layers, leave, leaves, lift, onward, options, press, reveal, scrolls, stands, steps, takes, written } from "./act.ts";
+import { type Act, type Key, type Keyed, action, before, beside, drag, dragged, first, keyed, layers, leave, leaves, lift, onward, options, press, reveal, scrolls, stands, steps, takes, written } from "./act.ts";
 import type { Element as Part, Piece } from "./contract.ts";
 import type { Drawer } from "./dom.ts";
 import type { Expander } from "./expand.ts";
@@ -52,7 +52,7 @@ export class Live {
       this.place();
     }, { ...on, capture: true });
     if (part) this.around(root.ownerDocument, on);
-    root.addEventListener("pointermove", (e) => this.pull(e), on); for (const end of ["pointerup", "pointercancel"] as const) root.addEventListener(end, () => { this.drag = undefined; }, on);
+    root.addEventListener("pointermove", (e) => this.pull(e), on); root.addEventListener("pointerup", (e) => this.pull(e, "end"), on); root.addEventListener("pointercancel", (e) => this.pull(e, "cancel"), on);
   }
 
   /** A press beside the layers of a part leaves the one on top and does nothing else, and they stay beside what opened them. */
@@ -195,8 +195,10 @@ export class Live {
     const text = String(p.content?.["text"] ?? ""), act = p.content?.["number"] && el.value !== text ? written(p, el.value) : undefined, done = action(p, "done"); el.value = text; if (act) this.act(act); if (done) this.act(done);
   }
 
-  private pull(e: PointerEvent) {
-    if (!this.drag) return; const { el, start, value } = this.drag, p = this.drawer.piece(el); if (!p) return;
-    const { x, width } = el.getBoundingClientRect(), knob = el.children[1]?.getBoundingClientRect().width ?? 0, act = dragged(p, { x, w: width }, knob, start, [e.clientX, e.clientY], value); if (act) this.act(act);
+  /** A drag goes on, ends where the pointer is released, or gives the value at its start back. */
+  private pull(e: PointerEvent, how?: "end" | "cancel") {
+    if (!this.drag) return; const { el, start, value } = this.drag, p = this.drawer.piece(el); if (how) this.drag = undefined; if (!p?.content?.["drag"]) return;
+    const { x, width } = el.getBoundingClientRect(), knob = el.children[1]?.getBoundingClientRect().width ?? 0, to = how === "cancel" ? value : dragged(p, { x, w: width }, knob, start, [e.clientX, e.clientY], value);
+    const act = how === "end" ? drag(p, to, value) : drag(p, to, (p.content["drag"] as { value?: unknown }).value, true); if (act) this.act(act);
   }
 }

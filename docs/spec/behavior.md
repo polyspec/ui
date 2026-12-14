@@ -11,6 +11,7 @@ The kit changes nothing of the application. It tells an act, and the application
 
 - a property of an element gets a value: `{"at": "/children/0", "set": "value", "to": true}`
 - an action runs: `{"at": "/children/1", "action": {"event": {"name": "save"}}}`
+- a drag that goes on gives a property a value that may still change: `{"at": "/children/2", "set": "value", "to": 40, "held": true}`
 
 `at` is the `id` of the element, or the way to it from the one that holds it. What takes the keys, the words that are being written and the places of
 scrolling stay from one screen to the next for every element that keeps its `at`.
@@ -20,6 +21,8 @@ scrolling stay from one screen to the next for every element that keeps its `at`
 - The piece that is drawn last at a point is hit. The innermost one around it that takes a press, or is disabled, takes it. A disabled one does nothing.
 - A press counts where it ends on the piece on which it began.
 - A slider gets the value at the pointer, at the nearest step. A splitter moves by as many points as the pointer, and never below 0.
+- A drag gives its value as held at every move, and once without it where the pointer is released, unless that is the value at its start. `change` of the
+  element runs only then. A drag that the system cancels gives the value at its start back, as held.
 - A wheel scrolls the innermost piece at the pointer that can go on in that direction. A field scrolls its own words first.
 
 ## Scrolling

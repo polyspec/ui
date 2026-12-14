@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use crate::act::{room, scrolls};
 use crate::behave::{
-    Act, Keyed, action, after, before, beside, disabled, dragged, find, first, keyed, layers, leaves, lift, part, pressed, reveal, stands, steps, takes, written,
+    Act, Keyed, action, after, before, beside, disabled, drag, dragged, find, first, keyed, layers, leaves, lift, part, pressed, reveal, stands, steps, takes, written,
 };
 use crate::core::Error;
 use crate::expand::{Expander, Piece};
@@ -412,29 +412,34 @@ impl Session {
         if let Some(p) = first.filter(|p| p.content.contains_key("drag")) {
             let value = part(p, "drag").get("value").as_number().unwrap_or(0.0);
             self.drag = Some(Drag { name: self.names(std::slice::from_ref(p))[0].clone(), from: [x, y], value });
-            self.pull(x, y);
+            self.pull(x, y, true);
         }
         let name = path.iter().position(|p| takes(p)).map_or_else(|| "".into(), |i| self.down[i].clone());
         self.give(&name, self.seen && self.focus == name);
         std::mem::take(&mut self.acts)
     }
 
-    fn pull(&mut self, x: f64, y: f64) {
-        let Some(drag) = &self.drag else { return };
-        let Some(&i) = self.named.get(&drag.name) else { return };
+    /// pull gives the value of the drag at a point: held while it goes on, and unless it is the one at the start when it ends.
+    fn pull(&mut self, x: f64, y: f64, held: bool) {
+        let Some(going) = &self.drag else { return };
+        let Some(&i) = self.named.get(&going.name) else { return };
         let (place, own) = (self.rect(i), &self.laid[i]);
         if own.piece.content.contains_key("drag") {
-            self.acts.extend(dragged(&own.piece, place.x, place.w, own.knob, drag.from, [x, y], drag.value));
+            let start = going.value.into();
+            let before = if held { part(&own.piece, "drag").get("value") } else { &start };
+            let to = dragged(&own.piece, place.x, place.w, own.knob, going.from, [x, y], going.value);
+            self.acts.extend(to.and_then(|to| drag(&own.piece, to, before, held)));
         }
     }
 
     pub fn moved(&mut self, x: f64, y: f64) -> Vec<Act> {
-        self.pull(x, y);
+        self.pull(x, y, true);
         self.hover = self.names(&self.hit(x, y));
         std::mem::take(&mut self.acts)
     }
 
     pub fn up(&mut self, x: f64, y: f64) -> Vec<Act> {
+        self.pull(x, y, false);
         if self.drag.take().is_none() && !self.away {
             let path = self.hit(x, y);
             let names = self.names(&path);
@@ -443,6 +448,19 @@ impl Session {
                 self.run(pressed(p));
             }
         }
+        std::mem::take(&mut self.acts)
+    }
+
+    /// cancel ends a press that the system takes away: a drag gives the value at its start back, and nothing is pressed.
+    pub fn cancel(&mut self) -> Vec<Act> {
+        let going = self.drag.take();
+        if let Some((going, &i)) = going.as_ref().and_then(|going| Some((going, self.named.get(&going.name)?))) {
+            let own = &self.laid[i].piece;
+            if own.content.contains_key("drag") {
+                self.acts.extend(drag(own, going.value, part(own, "drag").get("value"), true));
+            }
+        }
+        self.down.clear();
         std::mem::take(&mut self.acts)
     }
 
@@ -564,7 +582,7 @@ impl Session {
         if !part(&p, "number").is_null() {
             return Vec::new();
         }
-        vec![Act::Set { at: p.at.clone(), set: part(&p, "set").as_text().cloned().unwrap_or_default(), to: words.into() }]
+        vec![Act::Set { at: p.at.clone(), set: part(&p, "set").as_text().cloned().unwrap_or_default(), to: words.into(), held: false }]
     }
 }
 

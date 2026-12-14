@@ -6,7 +6,7 @@ use std::rc::Rc;
 mod common;
 
 use common::{read, squares};
-use polyspec_ui::{Act, Colors, Expander, Session, Value};
+use polyspec_ui::{Act, Colors, Expander, Object, Session, Value};
 
 fn list(items: impl IntoIterator<Item = Value>) -> Value {
     items.into_iter().collect::<Vec<_>>().into()
@@ -75,9 +75,13 @@ impl Screen {
         for act in acts {
             match act {
                 Act::Run { at, action } => self.acts.push([("at", at.into()), ("action", action)].into()),
-                Act::Set { at, set: name, to } => {
+                Act::Set { at, set: name, to, held } => {
                     self.element = set(&self.element, "", &at, &name, &to);
-                    self.acts.push([("at", at.into()), ("set", name.into()), ("to", to)].into());
+                    let mut act = Object::from([("at".into(), at.into()), ("set".into(), name.into()), ("to".into(), to)]);
+                    if held {
+                        act.insert("held".into(), true.into());
+                    }
+                    self.acts.push(act.into());
                     self.show();
                 }
             }
@@ -121,16 +125,16 @@ fn every_step_does_what_it_does_in_chrome() {
             on.acts.clear();
             steps += 1;
             match step[0].as_text().map_or("", |s| s) {
-                what @ ("press" | "drag") => {
+                what @ ("press" | "drag" | "cancel") => {
                     let from = point(1);
                     let mut acts = on.s.down(from[0], from[1]);
-                    let to = if what == "drag" { point(2) } else { from };
+                    let to = if what == "press" { from } else { point(2) };
                     on.apply(std::mem::take(&mut acts));
-                    if what == "drag" {
+                    if what != "press" {
                         let acts = on.s.moved(to[0], to[1]);
                         on.apply(acts);
                     }
-                    let acts = on.s.up(to[0], to[1]);
+                    let acts = if what == "cancel" { on.s.cancel() } else { on.s.up(to[0], to[1]) };
                     on.apply(acts);
                 }
                 "wheel" => on.s.wheel(point(1)[0], point(1)[1], number(&step[2]), number(&step[3])),

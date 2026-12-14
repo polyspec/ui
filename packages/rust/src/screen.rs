@@ -193,12 +193,12 @@ impl Screen {
                     let takes = |e: Event| if name == "action" { e } else { Event { takes: Object::new(), ..e } };
                     told.extend(done.event.map(takes).map(Told::Event));
                 }
-                (Act::Set { to, .. }, Some(Prop::Binding(b))) => {
+                (Act::Set { to, held: going, .. }, Some(Prop::Binding(b))) => {
                     let Some(path) = b.path.clone() else { continue };
                     let done = self.core.write(&id, at, &b, to.clone());
                     if done.errors.is_empty() {
                         told.push(Told::Write { path, value: to.clone() });
-                        if let Some(Prop::Action(a)) = self.node(at).and_then(|n| n.props.get("change")).cloned() {
+                        if !going && let Some(Prop::Action(a)) = self.node(at).and_then(|n| n.props.get("change")).cloned() {
                             let done = self.core.invoke(&id, &a, Value::Null);
                             wrong.extend(done.errors);
                             told.extend(done.event.map(|e| Told::Event(Event { takes: Object::new(), ..e })));

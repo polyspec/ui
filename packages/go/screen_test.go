@@ -14,6 +14,7 @@ func TestScreens(t *testing.T) {
 			Acts     []struct {
 				At, Set    string
 				To, Action any
+				Held       bool
 			}
 			Give  any
 			Taken bool

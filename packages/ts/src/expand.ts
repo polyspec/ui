@@ -4,7 +4,7 @@ type Item = { readonly [part: string]: Value };
 type Scope = { readonly name: string; readonly component: Component; readonly props: { readonly [name: string]: unknown }; readonly item?: Item; readonly at: string };
 const STATES = ["hover", "focus"] as const;
 /** The content of a piece, without what decides about the piece itself. */
-const CONTENT = ["text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "press", "drag", "number", "enter", "done", "escape"];
+const CONTENT = ["text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "value", "press", "drag", "number", "enter", "done", "escape"];
 
 const holds = (v: unknown): boolean => v !== undefined && v !== null && v !== false && v !== "" && !(Array.isArray(v) && v.length === 0);
 

@@ -584,6 +584,7 @@
           "role": "radio",
           "label": {"item": "label"},
           "checked": {"item": "selected"},
+          "value": {"item": "value"},
           "press": {"set": "value", "to": {"item": "value"}},
           "variants": [
             {

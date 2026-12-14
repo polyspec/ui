@@ -8,7 +8,8 @@ use crate::value::Value;
 /// What a person did to an element: a property gets a value, or an action runs. The application does it and shows the screen again.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
-    Set { at: Rc<str>, set: Rc<str>, to: Value },
+    /// A property gets a value. A held one comes from a drag that goes on, so it may still change.
+    Set { at: Rc<str>, set: Rc<str>, to: Value, held: bool },
     Run { at: Rc<str>, action: Value },
 }
 
@@ -97,6 +98,7 @@ impl Expander {
             item.content.extend([
                 ("role".into(), "option".into()),
                 ("checked".into(), (o.get("value") == now).into()),
+                ("value".into(), o.get("value").clone()),
                 ("press".into(), press),
             ]);
         }
@@ -202,7 +204,7 @@ pub(crate) fn pressed(p: &Rc<Piece>) -> Keyed {
         return Keyed { open: Some(p.clone()), ..Keyed::default() };
     }
     let act = match v.get("set").as_text() {
-        Some(set) => Act::Set { at: p.at.clone(), set: set.clone(), to: v.get("to").clone() },
+        Some(set) => Act::Set { at: p.at.clone(), set: set.clone(), to: v.get("to").clone(), held: false },
         None => Act::Run { at: p.at.clone(), action: v.get("action").clone() },
     };
     Keyed { act: Some(act), ..Keyed::default() }
@@ -219,23 +221,26 @@ pub(crate) fn written(p: &Piece, words: &str) -> Option<Act> {
     }
     let n = tidy(words.parse().ok()?);
     let to: Value = n.min(number(ends.get("max"), f64::INFINITY)).max(number(ends.get("min"), f64::NEG_INFINITY)).into();
-    (to != *part(p, "text")).then(|| Act::Set { at: p.at.clone(), set: part(p, "set").as_text().cloned().unwrap_or_default(), to })
+    (to != *part(p, "text")).then(|| Act::Set { at: p.at.clone(), set: part(p, "set").as_text().cloned().unwrap_or_default(), to, held: false })
 }
 
-/// drag writes the value of a drag, unless it is the present one.
-fn drag(p: &Piece, to: f64) -> Option<Act> {
-    let d = part(p, "drag");
-    let to = if d.get("axis").is_null() { to.min(number(d.get("max"), 100.0)).max(number(d.get("min"), 0.0)) } else { to.max(0.0) };
-    let to: Value = tidy(to).into();
-    (to != *d.get("value")).then(|| Act::Set { at: p.at.clone(), set: d.get("set").as_text().cloned().unwrap_or_default(), to })
+/// drag writes the value of a drag, unless it is the one of before.
+pub(crate) fn drag(p: &Piece, to: f64, before: &Value, held: bool) -> Option<Act> {
+    let to: Value = to.into();
+    (to != *before).then(|| Act::Set { at: p.at.clone(), set: part(p, "drag").get("set").as_text().cloned().unwrap_or_default(), to, held })
 }
 
-/// dragged is what a drag does. From and now are places of the pointer, value is the value at its start, and knob is the part of the length that goes along.
-pub(crate) fn dragged(p: &Piece, x: f64, w: f64, knob: f64, from: [f64; 2], now: [f64; 2], value: f64) -> Option<Act> {
+/// bounded is the value of a drag within its ends.
+fn bounded(d: &Value, to: f64) -> f64 {
+    tidy(if d.get("axis").is_null() { to.min(number(d.get("max"), 100.0)).max(number(d.get("min"), 0.0)) } else { to.max(0.0) })
+}
+
+/// dragged is the value that a drag gives, or none. From and now are places of the pointer, value is the value at its start, and knob is the part of the length that goes along.
+pub(crate) fn dragged(p: &Piece, x: f64, w: f64, knob: f64, from: [f64; 2], now: [f64; 2], value: f64) -> Option<f64> {
     let d = part(p, "drag");
     if !d.get("axis").is_null() {
         let i = usize::from(d.word("axis") != "vertical");
-        return drag(p, value + now[i] - from[i]);
+        return Some(bounded(d, value + now[i] - from[i]));
     }
     let (low, high, step) = (number(d.get("min"), 0.0), number(d.get("max"), 100.0), number(d.get("step"), 1.0));
     let room = w - knob;
@@ -243,7 +248,7 @@ pub(crate) fn dragged(p: &Piece, x: f64, w: f64, knob: f64, from: [f64; 2], now:
         return None;
     }
     let at = ((now[0] - x - knob / 2.0) / room).clamp(0.0, 1.0) * (high - low);
-    drag(p, low + if step > 0.0 { (at / step + 0.5).floor() * step } else { at })
+    Some(bounded(d, low + if step > 0.0 { (at / step + 0.5).floor() * step } else { at }))
 }
 
 /// keyed is what a key does to a page, or nothing when the key is none of the kit.
@@ -297,7 +302,7 @@ pub(crate) fn keyed(page: &Piece, focus: Option<&Rc<Piece>>, key: &str, shift: b
                 _ => value + if across { by } else { -by } * number(d.get("step"), 1.0),
             }
         };
-        return Some(Keyed { act: drag(focus, to), ..Keyed::default() });
+        return Some(Keyed { act: drag(focus, bounded(d, to), d.get("value"), false), ..Keyed::default() });
     }
     if let Some(list) = group(top, focus) {
         let i = list.iter().position(|p| Rc::ptr_eq(p, focus)).unwrap_or(0);

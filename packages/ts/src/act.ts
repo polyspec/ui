@@ -2,7 +2,7 @@ import type { Element, Piece, Tokens, Value } from "./contract.ts";
 import { type Expander, tidy } from "./expand.ts";
 
 /** What a person did to an element: a property gets a value, or an action runs. The application does it and shows the screen again. */
-export type Act = { readonly at: string; readonly set: string; readonly to: Value } | { readonly at: string; readonly action: Value };
+export type Act = { readonly at: string; readonly set: string; readonly to: Value; readonly held?: true } | { readonly at: string; readonly action: Value };
 type Read = { readonly [key: string]: Value };
 export type Key = { readonly key: string; readonly shift?: boolean };
 /** What a key does: another piece takes the keys, something happens, or the layer on top is left. */
@@ -30,7 +30,7 @@ export function options(x: Expander, opener: Piece, element: Element, width: num
   const items = all.map((o) => ({ component: "Item", props: { title: String(o["label"] ?? o["value"]), icon: o["icon"], selected: o["value"] !== undefined && o["value"] === now } }));
   const list = x.expand({ component: "Popover", props: { anchor: opener.at, name: props["name"], child: { component: "Column", props: { children: items } } } }, `${opener.at}/${String(open)}`);
   list.css["minWidth"] = width; list.content = { ...list.content, role: "listbox" };
-  list.children?.[0]?.children?.forEach((item, i) => { item.at = opener.at; item.css["cursor"] = "pointer"; item.content = { ...item.content, role: "option", checked: all[i]?.["value"] === now, press: { set, to: all[i]?.["value"] } }; });
+  list.children?.[0]?.children?.forEach((item, i) => { item.at = opener.at; item.css["cursor"] = "pointer"; item.content = { ...item.content, role: "option", checked: all[i]?.["value"] === now, value: all[i]?.["value"] as Value, press: { set, to: all[i]?.["value"] } }; });
   return list;
 }
 
@@ -99,20 +99,21 @@ export function written(p: Piece, text: string): Act | undefined {
   return to === p.content?.["text"] ? undefined : { at: p.at, set: p.content?.["set"] as string, to };
 }
 
-/** Writes the value of a drag, unless it is the present one. */
-function drag(p: Piece, to: number): Act | undefined {
-  const d = read(p, "drag"); if (!d) return undefined;
-  to = tidy(d["axis"] === undefined ? Math.max(Math.min(to, number(d["max"], 100)), number(d["min"], 0)) : Math.max(0, to));
-  return to === d["value"] ? undefined : { at: p.at, set: d["set"] as string, to };
+/** Writes the value of a drag, unless it is the one of before. A held one may still change. */
+export function drag(p: Piece, to: number | undefined, before: unknown, held = false): Act | undefined {
+  return to === undefined || to === before ? undefined : { at: p.at, set: read(p, "drag")?.["set"] as string, to, ...(held ? { held } : {}) };
 }
 
-/** What a drag does. `start` and `now` are places of the pointer, `value` is the value at its start, and `knob` is the part of the length that goes along. */
-export function dragged(p: Piece, box: { readonly x: number; readonly w: number }, knob: number, start: readonly [number, number], now: readonly [number, number], value: number): Act | undefined {
+/** The value of a drag within its ends. */
+const bounded = (d: Read, to: number): number => tidy(d["axis"] === undefined ? Math.max(Math.min(to, number(d["max"], 100)), number(d["min"], 0)) : Math.max(0, to));
+
+/** The value that a drag gives. `start` and `now` are places of the pointer, `value` is the value at its start, and `knob` is the part of the length that goes along. */
+export function dragged(p: Piece, box: { readonly x: number; readonly w: number }, knob: number, start: readonly [number, number], now: readonly [number, number], value: number): number | undefined {
   const d = read(p, "drag"); if (!d) return undefined;
-  if (d["axis"] !== undefined) { const i = d["axis"] === "vertical" ? 0 : 1; return drag(p, value + now[i] - start[i]); }
+  if (d["axis"] !== undefined) { const i = d["axis"] === "vertical" ? 0 : 1; return bounded(d, value + now[i] - start[i]); }
   const min = number(d["min"], 0), max = number(d["max"], 100), step = number(d["step"], 1), room = box.w - knob; if (max <= min || room <= 0) return undefined;
   const at = Math.max(0, Math.min(1, (now[0] - box.x - knob / 2) / room)) * (max - min);
-  return drag(p, min + (step > 0 ? Math.floor(at / step + 0.5) * step : at));
+  return bounded(d, min + (step > 0 ? Math.floor(at / step + 0.5) * step : at));
 }
 
 /** What a key does to a page, or nothing when the key is none of the kit. */
@@ -130,7 +131,7 @@ export function keyed(page: Piece, focus: Piece | undefined, { key, shift }: Key
     const value = number(d["value"], 0), axis = d["axis"], across = key === "ArrowLeft" || key === "ArrowRight"; let to: number;
     if (axis !== undefined) { if (by === undefined || across !== (axis === "vertical")) return undefined; to = value + by * arrow; }
     else to = by === undefined ? number(end ? d["max"] : d["min"], end ? 100 : 0) : value + (across ? by : -by) * number(d["step"], 1);
-    const act = drag(focus, to); return act ? { act } : {};
+    const act = drag(focus, bounded(d, to), d["value"]); return act ? { act } : {};
   }
   const list = group(top, focus);
   if (list.length) { const i = end === undefined ? list.indexOf(focus) + (by as number) : end * (list.length - 1), next = list[Math.max(0, Math.min(list.length - 1, i))] as Piece; return next === focus ? {} : { focus: next, ...(role(next) === "radio" ? press(next) : {}) }; }

@@ -260,6 +260,9 @@ func (s *Screen) Do(acts ...Act) ([]Told, []Error) {
 				wrong = append(wrong, done.Errors...)
 				if len(done.Errors) == 0 {
 					told = append(told, Told{Path: b.Path, Value: act.To})
+					if act.Held {
+						continue
+					}
 					more, errors := s.Do(Act{At: act.At, Action: map[string]any{"of": act.At, "run": "change"}})
 					told, wrong = append(told, more...), append(wrong, errors...)
 				}

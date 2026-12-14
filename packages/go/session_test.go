@@ -55,6 +55,9 @@ func TestBehavior(t *testing.T) {
 					continue
 				}
 				acts = append(acts, map[string]any{"at": act.At, "set": act.Set, "to": act.To})
+				if act.Held {
+					acts[len(acts)-1].(map[string]any)["held"] = true
+				}
 				find(screen, "", act.At)["props"].(map[string]any)[act.Set] = act.To
 				if err := s.Show(screen, c.Width, c.Height); err != nil {
 					t.Fatal(err)
@@ -124,6 +127,10 @@ func TestBehavior(t *testing.T) {
 				do(s.Down(point(1)))
 				do(s.Move(point(2)))
 				do(s.Up(point(2)))
+			case "cancel":
+				do(s.Down(point(1)))
+				do(s.Move(point(2)))
+				do(s.Cancel())
 			case "wheel":
 				x, y := point(1)
 				s.Wheel(x, y, step[2].(float64), step[3].(float64))

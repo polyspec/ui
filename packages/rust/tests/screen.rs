@@ -22,7 +22,7 @@ fn screens_are_the_ones_of_the_web() {
             let act = |a: &Value| {
                 let at = a.word("at").into();
                 match a.get("set").as_text() {
-                    Some(set) => Act::Set { at, set: set.clone(), to: a.get("to").clone() },
+                    Some(set) => Act::Set { at, set: set.clone(), to: a.get("to").clone(), held: *a.get("held") == true.into() },
                     None => Act::Run { at, action: a.get("action").clone() },
                 }
             };

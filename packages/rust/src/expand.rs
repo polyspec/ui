@@ -55,7 +55,7 @@ struct Recipe {
 }
 
 /// The content of a piece, without what decides about the piece itself.
-const CONTENT: [&str; 19] = [
+const CONTENT: [&str; 20] = [
     "text",
     "runs",
     "icon",
@@ -69,6 +69,7 @@ const CONTENT: [&str; 19] = [
     "role",
     "label",
     "checked",
+    "value",
     "press",
     "drag",
     "number",

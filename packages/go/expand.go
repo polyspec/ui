@@ -70,7 +70,7 @@ type recipe struct {
 }
 
 // contents is the content of a piece, without what decides about the piece itself.
-var contents = []string{"text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "press", "drag", "number", "enter", "done", "escape"}
+var contents = []string{"text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "value", "press", "drag", "number", "enter", "done", "escape"}
 
 // An Expander turns the elements of a screen into pieces. It reads only its input, so equal input gives equal pieces.
 type Expander struct {

@@ -14,6 +14,8 @@ import (
 type Act struct {
 	At, Set    string
 	To, Action any
+	// Held tells that the drag goes on, so the value may still change.
+	Held bool
 }
 
 // keyed is what a key or a press does: another piece takes the keys, something happens, a list of options opens, or the layer on top is left.
@@ -91,7 +93,7 @@ func (x *Expander) options(opener *Piece, element Element, width float64) (*Piec
 	for i, item := range list.Children[0].Children {
 		o, _ := all[i].(map[string]any)
 		item.At, item.CSS["cursor"] = opener.At, "pointer"
-		item.Content["role"], item.Content["checked"], item.Content["press"] = "option", equal(o["value"], now), map[string]any{"set": set, "to": o["value"]}
+		item.Content["role"], item.Content["checked"], item.Content["value"], item.Content["press"] = "option", equal(o["value"], now), o["value"], map[string]any{"set": set, "to": o["value"]}
 	}
 	return list, nil
 }
@@ -223,40 +225,42 @@ func written(p *Piece, words string) *Act {
 	return &Act{At: p.At, Set: set, To: to}
 }
 
-// dragTo writes the value of a drag, unless it is the present one.
-func dragTo(p *Piece, to float64) *Act {
-	d := valueOf(p, "drag")
-	if d["axis"] == nil {
-		to = max(min(to, numberOr(d["max"], 100)), numberOr(d["min"], 0))
-	} else {
-		to = max(0, to)
-	}
-	if to = tidy(to); to == d["value"] {
+// dragTo writes the value of a drag, unless it is the one of before.
+func dragTo(p *Piece, to float64, before any, held bool) *Act {
+	if to == before {
 		return nil
 	}
-	set, _ := d["set"].(string)
-	return &Act{At: p.At, Set: set, To: to}
+	set, _ := valueOf(p, "drag")["set"].(string)
+	return &Act{At: p.At, Set: set, To: to, Held: held}
 }
 
-// dragged is what a drag does. From and now are places of the pointer, value is the value at its start, and knob is the part of the length that goes along.
-func dragged(p *Piece, x, w, knob float64, from, now [2]float64, value float64) *Act {
+// bounded is the value of a drag within its ends.
+func bounded(d map[string]any, to float64) float64 {
+	if d["axis"] != nil {
+		return tidy(max(0, to))
+	}
+	return tidy(max(min(to, numberOr(d["max"], 100)), numberOr(d["min"], 0)))
+}
+
+// dragged is the value that a drag gives, and false for none. From and now are places of the pointer, value is the value at its start, and knob is the part of the length that goes along.
+func dragged(p *Piece, x, w, knob float64, from, now [2]float64, value float64) (float64, bool) {
 	d := valueOf(p, "drag")
 	if d["axis"] != nil {
 		i := 1
 		if d["axis"] == "vertical" {
 			i = 0
 		}
-		return dragTo(p, value+now[i]-from[i])
+		return bounded(d, value+now[i]-from[i]), true
 	}
 	low, high, step, room := numberOr(d["min"], 0), numberOr(d["max"], 100), numberOr(d["step"], 1), w-knob
 	if high <= low || room <= 0 {
-		return nil
+		return 0, false
 	}
 	at := max(0, min(1, (now[0]-x-knob/2)/room)) * (high - low)
 	if step > 0 {
 		at = math.Floor(at/step+0.5) * step
 	}
-	return dragTo(p, low+at)
+	return bounded(d, low+at), true
 }
 
 var arrows = map[string]float64{"ArrowRight": 1, "ArrowDown": 1, "ArrowLeft": -1, "ArrowUp": -1}
@@ -318,7 +322,7 @@ func keyOf(page, focus *Piece, key string, shift bool, arrow float64) (keyed, bo
 		default:
 			to -= by * numberOr(d["step"], 1)
 		}
-		return keyed{act: dragTo(focus, to)}, true
+		return keyed{act: dragTo(focus, bounded(d, to), d["value"], false)}, true
 	}
 	if list := rowOf(top, focus); list != nil {
 		i := slices.Index(list, focus) + int(by)

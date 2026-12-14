@@ -33,7 +33,7 @@ type Session struct {
 
 	focus  string
 	lost   []string // while nothing takes the keys that the screen keeps: the stops before the place where they were, never nil then
-	seen   bool // what takes the keys is shown: a key brought them there, or it is a field
+	seen   bool     // what takes the keys is shown: a key brought them there, or it is a field
 	opened string
 	open   []layer // the layers now, and what took the keys before each
 	draft  *string // the words of a field that is being written in
@@ -398,7 +398,7 @@ func (s *Session) begin(x, y float64) {
 			from  [2]float64
 			value float64
 		}{s.names[path[i]], [2]float64{x, y}, numberOr(valueOf(path[i], "drag")["value"], 0)}
-		s.pull(x, y)
+		s.pull(x, y, true)
 	}
 	i := slices.IndexFunc(s.down, func(name string) bool { p := s.pieces[name]; return p != nil && takes(p) })
 	if i < 0 {
@@ -408,7 +408,8 @@ func (s *Session) begin(x, y float64) {
 	s.give(s.down[i], s.seen && s.focus == s.down[i])
 }
 
-func (s *Session) pull(x, y float64) {
+// pull gives the value of the drag at a point: held while it goes on, and unless it is the one at the start when it ends.
+func (s *Session) pull(x, y float64, held bool) {
 	p := s.pieces[s.drag.name]
 	if p == nil || valueOf(p, "drag") == nil {
 		return
@@ -417,14 +418,20 @@ func (s *Session) pull(x, y float64) {
 	if n := s.nodes[p]; len(n.Children) > 1 {
 		knob = n.Children[1].Width
 	}
-	if act := dragged(p, box.X, box.W, knob, s.drag.from, [2]float64{x, y}, s.drag.value); act != nil {
-		s.acts = append(s.acts, *act)
+	before := any(s.drag.value)
+	if held {
+		before = valueOf(p, "drag")["value"]
+	}
+	if to, ok := dragged(p, box.X, box.W, knob, s.drag.from, [2]float64{x, y}, s.drag.value); ok {
+		if act := dragTo(p, to, before, held); act != nil {
+			s.acts = append(s.acts, *act)
+		}
 	}
 }
 
 func (s *Session) Move(x, y float64) []Act {
 	if s.drag != nil {
-		s.pull(x, y)
+		s.pull(x, y, true)
 	}
 	s.hover = s.called(s.hit(x, y))
 	return s.done()
@@ -435,8 +442,22 @@ func (s *Session) Up(x, y float64) []Act {
 	return s.done()
 }
 
+// Cancel ends a press that the system takes away: a drag gives the value at its start back, and nothing is pressed.
+func (s *Session) Cancel() []Act {
+	if s.drag != nil {
+		if p := s.pieces[s.drag.name]; p != nil && valueOf(p, "drag") != nil {
+			if act := dragTo(p, s.drag.value, valueOf(p, "drag")["value"], true); act != nil {
+				s.acts = append(s.acts, *act)
+			}
+		}
+	}
+	s.drag, s.down = nil, nil
+	return s.done()
+}
+
 func (s *Session) end(x, y float64) {
 	if s.drag != nil {
+		s.pull(x, y, false)
 		s.drag = nil
 		return
 	}
