@@ -265,10 +265,7 @@ func (s *Session) Page() (*Piece, *layout.Node) { return s.page, s.node }
 func (s *Session) Focus() (p *Piece, words string) {
 	p = s.pieces[s.focus]
 	if p != nil && p.Kind == "field" {
-		words = text(p.Content["text"])
-		if p.Content["text"] == nil {
-			words = ""
-		}
+		words = p.Text()
 		if s.draft != nil {
 			words = *s.draft
 		}

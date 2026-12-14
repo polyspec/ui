@@ -6,7 +6,7 @@ use crate::behave::{
     Act, Keyed, action, after, before, beside, disabled, dragged, find, first, keyed, layers, leaves, lift, part, pressed, reveal, stands, steps, takes, written,
 };
 use crate::core::Error;
-use crate::expand::{Expander, Piece, text};
+use crate::expand::{Expander, Piece};
 use crate::layout::{Node, compute};
 use crate::paint::{Canvas, Colors, Place, View};
 use crate::place::Measure;
@@ -305,8 +305,7 @@ impl Session {
     /// focus is the piece that takes the keys. A host puts its place of writing into the place of a field that has them, with the words of the field.
     pub fn focus(&self) -> Option<(Rc<Piece>, String)> {
         let p = self.taker()?;
-        let own = part(&p, "text");
-        let words = self.draft.clone().unwrap_or_else(|| if own.is_null() { String::new() } else { text(own).to_string() });
+        let words = self.draft.clone().unwrap_or_else(|| p.text());
         Some((p, words))
     }
 

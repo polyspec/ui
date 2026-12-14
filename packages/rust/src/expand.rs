@@ -20,6 +20,13 @@ pub struct Piece {
     pub children: Vec<Rc<Piece>>,
 }
 
+impl Piece {
+    /// text is the words of a text or a field, as they are drawn: those of a number too. A piece without words has none.
+    pub fn text(&self) -> String {
+        self.content.get("text").filter(|own| !own.is_null()).map_or_else(String::new, |own| text(own).to_string())
+    }
+}
+
 struct Variant {
     when: Object,
     css: Object,

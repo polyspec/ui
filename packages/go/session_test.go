@@ -230,3 +230,29 @@ func TestPart(t *testing.T) {
 		t.Fatal("a press beside the options does not leave them")
 	}
 }
+
+// A field of a number has words, also before a person writes in it.
+func TestTheWordsOfANumber(t *testing.T) {
+	x, err := NewExpander(ComponentsContract, TokensContract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewSession(x, squares)
+	if err := s.Show(Element{"component": "Stepper", "id": "n", "props": map[string]any{"value": 12.0}}, 300, 28); err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	var walk func(p *Piece)
+	walk = func(p *Piece) {
+		if p.Kind == "field" {
+			found = append(found, p.Text())
+		}
+		for _, child := range p.Children {
+			walk(child)
+		}
+	}
+	walk(s.page)
+	if len(found) != 1 || found[0] != "12" {
+		t.Fatalf("the words are %q", found)
+	}
+}

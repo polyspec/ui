@@ -21,6 +21,14 @@ type Piece struct {
 	Children     []*Piece
 }
 
+// Text is the words of a text or a field, as they are drawn: those of a number too. A piece without words has none.
+func (p *Piece) Text() string {
+	if p.Content["text"] == nil {
+		return ""
+	}
+	return text(p.Content["text"])
+}
+
 // An Element is a component of a screen with the values of its properties: {"component": "Text", "props": {"text": "a"}, "weight": 1}.
 // A property of components holds elements.
 type Element = map[string]any
