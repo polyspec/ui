@@ -12,14 +12,12 @@ const px = (v: Value) => (typeof v === "number" ? `${v}px` : String(v));
 /** Draws pieces as elements of a document. Every look becomes one class, so equal looks share their rule. */
 export class Drawer {
   readonly document: Document; readonly tokens: Tokens; readonly host: Host;
-  private readonly sheet: CSSStyleSheet; private readonly classes = new Map<string, string>(); private readonly pen: CanvasRenderingContext2D;
+  private readonly sheet: CSSStyleSheet; private readonly classes = new Map<string, string>();
   private readonly prefix: string;
-  private readonly texts = new WeakMap<HTMLElement, Piece>();
   private readonly fonts: { readonly [family: string]: string };
 
   constructor(document: Document, tokens: Tokens, host: Host, fonts: { readonly sans: string; readonly mono: string }) {
     this.document = document; this.tokens = tokens; this.host = host; this.fonts = fonts;
-    const pen = document.createElement("canvas").getContext("2d"); if (!pen) throw new Error("the document gives no canvas to measure texts with"); this.pen = pen;
     this.prefix = `ui${document.querySelectorAll("style[data-ui]").length}-`; // another drawer of the document has its own names
     const style = document.createElement("style"); style.dataset["ui"] = ""; document.head.append(style); if (!style.sheet) throw new Error("the document takes no style"); this.sheet = style.sheet;
     const colors = (mode: "light" | "dark") => Object.entries(tokens.color).map(([name, c]) => `--ui-${name}:${c[mode]}`).join(";");
@@ -31,8 +29,6 @@ export class Drawer {
     const content = (piece.content ?? {}) as Read, el = this.element(piece, content);
     el.className = this.className(piece, direction); el.dataset["piece"] = piece.piece;
     const inner = piece.css["flexDirection"] === "column" ? "column" : "row";
-    if (piece.piece === "text") { this.texts.set(el, piece); this.width(el, piece); }
-    if (["alignItems", "justifyContent"].some((word) => piece.css[word] === "center")) el.dataset["center"] = "";
     if (piece.css["gridTemplateColumns"]) el.dataset["share"] = "columns";
     else if (piece.css["justifyContent"] === "space-between" && (piece.children?.length ?? 0) > 2) el.dataset["share"] = inner === "row" ? "columnGap" : "rowGap";
     else if (piece.css["flexGrow"]) el.dataset["share"] = direction === "row" ? "width" : "height";
@@ -48,16 +44,17 @@ export class Drawer {
    * every change of their room, and when a font has come: a text measured with another font has another width.
    */
   settle(root: HTMLElement) {
-    for (const el of root.querySelectorAll<HTMLElement>("[data-piece=text]")) { const piece = this.texts.get(el); if (piece) this.width(el, piece); }
     const unit = this.tokens.unit, texts = [...root.querySelectorAll<HTMLElement>("[data-piece=text]")], all = [...root.querySelectorAll<HTMLElement>("[data-share]")];
-    for (const el of texts) el.style.removeProperty("height");
+    // A text takes the next step of the grid over its own width, and gives room back when its line has less.
+    for (const el of texts) { el.style.removeProperty("height"); el.style.width = "max-content"; el.style.maxWidth = "none"; }
+    const wide = texts.map((el) => el.getBoundingClientRect().width);
+    texts.forEach((el, i) => { el.style.removeProperty("max-width"); el.style.width = `${Math.ceil((wide[i] ?? 0) / unit - 0.001) * unit}px`; });
     for (const el of all) for (const word of ["flex", "width", "height", "grid-template-columns", "column-gap", "row-gap", "justify-content"]) el.style.removeProperty(word);
     const upright = (el: HTMLElement) => el.dataset["share"] === "height" || el.dataset["share"] === "rowGap";
     this.settleShares(all.filter((el) => !upright(el)), unit);
     // Widths are settled, so the lines are: a browser loses a part of a point when it halves the room of a line, and a text is as high as its lines.
     for (const [el, height] of texts.map((el) => [el, el.getBoundingClientRect().height] as const)) { const on = Math.round(height / unit) * unit; if (on !== height) el.style.height = `${on}px`; }
     this.settleShares(all.filter(upright), unit);
-    this.settleCenters(root);
   }
 
   private settleShares(shares: readonly HTMLElement[], unit: number) {
@@ -69,22 +66,11 @@ export class Drawer {
       }
       if (el.dataset["share"] === "columnGap" || el.dataset["share"] === "rowGap") {
         const row = el.dataset["share"] === "columnGap", [a, b] = [...el.children].map((child) => child.getBoundingClientRect()); if (!a || !b) continue;
-        const gap = row ? b.left - a.right : b.top - a.bottom, on = down(gap, unit); if (gap - on > 0.001) { el.style[el.dataset["share"]] = `${on}px`; el.style.justifyContent = "flex-start"; }
+        const gap = row ? b.left - a.right : b.top - a.bottom, on = down(gap, unit); if (Math.abs(gap - on) > 0.001) { el.style[el.dataset["share"]] = `${on}px`; el.style.justifyContent = "flex-start"; }
         continue;
       }
       const side = el.dataset["share"] === "height" ? "height" : "width", room = el.getBoundingClientRect()[side], on = down(room, unit);
-      if (room - on > 0.001) { el.style.flex = `0 0 ${on}px`; el.style[side] = `${on}px`; }
-    }
-  }
-
-  /** The room before a child in the middle is a share too: it is rounded down to the grid. */
-  private settleCenters(root: HTMLElement) {
-    const unit = this.tokens.unit, boxes = [...root.querySelectorAll<HTMLElement>("[data-center]")], children = (box: HTMLElement) => [...box.children].filter((child) => child instanceof HTMLElement);
-    for (const box of boxes) for (const child of children(box)) child.style.removeProperty("translate");
-    for (const box of boxes) {
-      const { left, top } = box.getBoundingClientRect();
-      const moves = children(box).map((child) => { const r = child.getBoundingClientRect(), x = r.left - left, y = r.top - top; return [child, down(x, unit) - x, down(y, unit) - y] as const; });
-      for (const [child, x, y] of moves) if (x < -0.001 || y < -0.001) child.style.translate = `${x}px ${y}px`;
+      if (Math.abs(room - on) > 0.001) { el.style.flex = `0 0 ${on}px`; el.style[side] = `${on}px`; }
     }
   }
 
@@ -105,16 +91,6 @@ export class Drawer {
       case "view": { const el = make("div"); this.host.view?.(String(content["view"] ?? ""), el); return el; }
       default: return make("div");
     }
-  }
-
-  /** A text takes the next step of the grid over its own width, and gives room back when its line has less. */
-  private width(el: HTMLElement, piece: Piece) {
-    const style = (css: { readonly [word: string]: Value }) => { const [size] = this.tokens.text[String(css["textStyle"] ?? "body")] ?? [12]; return `${this.tokens.weight[String(css["fontWeight"] ?? "regular")]} ${size}px ${this.fonts[String(css["fontFamily"] ?? "sans")]}`; };
-    const parts = el.childElementCount ? (piece.content?.["runs"] as readonly Read[]).map((r) => [String(r["text"] ?? ""), style({ ...piece.css, ...(r["strong"] ? { fontWeight: "strong" } : {}), ...(r["code"] ? { fontFamily: "mono" } : {}) })]) : null;
-    let widest = 0;
-    if (parts) { for (const [words, font] of parts) { this.pen.font = font ?? ""; widest += this.pen.measureText(words ?? "").width; } }
-    else { this.pen.font = style(piece.css); for (const line of (el.textContent ?? "").split("\n")) widest = Math.max(widest, this.pen.measureText(line).width); }
-    el.style.width = `${Math.ceil(widest / this.tokens.unit - 0.001) * this.tokens.unit}px`;
   }
 
   private rule(text: string) { this.sheet.insertRule(text, this.sheet.cssRules.length); }
@@ -171,6 +147,9 @@ export class Drawer {
     return v === "none" ? "transparent" : v === "onHue" ? this.tokens.onHue : `var(--ui-${String(v)})`;
   }
 }
-/** The multiple of the unit at or under n; a thousandth of a point is an error of the measurement and not a length. */
-const down = (n: number, unit: number) => Math.floor((n + 0.001) / unit) * unit;
+/**
+ * The multiple of the unit at or under n. A page that is shown larger or smaller has every length rounded to a part of a point, and a long box sums
+ * these errors up: what is missing by such an error is not missing.
+ */
+const down = (n: number, unit: number) => Math.floor((n + (Number.isInteger(globalThis.devicePixelRatio ?? 1) ? 0.01 : 0.1 + n * 0.0005)) / unit) * unit;
 const kebab = (word: string) => word.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);

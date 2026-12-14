@@ -26,10 +26,11 @@ async function letters() {
 }
 try {
   await letters();
-  for (const width of [1280, 900, 601]) {
-    const dom = await run(width, "index.html", "--dump-dom"), found = /data-report="([^"]*)"/.exec(dom); if (!found) throw new Error("the gallery did not finish; open it in a browser to see its error");
+  // A browser that shows a page larger or smaller gives lengths with parts of a point, so every width is measured at the zooms that people use too.
+  for (const [width, zoom] of [[1280, 1], [900, 2], [601, 1], ...[0.67, 0.75, 0.8, 0.9, 1.1, 1.25, 1.33, 1.5, 1.75, 2.2].map((zoom) => [1000, zoom])]) {
+    const dom = await run(width, "index.html", "--dump-dom", `--force-device-scale-factor=${zoom}`), found = /data-report="([^"]*)"/.exec(dom); if (!found) throw new Error("the gallery did not finish; open it in a browser to see its error");
     const { count, off } = read(found[1]);
-    console.log(`${width} points: ${count} boxes, ${off.length} beside the grid`); for (const line of off.slice(0, 40)) console.log(`  ${line}`); if (off.length) process.exitCode = 1;
+    console.log(`${width} points at ${zoom}: ${count} boxes, ${off.length} beside the grid`); for (const line of off.slice(0, 6)) console.log(`  ${line}`); if (off.length) process.exitCode = 1;
   }
   if (process.argv[2]) for (const mode of ["dark", "light"]) await run(1280, `index.html#${mode}`, `--screenshot=${join(process.argv[2], `${mode}.png`)}`);
 } finally { server.close(); }

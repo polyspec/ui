@@ -1,21 +1,6 @@
 import { Drawer, Expander } from "../../packages/ts/dist/index.js";
 import { PARTS, text } from "./parts.mjs";
 
-/** The share of boxes whose place or size is not a multiple of the unit, each with the component that holds it. */
-export function offGrid(root, unit) {
-  const origin = root.getBoundingClientRect(), off = []; let count = 0;
-  for (const el of root.querySelectorAll("[data-piece]")) {
-    if (getComputedStyle(el).animationName !== "none") continue; // the outline of a turned icon is no place
-    const r = el.getBoundingClientRect(); count++;
-    const bad = [r.left - origin.left, r.top - origin.top, r.width, r.height].map((n) => Math.abs(n / unit - Math.round(n / unit)) > 0.02);
-    if (bad.some(Boolean)) off.push(`${el.dataset.piece} ${bad.map((b, i) => (b ? `${"xywh"[i]}=${[r.left - origin.left, r.top - origin.top, r.width, r.height][i].toFixed(2)}` : "")).join("")} ${(el.textContent ?? "").slice(0, 24)}`);
-  }
-  for (const el of root.querySelectorAll('[data-piece=text]')) if (el.scrollWidth > el.clientWidth + 1 && !/^A long text/.test(el.textContent)) off.push(`cut: ${el.textContent}`);
-  // A text that says many lines breaks only when its row is full; a break with room beside it means that its width was measured wrong.
-  for (const el of root.querySelectorAll("[data-piece=text]")) { const range = el.ownerDocument.createRange(); range.selectNodeContents(el); const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))), own = el.getBoundingClientRect().width, wanted = Number.parseFloat(el.style.width); if (lines.size > 1 && !el.textContent.includes("\n") && !el.childElementCount && own >= wanted - 0.01) off.push(`broken: ${el.textContent.slice(0, 40)}`); }
-  return { count, off };
-}
-
 export function start(document, { components, tokens, icons }) {
   const host = { icon: (name) => icons[name] && { box: "0 0 16 16", svg: `<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</g>` }, view: (source, place) => { place.textContent = source; place.style.cssText = "font:12px/18px ui-monospace,Menlo,monospace;padding:8px;background:var(--ui-sunken);color:var(--ui-muted)"; } };
   // The frame gives a part that stands over others a place of its own. It belongs to this page.

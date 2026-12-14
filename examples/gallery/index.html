@@ -1,7 +1,8 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Components</title>
 <style>body{margin:0}.ui{padding:24px;min-height:100vh}</style><body><div class="ui" id="ui" data-mode="dark"></div>
 <script type="module">
-import { offGrid, start } from "./gallery.mjs";
+import { start } from "./gallery.mjs";
+import { offGrid } from "./measure.mjs";
 const read = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); });
 const [components, tokens, icons] = await Promise.all(["../../contracts/ui/components.json", "../../contracts/ui/tokens.json", "./icons.json"].map(read));
 const root = document.getElementById("ui"); if (location.hash === "#light") delete root.dataset.mode;
