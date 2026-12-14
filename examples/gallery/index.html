@@ -7,5 +7,5 @@ const read = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url
 const [components, tokens, icons] = await Promise.all(["../../contracts/ui/components.json", "../../contracts/ui/tokens.json", "./icons.json"].map(read));
 const root = document.getElementById("ui"); if (location.hash === "#light") delete root.dataset.mode;
 const gallery = start(document, { components, tokens, icons }); const place = document.createElement("div"); place.style.width = `${Math.floor((root.clientWidth - 48) / 2) * 2}px`; root.append(place);
-place.append(gallery.show(gallery.page())); gallery.drawer.settle(place); document.documentElement.dataset.report = JSON.stringify(offGrid(place, tokens.unit));
+place.append(gallery.show(gallery.page())); document.documentElement.dataset.report = JSON.stringify(offGrid(place, tokens.unit));
 </script></body></html>

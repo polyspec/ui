@@ -28,60 +28,20 @@ export class Drawer {
     this.rule(".ui{user-select:none;-webkit-user-select:none}"); this.rule(".ui *,.ui{box-sizing:border-box;margin:0}"); this.rule("@keyframes ui-turn{to{transform:rotate(1turn)}}");
   }
 
-  draw(piece: Piece, direction: "row" | "column" = "column"): HTMLElement {
+  draw(piece: Piece): HTMLElement {
     const content = (piece.content ?? {}) as Read, el = this.element(piece, content);
-    el.className = this.className(piece, direction); el.dataset["piece"] = piece.piece;
-    const inner = piece.css["flexDirection"] === "column" ? "column" : "row";
+    el.className = this.className(piece); el.dataset["piece"] = piece.piece;
     if (piece.css["theme"]) { const name = String(piece.css["theme"]); if (!this.host.themes?.[name]) throw new Error(`the application has no theme ${name}`); el.dataset["themeOf"] = name; }
-    if (piece.css["gridTemplateColumns"]) el.dataset["share"] = "columns";
-    else if (piece.css["justifyContent"] === "space-between" && (piece.children?.length ?? 0) > 2) el.dataset["share"] = inner === "row" ? "columnGap" : "rowGap";
-    else if (piece.css["flexGrow"]) el.dataset["share"] = direction === "row" ? "width" : "height";
-    else if (typeof piece.css["width"] === "object") el.dataset["share"] = "width";
-    for (const child of piece.children ?? []) el.append(this.draw(child, inner));
+    for (const child of piece.children ?? []) el.append(this.draw(child));
     for (const [name, attribute] of [["role", "role"], ["label", "aria-label"], ["checked", content["role"] === "tab" ? "aria-selected" : "aria-checked"]] as const) if (content[name] !== undefined && (name !== "label" || content["role"])) el.setAttribute(attribute, String(content[name]));
     if (content["press"] || content["drag"]) { el.tabIndex = 0; el.dataset["press"] = JSON.stringify(content["press"] ?? content["drag"]); }
     return el;
   }
 
-  /**
-   * Rounds the shares of the room down to the grid, from the outside to the inside. It is called after the pieces are in the document and after
-   * every change of their room, and when a font has come: a text measured with another font has another width.
-   */
-  settle(root: HTMLElement) {
-    const unit = this.tokens.unit, texts = [...root.querySelectorAll<HTMLElement>("[data-piece=text]")], all = [...root.querySelectorAll<HTMLElement>("[data-share]")];
-    // A text takes the next step of the grid over its own width, and gives room back when its line has less.
-    for (const el of texts) { el.style.removeProperty("height"); el.style.width = "max-content"; el.style.maxWidth = "none"; }
-    const wide = texts.map((el) => el.getBoundingClientRect().width);
-    texts.forEach((el, i) => { el.style.removeProperty("max-width"); el.style.width = `${Math.ceil((wide[i] ?? 0) / unit - 0.001) * unit}px`; });
-    for (const el of all) for (const word of ["flex", "width", "height", "grid-template-columns", "column-gap", "row-gap", "justify-content"]) el.style.removeProperty(word);
-    const upright = (el: HTMLElement) => el.dataset["share"] === "height" || el.dataset["share"] === "rowGap";
-    this.settleShares(all.filter((el) => !upright(el)), unit);
-    // Widths are settled, so the lines are: a browser loses a part of a point when it halves the room of a line, and a text is as high as its lines.
-    for (const [el, height] of texts.map((el) => [el, el.getBoundingClientRect().height] as const)) { const on = Math.round(height / unit) * unit; if (on !== height) el.style.height = `${on}px`; }
-    this.settleShares(all.filter(upright), unit);
-  }
-
-  private settleShares(shares: readonly HTMLElement[], unit: number) {
-    for (const el of shares) {
-      if (el.dataset["share"] === "columns") {
-        const columns = getComputedStyle(el).gridTemplateColumns.split(" "), width = Number.parseFloat(columns[0] ?? "");
-        if (Number.isFinite(width)) el.style.gridTemplateColumns = `repeat(${columns.length},${down(width, unit)}px)`;
-        continue;
-      }
-      if (el.dataset["share"] === "columnGap" || el.dataset["share"] === "rowGap") {
-        const row = el.dataset["share"] === "columnGap", [a, b] = [...el.children].map((child) => child.getBoundingClientRect()); if (!a || !b) continue;
-        const gap = row ? b.left - a.right : b.top - a.bottom, on = down(gap, unit); if (Math.abs(gap - on) > 0.001) { el.style[el.dataset["share"]] = `${on}px`; el.style.justifyContent = "flex-start"; }
-        continue;
-      }
-      const side = el.dataset["share"] === "height" ? "height" : "width", room = el.getBoundingClientRect()[side], on = down(room, unit);
-      if (Math.abs(room - on) > 0.001) { el.style.flex = `0 0 ${on}px`; el.style[side] = `${on}px`; }
-    }
-  }
-
   private element(piece: Piece, content: Read): HTMLElement {
     const make = (tag: string) => this.document.createElement(tag);
     switch (piece.piece) {
-      case "text": { const el = make("div"); if (Array.isArray(content["runs"])) for (const run of content["runs"] as readonly Read[]) { const part = make("span"); part.textContent = String(run["text"] ?? ""); part.style.lineHeight = "0"; part.className = this.className({ piece: "text", css: { ...(run["strong"] ? { fontWeight: "strong" } : {}), ...(run["code"] ? { fontFamily: "mono", background: "sunken" } : {}), ...(run["url"] ? { color: "accent" } : {}) } }, "row"); el.append(part); } else el.textContent = String(content["text"] ?? ""); return el; }
+      case "text": { const el = make("div"); if (Array.isArray(content["runs"])) for (const run of content["runs"] as readonly Read[]) { const part = make("span"); part.textContent = String(run["text"] ?? ""); part.style.lineHeight = "0"; part.className = this.className({ piece: "text", css: { ...(run["strong"] ? { fontWeight: "strong" } : {}), ...(run["code"] ? { fontFamily: "mono", background: "sunken" } : {}), ...(run["url"] ? { color: "accent" } : {}) } }); el.append(part); } else el.textContent = String(content["text"] ?? ""); return el; }
       case "icon": {
         const el = make("div"), name = String(content["icon"] ?? ""), icon = this.host.icon(name); if (!icon) throw new Error(`the application has no icon ${name}`);
         const svg = this.document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", icon.box); svg.setAttribute("width", "100%"); svg.setAttribute("height", "100%"); svg.style.display = "block"; svg.innerHTML = icon.svg; el.append(svg); return el;
@@ -99,8 +59,8 @@ export class Drawer {
 
   private rule(text: string) { this.sheet.insertRule(text, this.sheet.cssRules.length); }
 
-  private className(piece: Piece, direction: "row" | "column") {
-    const key = JSON.stringify([piece.piece, piece.css, piece.states, direction]); let name = this.classes.get(key);
+  private className(piece: Piece) {
+    const key = JSON.stringify([piece.piece, piece.css, piece.states]); let name = this.classes.get(key);
     if (!name) {
       name = `${this.prefix}${this.classes.size.toString(36)}`; this.classes.set(key, name); const base = `.ui .${name}`;
       for (const [suffix, css] of [["", piece.css], [":hover", piece.states?.hover], [":focus-within", piece.states?.focus]] as const) if (css) this.rules(base, suffix, css, piece, suffix === "");
@@ -151,9 +111,4 @@ export class Drawer {
     return v === "none" ? "transparent" : v === "onHue" ? this.tokens.onHue : `var(--ui-${String(v)})`;
   }
 }
-/**
- * The multiple of the unit at or under n. A page that is shown larger or smaller has every length rounded to a part of a point, and a long box sums
- * these errors up: what is missing by such an error is not missing.
- */
-const down = (n: number, unit: number) => Math.floor((n + (Number.isInteger(globalThis.devicePixelRatio ?? 1) ? 0.01 : 0.1 + n * 0.0005)) / unit) * unit;
 const kebab = (word: string) => word.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);

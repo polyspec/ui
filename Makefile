@@ -22,7 +22,7 @@ test-ts: ## The web package: components to pieces
 	node tests/pieces/make.mjs --check
 pieces: ## Write the cases of the pieces again after a change of the components
 	node tests/pieces/make.mjs
-test-gallery: test-ts ## Every component in Chrome, with every box on the grid and no word cut without a reason
+test-gallery: test-ts ## Every component in Chrome, with every height on the grid and every middle in the middle
 	node examples/gallery/check.mjs
 test: test-contract test-gallery test-go test-rust
 test-go:

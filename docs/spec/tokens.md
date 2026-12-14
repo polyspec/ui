@@ -4,17 +4,14 @@
 
 `contracts/ui/tokens.json` holds every value that a look may use. A look that uses another value is an error.
 
-- **Grid.** Widths, heights and places are multiples of `unit`, 2 points. A line is 1 point. It is drawn over its box and takes no room, so it moves
-  nothing.
-- **Middle.** The middle is the exact middle, and nothing is moved away from it. Every size is a multiple of 2, so the middle is at a whole point. It may
-  be between two steps of the grid: the grid holds for sizes, padding and gaps.
+- **Grid.** The sizes, the padding and the gaps that a look states are multiples of `unit`, 2 points. A line is 1 point. It is drawn over its box and
+  takes no room, so it moves nothing. A width that follows from words or from the room is the one that CSS gives, and nobody rounds it.
+- **Middle.** The middle is the exact middle, as CSS gives it, and nothing is moved away from it.
 - **Letters.** A text is a box as high as its lines, and `align-items: center` puts that box in the middle. Where the letters are in their line is
   up to the font, as in CSS. Nothing is calculated about it.
-- **Shares.** When boxes share the room of a row, a column or a grid, each share is rounded down to the grid, and what is left stays at the end. The
-  room between boxes that are spread to both ends is such a share.
 - **Space.** Padding and gap are one family and take their values from `space`. There is no margin: a component does not push its neighbours. The
   component that holds others gives the room between them.
-- **Text.** A step of `text` is a size together with the height of its line. A text of one line takes a width on the grid: its measured width, rounded up.
+- **Text.** A step of `text` is a size together with the height of its line.
 - **Size.** `control` holds the heights of what a person presses or writes in, `icon` the sizes of icons, `corner` the corners.
 - **Color.** A color has a meaning, not a place: `page`, `panel`, `sunken` and `raised` are grounds, `line` and `edge` are lines, `text`, `soft` and
   `muted` are texts. `part` holds how much of a color a tint shows. A theme gives `light` and `dark` for every color; the values in the contract are the
