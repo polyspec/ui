@@ -14,14 +14,18 @@ const run = (width, hash, ...more) => new Promise((done, fail) => {
   let out = ""; child.stdout.on("data", (data) => { out += data; }); child.on("error", fail); child.on("close", (code) => { rmSync(profile, { recursive: true, force: true }); if (code) fail(new Error(`Chrome ended with ${code}`)); else done(out); });
 });
 const read = (text) => JSON.parse(text.replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"));
-// The middle of the ink of H and of a syllable block is the middle of its piece, to half a point. In a large text the shape of a letter counts more: the
-// two letters themselves stand up to 4 parts of 100 of their size beside each other.
-const SCALE = 4, limit = (size) => Math.max(0.5, size * 0.04);
+// A capital letter, a small letter and a syllable block have their middles at three heights, more than a point apart. The mean of the three is in the
+// middle of the line to half a point.
+const SCALE = 4, LIMIT = 0.505;
 async function letters() {
   const found = /data-report="([^"]*)"/.exec(await run(1280, "letters.html", "--dump-dom")); if (!found) throw new Error("the letters were not drawn");
   const folder = mkdtempSync(join(tmpdir(), "letters-")), file = join(folder, "letters.png"); await run(1280, "letters.html", `--force-device-scale-factor=${SCALE}`, `--screenshot=${file}`); const picture = pixels(readFileSync(file)); rmSync(folder, { recursive: true, force: true });
   const places = read(found[1]), off = []; let worst = 0;
-  for (const place of places) { const rows = ink(picture, SCALE, place); if (!rows) { off.push(`${place.words} has no ink: ${place.style}`); continue; } const beside = (rows[0] + rows[1] - place.height) / 2; worst = Math.max(worst, Math.abs(beside)); if (Math.abs(beside) > limit(place.size)) off.push(`${place.words} ${beside.toFixed(2)}: ${place.style}`); }
+  const styles = new Map();
+  for (const place of places) { const rows = ink(picture, SCALE, place); if (!rows) { off.push(`${place.words} has no ink: ${place.style}`); continue; } const key = `${place.style} ${place.part}`; styles.set(key, { ...styles.get(key), [place.words]: (rows[0] + rows[1] - place.height) / 2 }); }
+  const sums = { H: 0, x: 0, 한: 0 };
+  for (const [style, shapes] of styles) { const mean = (shapes.H + shapes.x + shapes.한) / 3; for (const name in sums) sums[name] += shapes[name] / styles.size; worst = Math.max(worst, Math.abs(mean)); if (!(Math.abs(mean) <= LIMIT)) off.push(`${mean.toFixed(2)} (H ${shapes.H}, x ${shapes.x}, 한 ${shapes.한}): ${style}`); }
+  console.log(`letters, mean of all styles: ${Object.entries(sums).map(([name, n]) => `${name} ${n.toFixed(2)}`).join(", ")}`);
   console.log(`letters: ${places.length} drawn, ${off.length} beside the middle, the farthest ${worst.toFixed(2)} points`); for (const line of off.slice(0, 60)) console.log(`  ${line}`); if (off.length) process.exitCode = 1;
 }
 try {
