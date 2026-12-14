@@ -1,0 +1,22 @@
+// Opens the gallery in Chrome, measures every box and fails while one is beside the grid: node examples/gallery/check.mjs [folder for pictures]
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { extname, join, normalize } from "node:path";
+const ROOT = new URL("../../", import.meta.url).pathname, TYPES = { ".html": "text/html", ".json": "application/json", ".mjs": "text/javascript", ".js": "text/javascript" };
+const server = createServer((request, response) => { const path = normalize(new URL(request.url, "http://x").pathname); let body; try { body = readFileSync(join(ROOT, path)); } catch (error) { if (error.code !== "ENOENT" && error.code !== "EISDIR") throw error; response.writeHead(404).end(); return; } response.writeHead(200, { "content-type": TYPES[extname(path)] ?? "text/plain" }).end(body); });
+await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", url = `http://127.0.0.1:${server.address().port}/examples/gallery/index.html`;
+const run = (width, hash, ...more) => new Promise((done, fail) => {
+  const profile = mkdtempSync(join(tmpdir(), "gallery-")); const child = spawn(chrome, ["--headless=new", `--user-data-dir=${profile}`, "--hide-scrollbars", "--virtual-time-budget=4000", `--window-size=${width},3600`, ...more, url + hash], { stdio: ["ignore", "pipe", "ignore"], timeout: 60000 });
+  let out = ""; child.stdout.on("data", (data) => { out += data; }); child.on("error", fail); child.on("close", (code) => { rmSync(profile, { recursive: true, force: true }); if (code) fail(new Error(`Chrome ended with ${code}`)); else done(out); });
+});
+try {
+  for (const width of [1280, 900, 601]) {
+    const dom = await run(width, "", "--dump-dom"), found = /data-report="([^"]*)"/.exec(dom); if (!found) throw new Error("the gallery did not finish; open it in a browser to see its error");
+    const { count, off } = JSON.parse(found[1].replaceAll("&quot;", '"').replaceAll("&amp;", "&").replaceAll("&lt;", "<").replaceAll("&gt;", ">"));
+    console.log(`${width} points: ${count} boxes, ${off.length} beside the grid`); for (const line of off.slice(0, 40)) console.log(`  ${line}`); if (off.length) process.exitCode = 1;
+  }
+  if (process.argv[2]) for (const mode of ["dark", "light"]) await run(1280, `#${mode}`, `--screenshot=${join(process.argv[2], `${mode}.png`)}`);
+} finally { server.close(); }

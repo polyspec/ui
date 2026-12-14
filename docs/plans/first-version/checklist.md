@@ -6,7 +6,7 @@
 | T1.2 | The grid, the space scale, the text steps, the corners, the control sizes and the colors of a theme are one contract with a check. | `docs/spec/tokens.md`, `contracts/ui/tokens.json`, `tests/contract` | `make test-contract` | [o] |
 | T1.3 | The general components are data: trees of seven pieces with CSS names. A value outside the tokens, an unknown word or a margin is an error. | `docs/spec/components.md`, `contracts/ui/components.json`, `tests/contract` | `make test-contract` | [o] |
 | T1.4 | The web package turns a component and its properties into pieces and draws the pieces with one function. | `packages/ts` | `make test-ts` | [o] |
-| T1.5 | A page shows every component in every state, and Chrome measures that every box is on the grid. | `examples/gallery` | `make test-gallery` | [ ] |
+| T1.5 | A page shows every component in every state, and Chrome measures that every box is on the grid. | `examples/gallery` | `make test-gallery` | [o] |
 | T1.6 | Go turns components into the same pieces as the web, for all cases. | `packages/go` | `make test-go` | [ ] |
 | T1.7 | Rust turns components into the same pieces as the web, for all cases. | `packages/rust` | `make test-rust` | [ ] |
 | T1.8 | One measurement gives the width and the lines of a text in all languages. The size and the speed of each way are measured first. | `docs/spec/text.md`, `packages/` | `make test-text` | [ ] |

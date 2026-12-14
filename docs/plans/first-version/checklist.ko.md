@@ -6,7 +6,7 @@
 | T1.2 | 격자, 간격, 글자 단계, 모서리, 조작 부품의 크기, 테마의 색이 계약 하나에 있고 검사가 있다. | `docs/spec/tokens.md`, `contracts/ui/tokens.json`, `tests/contract` | `make test-contract` | [o] |
 | T1.3 | 범용 부품은 데이터다. CSS 이름을 쓰는 조각 일곱 가지의 나무다. 토큰 밖의 값, 모르는 낱말, margin은 오류다. | `docs/spec/components.md`, `contracts/ui/components.json`, `tests/contract` | `make test-contract` | [o] |
 | T1.4 | 웹 패키지가 부품과 속성을 조각으로 바꾸고, 함수 하나로 조각을 그린다. | `packages/ts` | `make test-ts` | [o] |
-| T1.5 | 페이지가 모든 부품을 모든 상태로 보이고, 모든 상자가 격자 위에 있음을 Chrome으로 잰다. | `examples/gallery` | `make test-gallery` | [ ] |
+| T1.5 | 페이지가 모든 부품을 모든 상태로 보이고, 모든 상자가 격자 위에 있음을 Chrome으로 잰다. | `examples/gallery` | `make test-gallery` | [o] |
 | T1.6 | Go가 모든 사례에서 부품을 웹과 같은 조각으로 바꾼다. | `packages/go` | `make test-go` | [ ] |
 | T1.7 | Rust가 모든 사례에서 부품을 웹과 같은 조각으로 바꾼다. | `packages/rust` | `make test-rust` | [ ] |
 | T1.8 | 한 가지 측정이 모든 언어에서 글자의 폭과 줄을 준다. 방법마다 크기와 속도를 먼저 잰다. | `docs/spec/text.md`, `packages/` | `make test-text` | [ ] |
