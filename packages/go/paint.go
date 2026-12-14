@@ -127,7 +127,7 @@ func (x *Expander) Paint(p *Piece, n *layout.Node, view *View, canvas Canvas) er
 	if err != nil {
 		return err
 	}
-	err = d.layer(func() error { return d.paint(p, n, 0, 0, text, func(draw func()) { draw() }) })
+	err = d.layer(func() error { return d.paint(p, n, 0, 0, text, nil, func(draw func()) { draw() }) })
 	return err
 }
 
@@ -170,8 +170,8 @@ func (d *painter) color(v any) (Color, error) {
 	return Color{}, fmt.Errorf("there is no color %s", Canonical(v))
 }
 
-// paint draws one piece. Clipped draws within all that clips the piece, for what is drawn later.
-func (d *painter) paint(p *Piece, n *layout.Node, x, y float64, color Color, clipped func(draw func())) (err error) {
+// paint draws one piece, with the line that divides it from the piece before it. Clipped draws within all that clips the piece, for what is drawn later.
+func (d *painter) paint(p *Piece, n *layout.Node, x, y float64, color Color, divide any, clipped func(draw func())) (err error) {
 	css, c := d.view.look(p), d.canvas
 	if name, ok := css["theme"].(string); ok && name != "" {
 		theme, known := d.view.Themes[name]
@@ -190,7 +190,7 @@ func (d *painter) paint(p *Piece, n *layout.Node, x, y float64, color Color, cli
 		delete(plain.CSS, "opacity")
 		plain.Hover, plain.Focus, plain.Children = nil, nil, p.Children
 		c.Fade(part, func() {
-			err = d.layer(func() error { return d.paint(&plain, n, x, y, color, func(draw func()) { draw() }) })
+			err = d.layer(func() error { return d.paint(&plain, n, x, y, color, divide, func(draw func()) { draw() }) })
 		})
 		return err
 	}
@@ -236,18 +236,16 @@ func (d *painter) paint(p *Piece, n *layout.Node, x, y float64, color Color, cli
 		source, _ := p.Content["view"].(string)
 		c.View(box, source)
 	}
-	if len(p.Children) > 0 {
-		children := func() { err = d.children(p, n, css, box, color, clipped) }
-		if v, ok := css["overflow"].(string); ok && v != "visible" {
-			outer := clipped
-			clipped = func(draw func()) { outer(func() { c.Clip(box, draw) }) }
-			c.Clip(box, children)
-		} else {
-			children()
-		}
-		if err != nil {
-			return err
-		}
+	inside := func() { err = d.inside(p, n, css, box, color, divide, clipped) }
+	if v, ok := css["overflow"].(string); ok && v != "visible" {
+		outer := clipped
+		clipped = func(draw func()) { outer(func() { c.Clip(box, draw) }) }
+		c.Clip(box, inside)
+	} else {
+		inside()
+	}
+	if err != nil {
+		return err
 	}
 	if list, ok := css["borderWidth"].([]any); ok {
 		var widths [4]float64
@@ -273,7 +271,24 @@ func (d *painter) paint(p *Piece, n *layout.Node, x, y float64, color Color, cli
 	return nil
 }
 
-func (d *painter) children(p *Piece, n *layout.Node, css map[string]any, box Box, color Color, clipped func(draw func())) error {
+// A division is the color of the lines between the children, and whether they lie between rows.
+type division struct {
+	color  any
+	across bool
+}
+
+func (d *painter) inside(p *Piece, n *layout.Node, css map[string]any, box Box, color Color, divide any, clipped func(draw func())) error {
+	if line, ok := divide.(division); ok {
+		c, err := d.color(line.color)
+		if err != nil {
+			return err
+		}
+		if line.across {
+			d.canvas.Fill(Box{X: box.X, Y: box.Y, W: box.W, H: 1}, c)
+		} else {
+			d.canvas.Fill(Box{X: box.X, Y: box.Y, W: 1, H: box.H}, c)
+		}
+	}
 	x, y := box.X, box.Y
 	if d.view.Scroll != nil {
 		dx, dy := d.view.Scroll(p)
@@ -287,25 +302,18 @@ func (d *painter) children(p *Piece, n *layout.Node, css map[string]any, box Box
 				inner := *d
 				inner.colors = colors
 				clipped(func() {
-					err = inner.layer(func() error { return inner.paint(child, at, x, y, color, func(draw func()) { draw() }) })
+					err = inner.layer(func() error { return inner.paint(child, at, x, y, color, nil, func(draw func()) { draw() }) })
 				})
 				return err
 			})
 			continue
 		}
-		if err := d.paint(child, at, x, y, color, clipped); err != nil {
-			return err
-		}
+		var line any
 		if v := css["divide"]; v != nil && i > 0 {
-			line, err := d.color(v)
-			if err != nil {
-				return err
-			}
-			between := Box{X: x + at.X, Y: y + at.Y, W: at.Width, H: 1}
-			if css["flexDirection"] != "column" {
-				between.W, between.H = 1, at.Height
-			}
-			d.canvas.Fill(between, line)
+			line = division{v, css["flexDirection"] != "row"}
+		}
+		if err := d.paint(child, at, x, y, color, line, clipped); err != nil {
+			return err
 		}
 	}
 	return nil

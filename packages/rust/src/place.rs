@@ -1,14 +1,15 @@
 use std::rc::Rc;
 
 use crate::canonical::number;
-use crate::core::{Error, fail};
-use crate::expand::{Expander, Piece};
+use crate::core::Error;
+use crate::expand::{Expander, Piece, wrong};
 use crate::layout::{Length, Node, Style, Unit, X, Y};
+use crate::paint::Words;
 use crate::value::Value;
 
-/// Measure gives the size of the content of a text or a view for a width, and its first baseline. The width is infinite when the content may
+/// Measure gives the size of a text for a width, and its first baseline. The width is infinite when the text may
 /// take all that it wants, and 0 when it must be as narrow as it can. The engine that draws the words measures them.
-pub type Measure = Rc<dyn Fn(&Piece, f64) -> (f64, f64, f64)>;
+pub type Measure = Rc<dyn Fn(&Words, f64) -> (f64, f64, f64)>;
 
 /// The words of a look that move nothing.
 const PAINTED: [&str; 20] = [
@@ -46,13 +47,9 @@ fn set(style: &mut Style, word: &str, v: &Value) -> Result<(), Error> {
         Value::Text(s) => s.to_string(),
         Value::Number(n) if word == "flex-grow" || word == "flex-shrink" => number(*n),
         Value::Number(n) => format!("{}px", number(*n)),
-        _ => return Err(wrong(format!("{word}: {v} is no value of CSS"))),
+        _ => return wrong(format!("{word}: {v} is no value of CSS")),
     };
-    style.set(word, &text).map_err(wrong)
-}
-
-fn wrong(message: String) -> Error {
-    fail("UNKNOWN_LOOK", message)
+    style.set(word, &text).or_else(wrong)
 }
 
 fn kebab(word: &str) -> String {
@@ -70,16 +67,16 @@ impl Expander {
     pub fn place(&self, p: &Rc<Piece>, measure: &Measure) -> Result<Node, Error> {
         let mut s = Style::default();
         s.position = "relative".into();
-        let line = p.css.get("textStyle").and_then(Value::as_text).map_or(0.0, |step| self.line(step));
+        let line = p.css.get("textStyle").and_then(Value::as_text).map_or(0.0, |step| self.step(step)[1]);
         let mut content: Option<crate::layout::Measure> = None;
-        let own = || -> Option<crate::layout::Measure> {
-            let (p, measure) = (p.clone(), measure.clone());
-            Some(Rc::new(move |width| measure(&p, width)))
-        };
         match &*p.kind {
             "box" => s.display = "flex".into(),
             "text" => {
-                content = own();
+                let (words, measure) = (self.words(p, &p.css), measure.clone());
+                content = Some(Rc::new(move |width| {
+                    let (w, h, baseline) = measure(&words, width);
+                    ((w * 64.0).ceil() / 64.0, h, baseline) // the step of a length in browsers; a box that is narrower than its words would cut them
+                }));
                 (s.min[Y], s.max[X]) = (px(line), Length { unit: Unit::Percent, value: 1.0 });
             }
             "field" => {
@@ -87,7 +84,6 @@ impl Expander {
                 s.size = [px(40.0), px(line * rows.max(1.0))];
             }
             "icon" => s.shrink = 0.0,
-            "view" => content = own(),
             _ => {}
         }
         for (word, v) in &p.css {
@@ -114,7 +110,7 @@ impl Expander {
                 }
                 "gridTemplateColumns" => {
                     let least = v.get("repeat").as_number().unwrap_or(0.0);
-                    s.set("grid-template-columns", &format!("repeat(auto-fill,minmax({}px,1fr))", number(least))).map_err(wrong)?;
+                    s.set("grid-template-columns", &format!("repeat(auto-fill,minmax({}px,1fr))", number(least))).or_else(wrong)?;
                 }
                 "width" if !v.get("share").is_null() => {
                     s.size[X] = Length { unit: Unit::Percent, value: v.get("share").as_number().unwrap_or(0.0) };

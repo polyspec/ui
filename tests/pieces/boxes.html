@@ -1,17 +1,55 @@
 <!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../../contracts/layout/base.css">
-<style>.view{display:flex;flex-direction:column;align-items:stretch;position:relative;font-synthesis:none}</style>
+<style>.view,.view div{background:none}.view{display:flex;flex-direction:column;align-items:stretch;position:relative;font-synthesis:none}</style>
 <body></body>
 <script type="module">
 addEventListener("unhandledrejection", (e) => { document.documentElement.dataset.wrong = String(e.reason?.stack ?? e.reason); }); addEventListener("error", (e) => { document.documentElement.dataset.wrong = String(e.error?.stack ?? e.message); });
 </script><script type="module">
 import { Drawer, Expander } from "../../packages/ts/dist/index.js";
 const read = async (name) => (await fetch(name)).json(), components = await read("../../contracts/ui/components.json"), tokens = await read("../../contracts/ui/tokens.json");
-const x = new Expander(components, tokens), drawer = new Drawer(document, tokens, { icon: () => ({ box: "0 0 16 16", svg: "" }), themes: Object.fromEntries([...await read("themes.tmp.json")].map((name) => [name, {}])) }, { sans: "ahem", mono: "ahem" });
+const x = new Expander(components, tokens), themes = await read("themes.json"), drawer = new Drawer(document, tokens, { icon: () => ({ box: "0 0 16 16", svg: "" }), themes }, { sans: "ahem", mono: "ahem, monospace" });
 await document.fonts.load("10px ahem", "X");
-const boxes = [];
-for (const { element, width, height } of await read("boxes.tmp.json")) {
-  const view = document.createElement("div"); view.className = "ui view"; view.style.width = `${width}px`; view.style.height = `${height}px`; view.append(drawer.draw(x.expand(element))); document.body.append(view);
-  const at = view.getBoundingClientRect(); boxes.push([...view.querySelectorAll("[data-piece]")].map((el) => { const r = el.getBoundingClientRect(); return [r.left - at.left, r.top - at.top, r.width, r.height].map((n) => Math.round(n * 100) / 100); })); view.remove();
+const sheet = document.querySelector("style[data-ui]").sheet; let known = 0; // A state is an attribute here, for every rule of the kit.
+const states = () => { for (; known < sheet.cssRules.length; known++) { const text = sheet.cssRules[known].cssText, own = text.replaceAll(":hover", "[data-hover]").replaceAll(":focus-within", "[data-focus]"); if (own !== text) { sheet.deleteRule(known); sheet.insertRule(own, known); } } };
+const round = (n) => Math.round(n * 100) / 100, look = (el, part) => getComputedStyle(el, part);
+const color = (text) => { const mixed = text.startsWith("color(srgb"), [r, g, b, a = 1] = text.match(/-?[\d.]+(e-?\d+)?/g).map(Number); return [...[r, g, b].map((n) => Math.round(mixed ? n * 255 : n)), round(a)]; };
+/** What Chrome draws for a piece, from the bottom to the top, by the order of CSS: a layer draws what has no z-index first, and then what has one. */
+function drawn(root) {
+  const pieces = [root, ...root.querySelectorAll("[data-piece]")], index = new Map(pieces.map((el, i) => [el, i])), out = [];
+  const visible = (c) => c[3] > 0, size = (el) => { const { width, height } = el.getBoundingClientRect(); return Math.min(width, height) / 2; };
+  const layer = (el) => { const over = []; paint(el, [], over, true); for (const one of over) { for (const clip of one.clips) out.push(clip); layer(one.el, []); for (const _ of one.clips) out.push(["end"]); } };
+  const words = (el, kind, i) => {
+    const s = look(el), run = (text, from, ground = [0, 0, 0, 0]) => [text, Number(from.fontWeight), from.fontFamily.includes("monospace"), color(from.color), visible(ground) ? ground : [0, 0, 0, 0]];
+    let runs; if (kind === "field") { const empty = el.value === "" && el.placeholder !== "", shown = empty ? el.placeholder : el.type === "password" ? "•".repeat([...el.value].length) : el.value; runs = [run(shown, s)]; if (empty) runs[0][3] = color(look(el, "::placeholder").color); }
+    else runs = el.children.length ? [...el.children].map((part) => run(part.textContent, look(part), color(look(part).backgroundColor))) : [run(el.textContent, s)];
+    out.push([kind, i, parseFloat(s.fontSize), parseFloat(s.lineHeight), s.textAlign, ...(kind === "text" ? [s.whiteSpace, s.textOverflow === "ellipsis", s.textDecorationLine.includes("line-through"), s.userSelect === "text"] : []), runs]);
+  };
+  const paint = (el, clips, over, top) => {
+    const s = look(el), i = index.get(el), kind = el.dataset.piece, radius = round(Math.min(parseFloat(s.borderTopLeftRadius), size(el))), fade = s.opacity !== "1";
+    if (!top && s.zIndex !== "auto") { over.push({ el, clips }); return; }
+    if (fade) out.push(["fade", Number(s.opacity)]);
+    const own = fade ? [] : over, within = fade ? [] : clips;
+    if (s.boxShadow !== "none") out.push(["shadow", i, radius, s.boxShadow]);
+    const ground = color(s.backgroundColor); if (visible(ground)) out.push(["fill", i, radius, ground]);
+    if (kind === "text" || kind === "field") words(el, kind, i);
+    if (kind === "icon") out.push(["icon", i, color(s.color), s.animationName !== "none"]);
+    if (kind === "image") out.push(["image", i, el.firstChild.getAttribute("src")]);
+    if (kind === "view") out.push(["view", i]);
+    const cut = s.overflowX !== "visible" && s.overflowX !== "clip" && kind !== "field", clip = ["clip", i, radius]; if (cut) out.push(clip);
+    const line = look(el, "::before"); if (line.content !== "none" && kind !== "field") out.push(["line", i, round(parseFloat(line.width)), round(parseFloat(line.height)), color(line.backgroundColor)]);
+    for (const child of el.children) if (child.dataset.piece) paint(child, cut ? [...within, clip] : within, own, false);
+    if (cut) out.push(["end"]);
+    const edge = look(el, "::after"), widths = ["Top", "Right", "Bottom", "Left"].map((side) => parseFloat(edge[`border${side}Width`])); if (edge.content !== "none" && widths.some((w) => w > 0)) out.push(["border", i, radius, widths, color(edge.borderTopColor), edge.borderTopStyle === "dashed"]);
+    if (s.outlineStyle !== "none" && s.outlineWidth !== "0px") out.push(["outline", i, radius, parseFloat(s.outlineWidth), parseFloat(s.outlineOffset), color(s.outlineColor)]);
+    if (fade) { for (const one of own) { for (const c of one.clips) out.push(c); layer(one.el); for (const _ of one.clips) out.push(["end"]); } out.push(["end"]); }
+  };
+  layer(root); return out;
 }
-document.documentElement.dataset.report = JSON.stringify(boxes);
+const boxes = [], marks = [];
+for (const { element, width, height, dark, hover, focus } of await read("boxes.tmp.json")) {
+  const view = document.createElement("div"); view.className = "ui view"; view.style.width = `${width}px`; view.style.height = `${height}px`; if (dark) view.dataset.mode = "dark"; view.append(drawer.draw(x.expand(element))); document.body.append(view); states();
+  const at = view.getBoundingClientRect(), pieces = [...view.querySelectorAll("[data-piece]")]; boxes.push(pieces.map((el) => { const r = el.getBoundingClientRect(); return [r.left - at.left, r.top - at.top, r.width, r.height].map(round); }));
+  for (const [name, part] of [["hover", hover], ["focus", focus]]) for (let el = pieces[Math.floor(part * pieces.length)]; el && el !== view; el = el.parentElement) el.dataset[name] = "";
+  marks.push(drawn(view.firstChild)); view.remove();
+}
+document.documentElement.dataset.report = JSON.stringify({ boxes, marks });
 </script>

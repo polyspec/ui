@@ -2,6 +2,7 @@ package a2ui
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"strings"
@@ -51,8 +52,106 @@ func show(p *Piece, n *layout.Node, want [][4]float64, at *int, x, y float64, in
 	}
 }
 
+// above is true for the piece at a part of the list of all pieces, and for all that hold it.
+func above(root *Piece, part float64) func(*Piece) bool {
+	var all []*Piece
+	holder := map[*Piece]*Piece{}
+	var walk func(p *Piece)
+	walk = func(p *Piece) {
+		all = append(all, p)
+		for _, c := range p.Children {
+			holder[c] = p
+			walk(c)
+		}
+	}
+	walk(root)
+	in := map[*Piece]bool{}
+	for p := all[int(part*float64(len(all)))]; p != nil; p = holder[p] {
+		in[p] = true
+	}
+	return func(p *Piece) bool { return in[p] }
+}
+
+// placed puts the box of a piece in the place of its number.
+func placed(mark []any, boxes [][4]float64) any {
+	if len(mark) < 2 || mark[0] == "fade" {
+		return mark
+	}
+	b := boxes[int(mark[1].(float64))]
+	if mark[0] == "line" {
+		return []any{"fill", []any{b[0], b[1], mark[2], mark[3]}, 0.0, mark[4]}
+	}
+	return append([]any{mark[0], []any{b[0], b[1], b[2], b[3]}}, mark[2:]...)
+}
+
+func alike(a, b any) bool {
+	switch a := a.(type) {
+	case float64:
+		b, ok := b.(float64)
+		return ok && math.Abs(a-b) <= 0.011 // two numbers of two digits
+	case []any:
+		b, ok := b.([]any)
+		if !ok || len(a) != len(b) {
+			return false
+		}
+		for i := range a {
+			if !alike(a[i], b[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	return a == b
+}
+
+// A recorder writes what is drawn as the marks of the cases.
+type recorder struct{ marks []any }
+
+func (r *recorder) add(mark ...any) { r.marks = append(r.marks, mark) }
+func at(b Box) any                  { return []any{b.X, b.Y, b.W, b.H} }
+func shade(c Color) any {
+	return []any{float64(c.R), float64(c.G), float64(c.B), c.A}
+}
+func runs(w *Words) any {
+	out := []any{}
+	for _, r := range w.Runs {
+		out = append(out, []any{r.Text, r.Weight, r.Mono, shade(r.Color), shade(r.Ground)})
+	}
+	return out
+}
+func (r *recorder) Shadow(b Box) {
+	r.add("shadow", at(b), b.Radius, fmt.Sprintf("rgba(%d, %d, %d, %.3f) 0px %vpx %vpx 0px", Shadow.Color.R, Shadow.Color.G, Shadow.Color.B, Shadow.Color.A, Shadow.Y, Shadow.Blur))
+}
+func (r *recorder) Fill(b Box, c Color) { r.add("fill", at(b), b.Radius, shade(c)) }
+func (r *recorder) Border(b Box, w [4]float64, c Color, dashed bool) {
+	r.add("border", at(b), b.Radius, []any{w[0], w[1], w[2], w[3]}, shade(c), dashed)
+}
+func (r *recorder) Outline(b Box, c Color) { r.add("outline", at(b), b.Radius, 2.0, -1.0, shade(c)) }
+func (r *recorder) Text(b Box, w *Words) {
+	r.add("text", at(b), w.Size, w.Line, w.Align, w.Space, w.Ellipsis, w.Struck, w.Selectable, runs(w))
+}
+func (r *recorder) Icon(b Box, name string, c Color, turning bool) {
+	r.add("icon", at(b), shade(c), turning)
+}
+func (r *recorder) Image(b Box, source string) { r.add("image", at(b), source) }
+func (r *recorder) Field(b Box, p *Piece, w *Words) {
+	r.add("field", at(b), w.Size, w.Line, w.Align, runs(w))
+}
+func (r *recorder) View(b Box, source string) { r.add("view", at(b)) }
+func (r *recorder) Clip(b Box, draw func()) {
+	r.add("clip", at(b), b.Radius)
+	draw()
+	r.add("end")
+}
+func (r *recorder) Fade(part float64, draw func()) {
+	r.add("fade", part)
+	draw()
+	r.add("end")
+}
+
 // The boxes of Chrome are rounded to 0.01 px, and the smallest step of a length is 1/64 px.
-func TestPlace(t *testing.T) {
+// The marks are what Chrome draws, in its order.
+func TestPlaceAndPaint(t *testing.T) {
 	x, err := NewExpander(contract(t, "contracts/ui/components.json", nil), contract(t, "contracts/ui/tokens.json", nil))
 	if err != nil {
 		t.Fatal(err)
@@ -61,6 +160,9 @@ func TestPlace(t *testing.T) {
 		Element       map[string]any
 		Width, Height float64
 		Boxes         [][4]float64
+		Marks         []any
+		Dark          bool
+		Hover, Focus  float64
 	}
 	if extra := os.Getenv("CASES"); extra != "" {
 		data, _ := os.ReadFile(extra)
@@ -73,7 +175,12 @@ func TestPlace(t *testing.T) {
 	if len(cases) < 500 {
 		t.Fatalf("only %d cases", len(cases))
 	}
-	total, wrong := 0, 0
+	themes := map[string]Colors{}
+	accent, text := [2]Color{{0, 0xaa, 0x66, 1}, {0x11, 0xff, 0xbb, 1}}, [2]Color{{0x22, 0x11, 0, 1}, {0xff, 0xee, 0xdd, 1}}
+	for _, name := range []string{"X", "XXXX", "XX\u200bXXXXX\u200bXXX", "XXXXXXXXXXXXXXXXXXXXXXXX", "a", "b"} {
+		themes[name] = Colors{"accent": accent, "text": text}
+	}
+	total, wrong, unlike, marks := 0, 0, 0, 0
 	for i, c := range cases {
 		p, err := x.Expand(c.Element)
 		if err != nil {
@@ -113,6 +220,26 @@ func TestPlace(t *testing.T) {
 		if at != len(c.Boxes) {
 			t.Fatalf("case %d has %d boxes, and Chrome has %d", i, at, len(c.Boxes))
 		}
+		got := &recorder{}
+		if err := x.Paint(p, n, &View{Dark: c.Dark, Themes: themes, Hovered: above(p, c.Hover), Focused: above(p, c.Focus)}, got); err != nil {
+			t.Fatal(err)
+		}
+		marks += len(c.Marks)
+		for k := range max(len(got.marks), len(c.Marks)) {
+			var one, want any
+			if k < len(got.marks) {
+				one = got.marks[k]
+			}
+			if k < len(c.Marks) {
+				want = placed(c.Marks[k].([]any), c.Boxes)
+			}
+			if !alike(one, want) {
+				if unlike++; unlike < 8 {
+					t.Errorf("case %d %s, mark %d\n got %s\nwant %s", i, Canonical(c.Element), k, Canonical(one), Canonical(want))
+				}
+				break
+			}
+		}
 	}
-	t.Logf("%d boxes in %d cases, %d cases differ", total, len(cases), wrong)
+	t.Logf("%d boxes and %d marks in %d cases, %d cases differ in a box and %d in a mark", total, marks, len(cases), wrong, unlike)
 }

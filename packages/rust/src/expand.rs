@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use crate::core::{Error, fail};
 use crate::deep;
+use crate::paint::{Color, Colors};
 use crate::value::{Object, Value};
 
 /// A piece is one of box, text, icon, field, image and view with its values read: what a drawing function gets.
@@ -49,7 +50,7 @@ const CONTENT: [&str; 15] =
     ["text", "runs", "icon", "image", "view", "placeholder", "name", "rows", "secret", "set", "role", "label", "checked", "press", "drag"];
 
 /// wrong is the error of an element or a contract that the kit does not know.
-fn wrong<T>(message: impl Into<String>) -> Result<T, Error> {
+pub(crate) fn wrong<T>(message: impl Into<String>) -> Result<T, Error> {
     Err(fail("UNKNOWN_LOOK", message))
 }
 
@@ -79,9 +80,9 @@ impl Template {
 /// An expander turns the elements of a screen into pieces. It reads only its input, so equal input gives equal pieces.
 pub struct Expander {
     components: std::collections::BTreeMap<Rc<str>, Recipe>,
-    hues: u64,
-    /// The height of a line of every step of text.
-    lines: Object,
+    tokens: Value,
+    colors: Colors,
+    hue: Vec<Color>,
 }
 
 struct Scope<'a> {
@@ -116,7 +117,7 @@ impl Scope<'_> {
 }
 
 /// holds tells whether a value says something.
-fn holds(v: &Value) -> bool {
+pub(crate) fn holds(v: &Value) -> bool {
     match v {
         Value::Null => false,
         Value::Bool(b) => *b,
@@ -126,7 +127,7 @@ fn holds(v: &Value) -> bool {
     }
 }
 
-fn text(v: &Value) -> Rc<str> {
+pub(crate) fn text(v: &Value) -> Rc<str> {
     v.as_text().cloned().unwrap_or_else(|| v.to_string().into())
 }
 
@@ -134,10 +135,16 @@ impl Expander {
     /// new reads the contracts components.json and tokens.json.
     pub fn new(components: &Value, tokens: &Value) -> Result<Expander, Error> {
         let Some(all) = components.as_object() else { return wrong("components: there is no object") };
-        let hues = list(tokens.get("hue")).len() as u64;
-        if hues == 0 {
+        let color = |v: &Value| Color::parse(v.as_text().map_or("", |s| s));
+        let hue = list(tokens.get("hue")).iter().map(color).collect::<Result<Vec<_>, _>>()?;
+        if hue.is_empty() {
             return wrong("tokens: there is no hue");
         }
+        let mut colors = Colors::new();
+        for (name, pair) in &object(tokens.get("color")) {
+            colors.insert(name.clone(), [color(pair.get("light"))?, color(pair.get("dark"))?]);
+        }
+        colors.insert("onHue".into(), [color(tokens.get("onHue"))?; 2]);
         let recipe = |c: &Value| Recipe {
             props: object(c.get("props"))
                 .into_iter()
@@ -145,15 +152,25 @@ impl Expander {
                 .collect(),
             root: Template::new(c.get("root")),
         };
-        Ok(Expander {
-            components: all.iter().map(|(name, c)| (name.clone(), recipe(c))).collect(),
-            hues,
-            lines: object(tokens.get("text")),
-        })
+        Ok(Expander { components: all.iter().map(|(name, c)| (name.clone(), recipe(c))).collect(), tokens: tokens.clone(), colors, hue })
     }
 
-    pub(crate) fn line(&self, step: &str) -> f64 {
-        self.lines.get(step).and_then(|size| list(size).get(1)).and_then(Value::as_number).unwrap_or(0.0)
+    /// step gives the size and the height of a line of a step of text.
+    pub(crate) fn step(&self, name: &str) -> [f64; 2] {
+        let size = list(self.tokens.get("text").get(name));
+        std::array::from_fn(|i| size.get(i).and_then(Value::as_number).unwrap_or(0.0))
+    }
+
+    pub(crate) fn token(&self, family: &str, name: &str) -> f64 {
+        self.tokens.get(family).get(name).as_number().unwrap_or(0.0)
+    }
+
+    pub(crate) fn colors(&self) -> &Colors {
+        &self.colors
+    }
+
+    pub(crate) fn hue(&self, at: usize) -> Color {
+        self.hue[at % self.hue.len()]
     }
 
     /// expand turns one element into a piece: {"component": "Text", "props": {"text": "a"}, "weight": 1}. A property of components holds elements.
@@ -281,7 +298,7 @@ impl Expander {
         if let Some(seed) = o.get("hue") {
             let seed = self.read(seed, s)?;
             let sum: u64 = if seed.is_null() { 0 } else { text(&seed).chars().map(u64::from).sum() };
-            return Ok([("hue", ((sum % self.hues) as f64).into())].into());
+            return Ok([("hue", ((sum % self.hue.len() as u64) as f64).into())].into());
         }
         if let Some(each) = o.get("repeat") {
             return Ok([("repeat", self.read(each, s)?)].into());

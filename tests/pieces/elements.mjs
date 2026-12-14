@@ -12,7 +12,7 @@ export function maker(components, seed, words) {
   const fill = (component, deep) => { const props = {}; for (const [name, p] of Object.entries(components[component].props)) if (next() < 0.5 && (deep > 0 || !p.type.startsWith("child"))) props[name] = value(p, deep); return { component, props }; };
   const element = (deep) => ({ ...fill(deep > 0 ? one(names) : "Text", deep), ...(next() < 0.2 ? { weight: one([0, 1, 2.5]) } : {}) });
   return {
-    element, one,
+    element, one, part: () => Math.round(next() * 999) / 1000,
     /** An element that holds others as deep as asked. */
     big: (deep) => { const props = {}; const component = one(["Row", "Column", "Grid", "List"]); for (const [name, p] of Object.entries(components[component].props)) if (p.type === "children") props[name] = Array.from({ length: 2 + Math.floor(next() * 4) }, () => element(deep)); else if (next() < 0.5) props[name] = value(p, deep); return { component, props }; },
     /** One element for every value of every property of every component. */
