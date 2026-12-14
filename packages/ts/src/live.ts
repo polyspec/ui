@@ -75,7 +75,7 @@ export class Live {
     for (const el of [...this.page.children].slice(1) as HTMLElement[]) {
       const name = this.drawer.piece(el)?.css["anchor"]; if (name === "page") continue;
       el.style.left = el.style.top = "0";
-      const anchor = elements.find((a) => this.drawer.piece(a)?.at === name)?.getBoundingClientRect(), [x, y] = beside(anchor ? [anchor.x - page.x, anchor.y - page.y, anchor.width, anchor.height] : [0, 0, 0, 0], [el.offsetWidth, el.offsetHeight], [page.width, page.height]);
+      const anchor = elements.find((a) => this.drawer.piece(a)?.at === name)?.getBoundingClientRect(), [x, y] = beside(anchor ? [anchor.x - page.x, anchor.y - page.y, anchor.width, anchor.height] : [0, 0, 0, 0], [el.offsetWidth, el.offsetHeight], [page.width, page.height], this.x.tokens.layer);
       el.style.translate = `${x}px ${y}px`;
     }
   }
@@ -131,7 +131,7 @@ export class Live {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-piece]"), p = this.drawer.piece(el); if (e.isComposing || p?.piece === "view") return false;
     if (p && takes(p)) this.mark(true);
     if (key.key === "Enter" && p?.piece === "field") this.write(el as HTMLInputElement);
-    const done = keyed(this.now(), p && takes(p) ? this.drawer.piece(el) : undefined, key); if (done) { this.run(done); return true; }
+    const done = keyed(this.now(), p && takes(p) ? this.drawer.piece(el) : undefined, key, this.x.tokens.move.arrow); if (done) { this.run(done); return true; }
     const page = key.key.startsWith("Page"); return (p?.piece !== "field" || page) && (this.wander(key.key) || page || key.key === " "); // a browser would scroll by itself
   }
 
@@ -139,7 +139,7 @@ export class Live {
   private wander(key: string): boolean {
     const here = this.drawer.piece(document.activeElement) ? document.activeElement as HTMLElement : this.pressed;
     for (let el = here?.closest<HTMLElement>("[data-piece]"); el; el = el.parentElement?.closest<HTMLElement>("[data-piece]")) {
-      const [across, down] = scrolls(this.drawer.piece(el)), [x, y] = steps(key, el.clientHeight), was = el.scrollLeft + el.scrollTop;
+      const [across, down] = scrolls(this.drawer.piece(el)), [x, y] = steps(key, el.clientHeight, this.x.tokens.move.scroll), was = el.scrollLeft + el.scrollTop;
       if (across) el.scrollLeft += x; if (down) el.scrollTop += y; if (el.scrollLeft + el.scrollTop !== was) return true;
     }
     return false;

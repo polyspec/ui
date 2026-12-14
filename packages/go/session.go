@@ -183,7 +183,7 @@ func (s *Session) place() {
 				}
 			})
 			n := s.node.Children[i+1]
-			n.X, n.Y = beside(anchor, n.Width, n.Height, s.width, s.height)
+			n.X, n.Y = beside(anchor, n.Width, n.Height, s.width, s.height, s.x.room.Layer.Gap, s.x.room.Layer.Edge)
 		}
 	}
 }
@@ -431,7 +431,7 @@ func (s *Session) key(key string, shift bool) bool {
 	if p := s.pieces[s.focus]; key == "Enter" && p != nil && p.Kind == "field" {
 		s.commit()
 	}
-	did, known := keyOf(s.page, s.pieces[s.focus], key, shift)
+	did, known := keyOf(s.page, s.pieces[s.focus], key, shift, s.x.room.Move.Arrow)
 	if s.focus != "" {
 		s.seen = true
 	}
@@ -460,7 +460,7 @@ func (s *Session) wander(key string) bool {
 			continue
 		}
 		across, down := scrolls(p)
-		x, y := steps(key, s.nodes[p].Height)
+		x, y := steps(key, s.nodes[p].Height, s.x.room.Move.Scroll)
 		if (x != 0 && across || y != 0 && down) && s.move(name, x, y) {
 			s.place()
 			return true

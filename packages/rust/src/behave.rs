@@ -189,9 +189,6 @@ pub(crate) fn written(p: &Piece, words: &str) -> Option<Act> {
     (to != *part(p, "text")).then(|| Act::Set { at: p.at.clone(), set: part(p, "set").as_text().cloned().unwrap_or_default(), to })
 }
 
-/// How far an arrow moves what is dragged by points.
-const POINTS: f64 = 8.0;
-
 /// drag writes the value of a drag, unless it is the present one.
 fn drag(p: &Piece, to: f64) -> Option<Act> {
     let d = part(p, "drag");
@@ -217,7 +214,7 @@ pub(crate) fn dragged(p: &Piece, x: f64, w: f64, knob: f64, from: [f64; 2], now:
 }
 
 /// keyed is what a key does to a page, or nothing when the key is none of the kit.
-pub(crate) fn keyed(page: &Piece, focus: Option<&Rc<Piece>>, key: &str, shift: bool) -> Option<Keyed> {
+pub(crate) fn keyed(page: &Piece, focus: Option<&Rc<Piece>>, key: &str, shift: bool, arrow: f64) -> Option<Keyed> {
     let all = layers(page);
     let top = *all.last()?;
     let focus = focus.filter(|f| within(top, f));
@@ -259,7 +256,7 @@ pub(crate) fn keyed(page: &Piece, focus: Option<&Rc<Piece>>, key: &str, shift: b
             if by == 0.0 || across != (d.word("axis") == "vertical") {
                 return None;
             }
-            value + by * POINTS
+            value + by * arrow
         } else {
             match key {
                 "Home" => number(d.get("min"), 0.0),
@@ -288,12 +285,10 @@ pub(crate) fn keyed(page: &Piece, focus: Option<&Rc<Piece>>, key: &str, shift: b
 }
 
 /// beside is where a layer stands: under what opened it, over it where only there is room, and within the page. In whole points.
-pub(crate) fn beside(anchor: Place, size: [f64; 2], page: [f64; 2]) -> [f64; 2] {
-    const GAP: f64 = 4.0;
-    const EDGE: f64 = 8.0;
-    let (under, over) = (anchor.y + anchor.h + GAP, anchor.y - GAP - size[1]);
-    let top = if under + size[1] > page[1] - EDGE && over >= EDGE { over } else { under };
-    let keep = |v: f64, i: usize| (v.min(page[i] - EDGE - size[i]).max(EDGE) + 0.5).floor();
+pub(crate) fn beside(anchor: Place, size: [f64; 2], page: [f64; 2], gap: f64, edge: f64) -> [f64; 2] {
+    let (under, over) = (anchor.y + anchor.h + gap, anchor.y - gap - size[1]);
+    let top = if under + size[1] > page[1] - edge && over >= edge { over } else { under };
+    let keep = |v: f64, i: usize| (v.min(page[i] - edge - size[i]).max(edge) + 0.5).floor();
     [keep(anchor.x, 0), keep(top, 1)]
 }
 
@@ -307,15 +302,14 @@ pub(crate) fn reveal(at: f64, size: f64, from: f64, room: f64) -> f64 {
 }
 
 /// steps is how far a key scrolls in x and in y a piece of a height.
-pub(crate) fn steps(key: &str, height: f64) -> [f64; 2] {
-    const STEP: f64 = 40.0;
+pub(crate) fn steps(key: &str, height: f64, step: f64) -> [f64; 2] {
     match key {
-        "ArrowLeft" => [-STEP, 0.0],
-        "ArrowRight" => [STEP, 0.0],
-        "ArrowUp" => [0.0, -STEP],
-        "ArrowDown" => [0.0, STEP],
-        "PageUp" => [0.0, STEP - height],
-        "PageDown" => [0.0, height - STEP],
+        "ArrowLeft" => [-step, 0.0],
+        "ArrowRight" => [step, 0.0],
+        "ArrowUp" => [0.0, -step],
+        "ArrowDown" => [0.0, step],
+        "PageUp" => [0.0, step - height],
+        "PageDown" => [0.0, height - step],
         "Home" => [0.0, -1e9],
         "End" => [0.0, 1e9],
         _ => [0.0, 0.0],

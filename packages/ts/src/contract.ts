@@ -16,6 +16,7 @@ export type Tokens = {
   readonly unit: number; readonly space: readonly number[]; readonly line: number; readonly corner: { readonly [name: string]: number };
   readonly text: { readonly [step: string]: readonly [number, number] }; readonly weight: { readonly [name: string]: number };
   readonly color: { readonly [name: string]: { readonly light: string; readonly dark: string } }; readonly hue: readonly string[]; readonly onHue: string;
+  readonly layer: { readonly gap: number; readonly edge: number }; readonly move: { readonly arrow: number; readonly scroll: number };
 };
 
 /** A component of a screen with the values of its properties. A property of components holds elements. */

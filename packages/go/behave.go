@@ -207,8 +207,6 @@ func written(p *Piece, words string) *Act {
 	return &Act{At: p.At, Set: set, To: to}
 }
 
-const points = 8 // how far an arrow moves what is dragged by points
-
 // dragTo writes the value of a drag, unless it is the present one.
 func dragTo(p *Piece, to float64) *Act {
 	d := valueOf(p, "drag")
@@ -248,7 +246,7 @@ func dragged(p *Piece, x, w, knob float64, from, now [2]float64, value float64) 
 var arrows = map[string]float64{"ArrowRight": 1, "ArrowDown": 1, "ArrowLeft": -1, "ArrowUp": -1}
 
 // keyOf is what a key does to a page, and whether it is a key of the kit at all.
-func keyOf(page, focus *Piece, key string, shift bool) (keyed, bool) {
+func keyOf(page, focus *Piece, key string, shift bool, arrow float64) (keyed, bool) {
 	all := layers(page)
 	if len(all) == 0 {
 		return keyed{}, false
@@ -294,7 +292,7 @@ func keyOf(page, focus *Piece, key string, shift bool) (keyed, bool) {
 			if by == 0 || across != (d["axis"] == "vertical") {
 				return keyed{}, false
 			}
-			to += by * points
+			to += by * arrow
 		case key == "Home":
 			to = numberOr(d["min"], 0)
 		case key == "End":
@@ -328,8 +326,7 @@ func keyOf(page, focus *Piece, key string, shift bool) (keyed, bool) {
 }
 
 // beside is where a layer stands: under what opened it, over it where only there is room, and within the page. In whole points.
-func beside(anchor Box, w, h, width, height float64) (x, y float64) {
-	const gap, edge = 4, 8
+func beside(anchor Box, w, h, width, height, gap, edge float64) (x, y float64) {
 	under, over := anchor.Y+anchor.H+gap, anchor.Y-gap-h
 	if under+h > height-edge && over >= edge {
 		under = over
@@ -380,8 +377,8 @@ func find(v any, here, at string) Element {
 }
 
 // steps is how far a key scrolls in x and in y a piece of a height.
-func steps(key string, height float64) (x, y float64) {
-	const step, all = 40, 1e9
+func steps(key string, height, step float64) (x, y float64) {
+	const all = 1e9
 	switch key {
 	case "ArrowLeft":
 		return -step, 0

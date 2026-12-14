@@ -1,4 +1,4 @@
-import type { Element, Piece, Value } from "./contract.ts";
+import type { Element, Piece, Tokens, Value } from "./contract.ts";
 import { type Expander, tidy } from "./expand.ts";
 
 /** What a person did to an element: a property gets a value, or an action runs. The application does it and shows the screen again. */
@@ -82,8 +82,6 @@ export function written(p: Piece, text: string): Act | undefined {
   return to === p.content?.["text"] ? undefined : { at: p.at, set: p.content?.["set"] as string, to };
 }
 
-const POINTS = 8; // how far an arrow moves what is dragged by points
-
 /** Writes the value of a drag, unless it is the present one. */
 function drag(p: Piece, to: number): Act | undefined {
   const d = read(p, "drag"); if (!d) return undefined;
@@ -101,7 +99,7 @@ export function dragged(p: Piece, box: { readonly x: number; readonly w: number 
 }
 
 /** What a key does to a page, or nothing when the key is none of the kit. */
-export function keyed(page: Piece, focus: Piece | undefined, { key, shift }: Key): Keyed | undefined {
+export function keyed(page: Piece, focus: Piece | undefined, { key, shift }: Key, arrow: number): Keyed | undefined {
   const all = layers(page), top = all[all.length - 1]; if (!top) return undefined;
   if (focus && !within(top, focus)) focus = undefined;
   if (key === "Escape") { const act = leave(top); return all.length > 1 ? { leave: true, ...(act ? { act } : {}) } : undefined; }
@@ -113,7 +111,7 @@ export function keyed(page: Piece, focus: Piece | undefined, { key, shift }: Key
   const d = read(focus, "drag");
   if (d) {
     const value = number(d["value"], 0), axis = d["axis"], across = key === "ArrowLeft" || key === "ArrowRight"; let to: number;
-    if (axis !== undefined) { if (by === undefined || across !== (axis === "vertical")) return undefined; to = value + by * POINTS; }
+    if (axis !== undefined) { if (by === undefined || across !== (axis === "vertical")) return undefined; to = value + by * arrow; }
     else to = by === undefined ? number(end ? d["max"] : d["min"], end ? 100 : 0) : value + (across ? by : -by) * number(d["step"], 1);
     const act = drag(focus, to); return act ? { act } : {};
   }
@@ -123,9 +121,9 @@ export function keyed(page: Piece, focus: Piece | undefined, { key, shift }: Key
 }
 
 /** Where a layer stands: under what opened it, over it where only there is room, and within the page. In whole points. */
-export function beside(anchor: readonly [number, number, number, number], size: readonly [number, number], page: readonly [number, number]): [number, number] {
-  const [x, y, , h] = anchor, GAP = 4, EDGE = 8, under = y + h + GAP, over = y - GAP - size[1];
-  const top = under + size[1] > page[1] - EDGE && over >= EDGE ? over : under, keep = (v: number, own: number, all: number) => Math.round(Math.max(Math.min(v, all - EDGE - own), EDGE));
+export function beside(anchor: readonly [number, number, number, number], size: readonly [number, number], page: readonly [number, number], { gap, edge }: Tokens["layer"]): [number, number] {
+  const [x, y, , h] = anchor, under = y + h + gap, over = y - gap - size[1];
+  const top = under + size[1] > page[1] - edge && over >= edge ? over : under, keep = (v: number, own: number, all: number) => Math.round(Math.max(Math.min(v, all - edge - own), edge));
   return [keep(x, size[0], page[0]), keep(top, size[1], page[1])];
 }
 
@@ -140,11 +138,11 @@ export function reveal(at: number, size: number, from: number, room: number): nu
 }
 
 /** How far a key scrolls in x and in y a piece of a height. */
-export function steps(key: string, height: number): [number, number] {
-  const STEP = 40, ALL = 1e9;
+export function steps(key: string, height: number, step: number): [number, number] {
+  const ALL = 1e9;
   switch (key) {
-    case "ArrowLeft": return [-STEP, 0]; case "ArrowRight": return [STEP, 0]; case "ArrowUp": return [0, -STEP]; case "ArrowDown": return [0, STEP];
-    case "PageUp": return [0, STEP - height]; case "PageDown": return [0, height - STEP]; case "Home": return [0, -ALL]; case "End": return [0, ALL];
+    case "ArrowLeft": return [-step, 0]; case "ArrowRight": return [step, 0]; case "ArrowUp": return [0, -step]; case "ArrowDown": return [0, step];
+    case "PageUp": return [0, step - height]; case "PageDown": return [0, height - step]; case "Home": return [0, -ALL]; case "End": return [0, ALL];
     default: return [0, 0];
   }
 }

@@ -35,10 +35,10 @@ scrolling stay from one screen to the next for every element that keeps its `at`
 | Tab, Shift Tab | goes to the next or the last stop of the layer on top, and around at its ends |
 | Enter, space | presses what has the keys; in a field, Enter runs its action |
 | arrows, Home, End | go among radios, tabs, options and items that stand beside each other, which are one stop; a radio is taken at once |
-| arrows, Home, End | change a slider by a step or to an end; an arrow moves a splitter by 8 points |
+| arrows, Home, End | change a slider by a step or to an end; an arrow moves a splitter by `move.arrow` |
 | up, down | open the options of a select |
 | Escape | leaves the layer on top |
-| arrows, Page Up, Page Down, Home, End | scroll by 40 points, by a page or to an end, when they do nothing else; in a field only Page Up and Page Down do |
+| arrows, Page Up, Page Down, Home, End | scroll by `move.scroll`, by a page or to an end, when they do nothing else; in a field only Page Up and Page Down do |
 
 The stop among pieces beside each other is the one with the keys, else the chosen one, else the first. What has the keys is shown with an outline after a key
 and in a field, not after a press of the pointer.  A key that is none of these belongs to the
@@ -52,6 +52,6 @@ A field writes its property at every change. A field of a number writes when it 
 ## Layers
 
 A dialog, a popover and a tooltip stand over the page wherever they are in the tree, in that order. `anchor` is the `at` of the element beside which one
-stands: 4 points under it, over it where only there is room, and at least 8 points from the edges of the page. A layer that opens takes the keys: its
+stands: `layer.gap` under it, over it where only there is room, and at least `layer.edge` from the edges of the page. These are [tokens](tokens.md). A layer that opens takes the keys: its
 chosen option, else its first field, else its first stop. They go back when it is gone. Escape, or a press beside it, runs its `close`, and that press does
 nothing else.

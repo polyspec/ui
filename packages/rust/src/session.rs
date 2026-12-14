@@ -237,7 +237,7 @@ impl Session {
             let anchor = anchor.map_or(Place { x: 0.0, y: 0.0, w: 0.0, h: 0.0, radius: 0.0 }, |i| self.rect(i));
             let i = self.placed[&Rc::as_ptr(layer)];
             let [_, _, w, h] = self.laid[i].place;
-            let [x, y] = beside(anchor, [w, h], self.size);
+            let [x, y] = beside(anchor, [w, h], self.size, self.x.token("layer", "gap"), self.x.token("layer", "edge"));
             self.laid[i].place = [x, y, w, h];
             if let Some(node) = &self.node {
                 node.children[k].stand(x, y);
@@ -447,7 +447,7 @@ impl Session {
         if writes && key == "Enter" {
             self.commit();
         }
-        let did = keyed(&self.page.clone(), focus.as_ref(), key, shift);
+        let did = keyed(&self.page.clone(), focus.as_ref(), key, shift, self.x.token("move", "arrow"));
         self.seen |= focus.is_some();
         let known = did.is_some();
         self.run(did.unwrap_or_default());
@@ -463,7 +463,7 @@ impl Session {
         }
         for name in here {
             let Some(&i) = self.named.get(&name) else { continue };
-            let (by, can) = (steps(key, self.laid[i].place[3]), scrolls(&self.laid[i].piece));
+            let (by, can) = (steps(key, self.laid[i].place[3], self.x.token("move", "scroll")), scrolls(&self.laid[i].piece));
             if (0..2).any(|k| by[k] != 0.0 && can[k]) && self.go(&name, by) {
                 self.stand();
                 return true;

@@ -5,6 +5,7 @@ const T = JSON.parse(readFileSync(new URL("../../contracts/ui/tokens.json", impo
 const even = (n) => n % T.unit === 0;
 
 test("every length is on the grid and every scale rises", () => {
+  for (const n of [T.layer.gap, T.layer.edge, T.move.arrow]) assert.ok(T.space.includes(n)); assert.ok(even(T.move.scroll));
   for (const list of [T.space, T.icon, T.control]) { assert.ok(list.every(even), String(list)); assert.deepEqual(list, [...new Set(list)].sort((a, b) => a - b)); }
   for (const [name, [size, line]] of Object.entries(T.text)) { assert.ok(even(line), name); assert.ok(line >= size * 1.35, `${name}: the line is too low`); }
   for (const [name, n] of Object.entries(T.corner)) assert.ok(name === "full" || even(n), name);

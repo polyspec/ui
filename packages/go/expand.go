@@ -72,6 +72,13 @@ type Expander struct {
 	weight     map[string]float64
 	colors     Colors
 	hue        []Color
+	room       room
+}
+
+// A room holds the lengths of the behavior: where a layer stands, and how far an arrow moves.
+type room struct {
+	Layer struct{ Gap, Edge float64 }
+	Move  struct{ Arrow, Scroll float64 }
 }
 
 // NewExpander reads the contracts components.json and tokens.json.
@@ -88,6 +95,9 @@ func NewExpander(components, tokens []byte) (*Expander, error) {
 		Color          map[string]struct{ Light, Dark string }
 	}
 	if err := json.Unmarshal(tokens, &t); err != nil {
+		return nil, fmt.Errorf("tokens: %w", err)
+	}
+	if err := json.Unmarshal(tokens, &x.room); err != nil {
 		return nil, fmt.Errorf("tokens: %w", err)
 	}
 	if len(t.Hue) == 0 {
