@@ -49,7 +49,7 @@ so does every key while nothing of the part has the keys.
 
 A part has no ground of its own: what the page has there is seen behind it.
 
-A program, such as assistive technology, presses an element and not a point. It does what the press of a person does to it.
+A program, such as assistive technology, presses an element and not a point. It does what the press of a person does to it, and a field takes the keys.
 
 ## Writing
 

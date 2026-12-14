@@ -427,7 +427,9 @@ impl Session {
 
     /// press presses a piece of the page for a program, which has no pointer.
     pub fn press(&mut self, p: &Rc<Piece>) -> Vec<Act> {
-        if takes(p) {
+        if takes(p) && &*p.kind == "field" {
+            self.take(p, true);
+        } else if takes(p) {
             self.run(pressed(p));
         }
         std::mem::take(&mut self.acts)
