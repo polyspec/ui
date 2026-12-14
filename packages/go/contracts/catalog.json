@@ -995,7 +995,7 @@
   },
   "Stepper": {
    "type": "object",
-   "description": "Takes a number by steps or by writing it.",
+   "description": "Takes a number by steps or by writing it. The plain form takes it by writing alone, as beside a slider.",
    "properties": {
     "component": {
      "const": "Stepper"
@@ -1017,6 +1017,23 @@
     },
     "name": {
      "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "form": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "buttons",
+        "plain"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
     },
     "disabled": {
      "$ref": "common_types.json#/$defs/DynamicBoolean"

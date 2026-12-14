@@ -742,7 +742,7 @@
     }
   },
   "Stepper": {
-    "about": "Takes a number by steps or by writing it.",
+    "about": "Takes a number by steps or by writing it. The plain form takes it by writing alone, as beside a slider.",
     "props": {
       "value": {"type": "number", "default": 0},
       "min": {"type": "number"},
@@ -750,6 +750,7 @@
       "step": {"type": "number", "default": 1},
       "unit": {"type": "text"},
       "name": {"type": "text"},
+      "form": {"type": "choice", "values": ["buttons", "plain"], "default": "buttons"},
       "disabled": {"type": "boolean"},
       "change": {"type": "action"}
     },
@@ -775,12 +776,14 @@
           "variants": [{"when": {"disabled": true}, "css": {"color": "muted"}}],
           "role": "button",
           "label": "-",
+          "when": {"form": "buttons"},
           "press": {"set": "value", "take": {"prop": "step"}, "min": {"prop": "min"}},
           "children": [{"piece": "icon", "icon": "minus", "css": {"size": 12}}]
         },
         {
           "piece": "box",
-          "css": {"alignItems": "center", "gap": 4, "padding": [0, 8, 0, 8], "borderColor": "line", "borderWidth": [0, 1, 0, 1]},
+          "css": {"alignItems": "center", "gap": 4, "padding": [0, 8, 0, 8]},
+          "variants": [{"when": {"form": "buttons"}, "css": {"borderColor": "line", "borderWidth": [0, 1, 0, 1]}}],
           "children": [
             {
               "piece": "field",
@@ -805,6 +808,7 @@
           "variants": [{"when": {"disabled": true}, "css": {"color": "muted"}}],
           "role": "button",
           "label": "+",
+          "when": {"form": "buttons"},
           "press": {"set": "value", "add": {"prop": "step"}, "max": {"prop": "max"}},
           "children": [{"piece": "icon", "icon": "plus", "css": {"size": 12}}]
         }

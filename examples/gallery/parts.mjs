@@ -31,7 +31,7 @@ export const PARTS = {
     ChoicePicker: [[{ options, value: "a", name: "Order" }, "segments"], [{ options: options.map((o, i) => ({ ...o, note: String(i + 2) })), value: "b", form: "chips", name: "Kind" }, "chips"]],
     Select: [[{ options, value: "b", name: "Order" }, null]],
     TextField: [[{ placeholder: "Find", icon: "search", key: "⌘F", name: "Find" }, "find"], [{ value: "htp://", mono: true, invalid: true, name: "Address" }, "invalid"], [{ value: "Two lines\nof words", rows: 3, name: "Note" }, "rows"]],
-    Stepper: [[{ value: 13, unit: "px", name: "Size" }, null]],
+    Stepper: [[{ value: 13, unit: "px", name: "Size" }, "buttons"], [{ value: 13, unit: "px", name: "Size", form: "plain" }, "plain"]],
     Slider: [[{ value: 30, name: "Corner" }, "30"]],
     Chip: [[{ text: "files" }, null], [{ text: "network", removable: true, remove: go }, "removable"], [{ text: "gone", tone: "missing" }, "missing"]],
     Tab: [[{ label: "Notes", selected: true, closable: true }, "selected"], [{ label: "Log", closable: true }, "other"], [{ label: "main", selected: true, tone: "accent", mono: true }, "accent"]],
