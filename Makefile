@@ -2,7 +2,7 @@
 KIT_VERSION := v0.0.124
 KIT := var/node_modules/@polyspec/kit/dist
 
-.PHONY: install hooks check docs-check wording-check test test-go test-rust
+.PHONY: test-contract install hooks check docs-check wording-check test test-go test-rust
 install: ## Download the shared checks and install the hooks
 	mkdir -p var
 	gh release download $(KIT_VERSION) -R polyspec/kit -p 'polyspec-kit-*.tgz' -D var --clobber
@@ -10,12 +10,14 @@ install: ## Download the shared checks and install the hooks
 	$(MAKE) hooks
 hooks: ## Run the checks at every commit
 	node $(KIT)/git-hooks.mjs install --hooks-path .githooks --hook pre-commit --hook commit-msg
-check: docs-check wording-check ## All checks that run at every commit
+check: docs-check wording-check test-contract ## All checks that run at every commit
 docs-check: ## Links, checklists and twins of the documents
 	node $(KIT)/check-documents.mjs --checklist-place --private-path /Users/
 wording-check: ## No person, conversation, tool or private path in documents, sources and messages
 	node scripts/check-wording.mjs
-test: test-go test-rust
+test-contract: ## The tokens and the components keep their own rules
+	node --test "tests/contract/*.test.mjs"
+test: test-contract test-go test-rust
 test-go:
 	cd packages/go && CGO_ENABLED=0 go test ./...
 test-rust:
