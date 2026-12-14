@@ -59,6 +59,17 @@ export function leaves(page: Piece, focus: Piece | undefined, { key, shift }: Ke
   const list = stops(top, focus); return list.length === 0 || focus === (shift ? list[0] : list.at(-1));
 }
 
+/** Whether a piece stands in another one and takes the keys. */
+export const stands = (top: Piece, p: Piece | undefined): boolean => p !== undefined && takes(p) && within(top, p);
+
+/** The stops before a piece. */
+export function before(top: Piece, focus: Piece): Piece[] { const all = stops(top, focus); return all.slice(0, Math.max(0, all.indexOf(focus))); }
+
+/** Where a Tab goes when what had the keys is gone: on from the stop before it, or nothing beyond the last or the first one. */
+export function onward(top: Piece, from: Piece | undefined, shift: boolean): Piece | undefined {
+  if (shift) return from; const all = stops(top, from); return all[from ? all.indexOf(from) + 1 : 0];
+}
+
 /** The piece that takes the keys when a layer opens: the chosen option, else the first field, else the first stop. */
 export function first(top: Piece): Piece | undefined {
   const all = stops(top); return all.find((p) => role(p) === "option") ?? all.find((p) => p.piece === "field") ?? all[0];

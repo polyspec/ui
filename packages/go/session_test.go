@@ -132,6 +132,11 @@ func TestBehavior(t *testing.T) {
 				if do(done); !known {
 					do(typeIn(s, then.Text))
 				}
+			case "show":
+				screen = step[1].(map[string]any)
+				if err := s.Show(screen, c.Width, c.Height); err != nil {
+					t.Fatal(err)
+				}
 			case "text":
 				words, _ := step[1].(string)
 				do(typeIn(s, &words))

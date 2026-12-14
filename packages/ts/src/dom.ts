@@ -27,7 +27,7 @@ export class Drawer {
     const colors = (mode: "light" | "dark", of: Partial<Tokens["color"]> = tokens.color) => Object.entries(of).map(([name, c]) => `--ui-${name}:${c?.[mode]}`).join(";");
     this.rule(`.ui{${colors("light")};color:var(--ui-text);background:var(--ui-page)}`); this.rule(".ui[data-part]{background:none}"); this.rule(`.ui[data-mode=dark]{${colors("dark")}}`);
     for (const [name, of] of Object.entries(host.themes ?? {})) { const at = `[data-theme-of="${CSS.escape(name)}"]`; this.rule(`.ui ${at}{${colors("light", of)};color:var(--ui-text)}`); this.rule(`.ui[data-mode=dark] ${at}{${colors("dark", of)}}`); }
-    this.rule(".ui{user-select:none;-webkit-user-select:none}"); this.rule(".ui *,.ui{box-sizing:border-box;margin:0}"); this.rule(".ui ::placeholder{color:var(--ui-muted);opacity:1}"); this.rule(".ui [popover]{border:0;padding:0;inset:auto;width:auto;height:auto;max-height:none;max-width:none;overflow:visible;color:var(--ui-text);background:none}"); this.rule("@keyframes ui-turn{to{transform:rotate(1turn)}}");
+    this.rule(".ui{user-select:none;-webkit-user-select:none}"); this.rule(".ui:focus{outline:none}"); this.rule(".ui *,.ui{box-sizing:border-box;margin:0}"); this.rule(".ui ::placeholder{color:var(--ui-muted);opacity:1}"); this.rule(".ui [popover]{border:0;padding:0;inset:auto;width:auto;height:auto;max-height:none;max-width:none;overflow:visible;color:var(--ui-text);background:none}"); this.rule("@keyframes ui-turn{to{transform:rotate(1turn)}}");
   }
 
   /** The field that a person is writing in, which keeps its words. */

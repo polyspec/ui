@@ -150,6 +150,27 @@ fn stops<'a>(top: &'a Rc<Piece>, focus: Option<&Rc<Piece>>, out: &mut Vec<&'a Rc
     }
 }
 
+/// stands tells whether a piece stands in another one and takes the keys.
+pub(crate) fn stands(top: &Rc<Piece>, p: &Rc<Piece>) -> bool {
+    takes(p) && within(top, p)
+}
+
+/// before are the stops before a piece.
+pub(crate) fn before(top: &Rc<Piece>, focus: &Rc<Piece>) -> Vec<Rc<Piece>> {
+    let mut all = Vec::new();
+    stops(top, Some(focus), &mut all);
+    let at = all.iter().position(|p| Rc::ptr_eq(p, focus)).unwrap_or(0);
+    all[..at].iter().map(|p| (*p).clone()).collect()
+}
+
+/// after is the stop after a piece, or the first one.
+pub(crate) fn after(top: &Rc<Piece>, from: Option<&Rc<Piece>>) -> Option<Rc<Piece>> {
+    let mut all = Vec::new();
+    stops(top, from, &mut all);
+    let at = from.and_then(|from| all.iter().position(|p| Rc::ptr_eq(p, from))).map_or(0, |i| i + 1);
+    all.get(at).map(|p| (*p).clone())
+}
+
 /// first is the piece that takes the keys when a layer opens: the chosen option, else the first field, else the first stop.
 pub(crate) fn first(top: &Rc<Piece>) -> Option<Rc<Piece>> {
     let mut all = Vec::new();

@@ -44,6 +44,9 @@ The stop among pieces beside each other is the one with the keys, else the chose
 and in a field, not after a press of the pointer.  A key that is none of these belongs to the
 application.
 
+When what has the keys is gone or becomes disabled, the screen keeps the keys and nothing takes them. The next Tab goes to the stop that follows the one
+before that place, and the next Shift Tab to the one before it.
+
 A screen may be a part of a page that the application draws. Then Tab at its last stop, and Shift Tab at its first one, belong to the application too, and
 so does every key while nothing of the part has the keys.
 

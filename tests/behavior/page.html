@@ -13,6 +13,8 @@ window.start = (element, width, height) => {
   live?.close(); view?.remove(); view = document.createElement("div"); view.className = "ui view"; view.style.cssText = `width:${width}px;height:${height}px`; document.body.append(view); screen = element; acts = [];
   live = new Live(view, x, drawer, (act) => { acts.push(act); if ("set" in act) { const to = part(act.at); to.props = { ...to.props, [act.set]: act.to }; live.show(screen); } }); live.show(screen); return state();
 };
+/** The application shows another screen. */
+window.show = (element) => { screen = element; live.show(screen); };
 /** What a person sees after a step. */
 window.state = () => {
   const pieces = [...view.querySelectorAll("[data-piece]")], origin = view.getBoundingClientRect(), now = document.activeElement, focus = pieces.indexOf(now);

@@ -10,6 +10,8 @@ import { maker } from "../pieces/elements.mjs";
 const ROOT = new URL("../../", import.meta.url).pathname, TYPES = { ".html": "text/html", ".json": "application/json", ".js": "text/javascript", ".css": "text/css" }, FILE = process.env.OUT ?? `${ROOT}tests/behavior/cases.json`, WORDS = ["X", "XXXX", "XX​XXXXX​XXX", "XXXXXXXXXXXXXXXXXXXXXXXX"];
 const components = JSON.parse(readFileSync(`${ROOT}contracts/ui/components.json`)), make = maker(components, Number(process.env.SEED ?? 1214), WORDS), h = (component, props, id) => ({ component, props, ...(id ? { id } : {}) }), go = (name) => ({ event: { name } });
 const options = [1, 2, 3, 4].map((n) => ({ value: `v${n}`, label: "X".repeat(n) })), each = (n, f) => Array.from({ length: n }, (_, i) => f(i)), column = (...children) => h("Column", { gap: 8, padding: [8, 8, 8, 8], children });
+/** Buttons with these words; null is a disabled one. */
+const keys = (...words) => column(...words.map((label, i) => h("Button", { label: label ?? "X", disabled: label === null, action: go(`b${i}`) })));
 /** Screens made for one thing each, with the steps that try it. A step is [what, ...]: at is a place, by its number or a point. */
 const SCREENS = [
   [column(h("Button", { label: "X", action: go("a") }), h("Button", { label: "XX", disabled: true, action: go("b") }), h("Toggle", { value: true }), h("CheckBox", { label: "XX" })), [["press", "button"], ["press", "button", 1], ["press", "switch"], ["press", "switch"], ["press", "checkbox"], ["key", "Tab"], ["key", "Enter"], ["key", "Tab"], ["key", " "], ["key", "Tab"], ["key", " "], ["key", "Tab"], ["key", "Tab", true], ["key", "Escape"]]],
@@ -26,6 +28,13 @@ const SCREENS = [
   [h("Column", { children: [h("Button", { label: "X", action: go("a") }, "opener"), h("Dialog", { title: "XX", close: go("close"), child: h("TextField", { value: "X" }), actions: [h("Button", { label: "X", action: go("no") }), h("Button", { label: "XX", action: go("yes") })] })] }), [["key", "Tab"], ["key", "Enter"], ["key", "Tab"], ["key", "Tab"], ["key", "Tab", true], ["press", [5, 5]], ["press", "button"], ["press", "button", 1], ["key", "Escape"]]],
   [h("Column", { children: [h("TextField", { rows: 10 }), h("Button", { label: "X", action: go("a") }, "opener"), h("Popover", { anchor: "opener", close: go("close"), child: h("Column", { gap: 0, children: each(5, (i) => h("Item", { title: "XXX", disabled: i === 2, action: go(`i${i}`) })) }) }), h("Tooltip", { text: "X", anchor: "opener" })] }), [["key", "ArrowDown"], ["key", "ArrowDown"], ["key", "ArrowDown"], ["key", "Enter"], ["press", "listitem", 2], ["press", "listitem"], ["press", [390, 290]], ["key", "Escape"]]],
   [column(h("Section", { title: "XX", foldable: true, children: [h("Button", { label: "X", action: go("a") })] }), h("Section", { title: "XX", children: [h("Chip", { text: "X", removable: true, remove: go("remove") })] })), [["key", "Tab"], ["key", "Enter"], ["key", "Tab"], ["key", "Enter"], ["key", "Tab", true], ["key", " "], ["key", "Tab"], ["key", "Enter"]]],
+  // What has the keys becomes disabled, goes or moves behind new rows: the next Tab goes on from its place.
+  ...[["key", "Tab", true], ["key", "Tab"]].flatMap((tab) => [
+    [keys("X", "XX", "XXX"), [["key", "Tab"], ["key", "Tab"], ["show", keys("X", null, "XXX")], ["key", "Enter"], tab, ["key", "Tab"]]],
+    [keys("X", "XX"), [["press", "button", 1], ["show", column(h("Button", { label: "XXXX", action: go("new") }), ...keys("X").props.children)], tab, ["key", "Tab"]]],
+    [keys("X", "XX"), [["press", "button"], ["show", keys(null, "XX")], ["show", keys(null, "XX", "XXX")], tab, ["key", "Tab"]]],
+    [column(h("TextField", { value: "X", done: go("done") }), h("TextField", { value: "XX" })), [["press", "field", 1], ["text", "X"], ["show", column(h("TextField", { value: "X" }), h("TextField", { value: "XX", disabled: true }), h("Toggle", {}))], tab, ["key", "Tab"]]],
+  ]),
 ];
 /** Screens of any components, used at random. */
 const ROLES = ["button", "switch", "checkbox", "radio", "combobox", "option", "tab", "listitem", "field"], KEYS = ["Tab", "Tab", "Tab", "Enter", " ", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "End", "PageDown", "PageUp", "Escape"], any = () => {
@@ -61,6 +70,7 @@ try {
       if (what === "press") { const at = await place(...more); if (!(await clear(at))) continue; step = ["press", at]; await mouse("mousePressed", at); await mouse("mouseReleased", at); }
       else if (what === "drag") { const [at, dx, dy, n] = more, from = (await place(at, n)).map((v, k) => Math.max(0, Math.min([419, 399][k], v))), to = [from[0] + dx, from[1] + dy].map((v, k) => Math.max(3, Math.min([395, 295][k], v))); if (!(await clear(from)) || !(await clear(to))) continue; step = ["drag", from, to]; await mouse("mousePressed", from); await mouse("mouseMoved", to); await mouse("mouseReleased", to); }
       else if (what === "wheel") { const [at, dx, dy] = more; if (!(await clear(at)) || (await run(`document.elementFromPoint(${at}).matches("input,textarea")`))) continue; step = ["wheel", at, dx, dy]; await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at[0], y: at[1], deltaX: dx, deltaY: dy }); for (let k = 0; k < 4; k++) await frame(); } // a field scrolls its own words
+      else if (what === "show") { step = ["show", more[0]]; await run(`show(${JSON.stringify(more[0])})`); }
       else if (what === "key") { step = ["key", more[0], more[1] === true]; await key(more[0], more[1]); }
       else if (!(await run("document.activeElement.matches('input,textarea')"))) step = ["text"]; // only a field takes words
       else { if (what === "fill") await key("a", false, true); const [text] = more; await send("Input.insertText", { text }); step = ["text"]; }

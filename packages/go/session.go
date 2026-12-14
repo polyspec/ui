@@ -32,6 +32,7 @@ type Session struct {
 	over          map[*Piece]*Piece // what holds a piece
 
 	focus  string
+	lost   []string // while nothing takes the keys that the screen keeps: the stops before the place where they were, never nil then
 	seen   bool // what takes the keys is shown: a key brought them there, or it is a field
 	opened string
 	open   []layer // the layers now, and what took the keys before each
@@ -68,6 +69,7 @@ func (s *Session) Show(screen Element, width, height float64) error {
 		return err
 	}
 	page := lift(main)
+	past := s.before()
 	s.screen, s.width, s.height = screen, width, height
 	if s.opened != "" {
 		var opener *Piece
@@ -135,8 +137,8 @@ func (s *Session) Show(screen Element, width, height float64) error {
 	s.place()
 
 	before, seen := s.focus, s.seen
-	if s.pieces[s.focus] == nil || !takes(s.pieces[s.focus]) {
-		s.focus, s.draft = "", nil
+	if s.focus != "" && (s.pieces[s.focus] == nil || !takes(s.pieces[s.focus])) {
+		s.focus, s.draft, s.seen, s.lost = "", nil, false, past
 	}
 	now, gone := layers(page)[1:], ""
 	s.open = slices.DeleteFunc(s.open, func(o layer) bool {
@@ -157,6 +159,45 @@ func (s *Session) Show(screen Element, width, height float64) error {
 	}
 	return nil
 }
+
+// before are the stops before what has the keys.
+func (s *Session) before() []string {
+	past := []string{}
+	if s.focus == "" {
+		return past
+	}
+	all, focus := layers(s.page), s.pieces[s.focus]
+	for _, p := range stops(all[len(all)-1], focus) {
+		if p == focus {
+			return past
+		}
+		past = append(past, s.names[p])
+	}
+	return []string{}
+}
+
+// onward is where a Tab goes when what had the keys is gone: on from the stop before it, or nil beyond the last or the first one.
+func (s *Session) onward(shift bool) *Piece {
+	all := layers(s.page)
+	top := all[len(all)-1]
+	var from *Piece
+	for _, name := range s.lost {
+		if p := s.pieces[name]; p != nil && takes(p) && holdsPiece(top, p) {
+			from = p
+		}
+	}
+	if shift {
+		return from
+	}
+	list := stops(top, from)
+	if i := slices.Index(list, from) + 1; i < len(list) {
+		return list[i]
+	}
+	return nil
+}
+
+// Holds tells whether the screen has the keys, also while nothing in it takes them.
+func (s *Session) Holds() bool { return s.focus != "" || s.lost != nil }
 
 func each(p *Piece, do func(*Piece)) {
 	do(p)
@@ -321,7 +362,7 @@ func (s *Session) give(name string, seen bool) {
 	if name != s.focus {
 		s.commit()
 	}
-	s.focus = name
+	s.focus, s.lost = name, nil
 	s.seen = name != "" && (seen || s.pieces[name] != nil && s.pieces[name].Kind == "field")
 }
 
@@ -470,7 +511,13 @@ func (s *Session) Wheel(x, y, dx, dy float64) {
 // Key is a key by its name on the web: Tab, Enter, Escape, ArrowDown, Home or " ". It tells whether the key was one of the kit. Another one
 // belongs to the place of writing, to a view or to the application.
 func (s *Session) Key(key string, shift bool) ([]Act, bool) {
-	if s.Part && s.page != nil && (s.focus == "" && len(layers(s.page)) == 1 || leaves(s.page, s.pieces[s.focus], key, shift)) {
+	if key == "Tab" && s.lost != nil {
+		if p := s.onward(shift); p != nil {
+			s.take(p, true)
+			return s.done(), true
+		}
+	}
+	if s.Part && s.page != nil && (s.focus == "" && (s.lost == nil || key == "Tab") && len(layers(s.page)) == 1 || leaves(s.page, s.pieces[s.focus], key, shift)) {
 		return s.Blur(), false
 	}
 	known := s.key(key, shift)

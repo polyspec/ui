@@ -141,6 +141,10 @@ fn every_step_does_what_it_does_in_chrome() {
                         on.type_in(then.get("text"));
                     }
                 }
+                "show" => {
+                    on.element = step[1].clone();
+                    on.show();
+                }
                 _ => on.type_in(step.get(1).unwrap_or(&Value::Null)),
             }
             bad = differs(&on.s, &on.acts, then).map(|d| format!("after {}: {d}", one.get("step")));

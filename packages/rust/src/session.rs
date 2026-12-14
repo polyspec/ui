@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use crate::act::{room, scrolls};
 use crate::behave::{
-    Act, Keyed, action, beside, disabled, dragged, find, first, keyed, layers, leaves, lift, part, pressed, reveal, steps, takes, written,
+    Act, Keyed, action, after, before, beside, disabled, dragged, find, first, keyed, layers, leaves, lift, part, pressed, reveal, stands, steps, takes, written,
 };
 use crate::core::Error;
 use crate::expand::{Expander, Piece, text};
@@ -58,6 +58,8 @@ pub struct Session {
     named: BTreeMap<Rc<str>, usize>,
     placed: BTreeMap<*const Piece, usize>,
     focus: Rc<str>,
+    /// The stops before the place where the keys were, while the screen keeps them and nothing takes them.
+    lost: Option<Vec<Rc<str>>>,
     /// What takes the keys is shown: a key brought them there, or it is a field.
     seen: bool,
     opened: Option<Rc<str>>,
@@ -117,6 +119,7 @@ impl Session {
             named: BTreeMap::new(),
             placed: BTreeMap::new(),
             focus: "".into(),
+            lost: None,
             seen: false,
             opened: None,
             open: Vec::new(),
@@ -132,6 +135,7 @@ impl Session {
     /// show lays a screen out in a room. What takes the keys, the words that are being written and the places of scrolling stay.
     pub fn show(&mut self, screen: &Value, width: f64, height: f64) -> Result<(), Error> {
         let mut page = lift(self.x.expand(screen)?);
+        let past = self.past();
         (self.screen, self.size) = (screen.clone(), [width, height]);
         if let Some(opened) = self.opened.clone() {
             let opener = search(&page, &|p| p.at == opened && !part(p, "press").get("open").is_null());
@@ -167,8 +171,8 @@ impl Session {
         self.find_at(-1.0, -1.0)?; // finds every fault of the page
 
         let (before, seen) = (self.focus.clone(), self.seen);
-        if self.taker().is_none() {
-            (self.focus, self.draft) = ("".into(), None);
+        if self.taker().is_none() && !self.focus.is_empty() {
+            (self.focus, self.draft, self.seen, self.lost) = ("".into(), None, false, Some(past));
         }
         let page = self.page.clone();
         let now = layers(&page).split_off(1);
@@ -210,6 +214,24 @@ impl Session {
 
     fn piece(&self, name: &str) -> Option<Rc<Piece>> {
         self.named.get(name).map(|&i| self.laid[i].piece.clone())
+    }
+
+    /// past are the stops before what has the keys.
+    fn past(&self) -> Vec<Rc<str>> {
+        let (Some(focus), Some(top)) = (self.taker(), layers(&self.page).last().copied().cloned()) else { return Vec::new() };
+        before(&top, &focus).iter().map(|p| self.laid[self.placed[&Rc::as_ptr(p)]].name.clone()).collect()
+    }
+
+    /// onward is where a Tab goes when what had the keys is gone: on from the stop before it, or nothing beyond the last or the first one.
+    fn onward(&self, lost: &[Rc<str>], shift: bool) -> Option<Rc<Piece>> {
+        let top = layers(&self.page).last().copied()?.clone();
+        let from = lost.iter().rev().filter_map(|name| self.piece(name)).find(|p| stands(&top, p));
+        if shift { from } else { after(&top, from.as_ref()) }
+    }
+
+    /// holds tells whether the screen has the keys, also while nothing in it takes them.
+    pub fn holds(&self) -> bool {
+        !self.focus.is_empty() || self.lost.is_some()
     }
 
     /// taker is the piece that has the keys.
@@ -365,7 +387,7 @@ impl Session {
         if *name != self.focus {
             self.commit();
         }
-        self.focus = name.clone();
+        (self.focus, self.lost) = (name.clone(), None);
         self.seen = self.piece(name).is_some_and(|p| seen || &*p.kind == "field");
     }
 
@@ -483,7 +505,13 @@ impl Session {
     /// one belongs to the place of writing, to a view or to the application.
     pub fn key(&mut self, key: &str, shift: bool) -> (Vec<Act>, bool) {
         let focus = self.taker();
-        if self.part && (focus.is_none() && layers(&self.page).len() == 1 || leaves(&self.page, focus.as_ref(), key, shift)) {
+        if let Some(lost) = self.lost.clone().filter(|_| key == "Tab")
+            && let Some(p) = self.onward(&lost, shift)
+        {
+            self.take(&p, true);
+            return (std::mem::take(&mut self.acts), true);
+        }
+        if self.part && (focus.is_none() && (self.lost.is_none() || key == "Tab") && layers(&self.page).len() == 1 || leaves(&self.page, focus.as_ref(), key, shift)) {
             return (self.blur(), false);
         }
         let writes = focus.as_ref().is_some_and(|p| &*p.kind == "field");
