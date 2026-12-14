@@ -71,7 +71,7 @@ measures them. `tests/pieces/boxes.json` holds the boxes that Chrome gives to th
 
 ## Behavior
 
-`role`, `label` and `checked` tell assistive tools what a piece is. A host shows them each piece with a `role` under its `label`, or else under its words,
+`role`, `label` and `checked` tell assistive tools what a piece is. A `listitem` that is `checked` is the current one of its list. A host shows them each piece with a `role` under its `label`, or else under its words,
 and each text that no such piece with a `press` holds, in the order of the page. Their press is the press of a person. `press` runs an `action`, or sets a property: `"to": "not"` turns it, `"add"`
 and `"take"` change it by a step up to `max` or down to `min`, any other `to` is written. The piece has the value that a press will write, so a host only
 writes it. `open` shows the options of a property to take one. `drag` sets the value by its place, or with an `axis` by points. `value` is what an option

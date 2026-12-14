@@ -1015,6 +1015,7 @@
         "minWidth": 0
       },
       "role": "listitem",
+      "checked": {"prop": "selected"},
       "label": [{"prop": "name"}, {"prop": "title"}],
       "press": {"action": {"prop": "action"}},
       "variants": [

@@ -26,7 +26,7 @@ export class Drawer {
     const style = document.createElement("style"); style.dataset["ui"] = ""; document.head.append(style); if (!style.sheet) throw new Error("the document takes no style"); this.sheet = style.sheet;
     const colors = (mode: "light" | "dark", of: Partial<Tokens["color"]> = tokens.color) => Object.entries(of).map(([name, c]) => `--ui-${name}:${c?.[mode]}`).join(";");
     this.rule(`.ui{${colors("light")};color:var(--ui-text);background:var(--ui-page)}`); this.rule(".ui[data-part]{background:none}"); this.rule(`.ui[data-mode=dark]{${colors("dark")}}`);
-    for (const [name, of] of Object.entries(host.themes ?? {})) { const at = `[data-theme-of="${CSS.escape(name)}"]`; this.rule(`.ui ${at}{${colors("light", of)};color:var(--ui-text)}`); this.rule(`.ui[data-mode=dark] ${at}{${colors("dark", of)}}`); }
+    for (const [name, of] of Object.entries(host.themes ?? {})) { const at = `[data-theme-of=${JSON.stringify(name)}]`; this.rule(`.ui ${at}{${colors("light", of)};color:var(--ui-text)}`); this.rule(`.ui[data-mode=dark] ${at}{${colors("dark", of)}}`); }
     this.rule(".ui{user-select:none;-webkit-user-select:none}"); this.rule(".ui:focus{outline:none}"); this.rule(".ui *,.ui{box-sizing:border-box;margin:0}"); this.rule(".ui ::placeholder{color:var(--ui-muted);opacity:1}"); this.rule(".ui [popover]{border:0;padding:0;inset:auto;width:auto;height:auto;max-height:none;max-width:none;overflow:visible;color:var(--ui-text);background:none}"); this.rule("@keyframes ui-turn{to{transform:rotate(1turn)}}");
   }
 
@@ -68,7 +68,7 @@ export class Drawer {
     this.pieces.set(el, piece); put("class", this.className(piece)); put("data-piece", piece.piece); put("data-over", piece.css["position"] === "absolute" ? "" : undefined);
     const theme = piece.css["theme"] ? String(piece.css["theme"]) : undefined; if (theme && !this.host.themes?.[theme]) throw new Error(`the application has no theme ${theme}`); put("data-theme-of", theme);
     const role = content["role"], label = role || piece.piece === "field" ? content["label"] ?? (piece.piece === "field" ? content["name"] : undefined) : undefined, chosen = role === "tab" || role === "option";
-    put("role", role); put("aria-label", label); put("aria-selected", chosen ? content["checked"] : undefined); put("aria-checked", chosen ? undefined : content["checked"]); put("aria-disabled", content["disabled"]);
+    put("role", role); put("aria-label", label); put("aria-selected", chosen ? content["checked"] : undefined); put("aria-current", role === "listitem" && content["checked"] === true ? true : undefined); put("aria-checked", chosen || role === "listitem" ? undefined : content["checked"]); put("aria-disabled", content["disabled"]);
     const drag = content["drag"] as Read | undefined;
     put("aria-valuenow", role && drag ? drag["value"] ?? 0 : undefined); put("aria-valuemin", role && drag ? drag["min"] ?? 0 : undefined); put("aria-valuemax", role && drag ? drag["max"] ?? 100 : undefined);
     if (piece.piece === "field") { (el as HTMLInputElement).disabled = content["disabled"] === true; return; }
