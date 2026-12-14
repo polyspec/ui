@@ -49,7 +49,8 @@ export class Drawer {
         const svg = this.document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", icon.box); svg.setAttribute("width", "100%"); svg.setAttribute("height", "100%"); svg.style.position = "absolute"; svg.innerHTML = icon.svg; el.append(svg); return el;
       }
       case "field": {
-        const many = typeof content["rows"] === "number" && content["rows"] > 1, el = make(many ? "textarea" : "input") as HTMLInputElement & HTMLTextAreaElement;
+        const many = typeof content["rows"] === "number" && content["rows"] > 1 && !content["secret"], // only a field of one line hides its letters
+          el = make(many ? "textarea" : "input") as HTMLInputElement & HTMLTextAreaElement;
         el.value = content["text"] === undefined ? "" : String(content["text"]); el.placeholder = String(content["placeholder"] ?? ""); if (many) el.rows = content["rows"] as number; else { el.type = content["secret"] ? "password" : "text"; el.size = 1; }
         if (content["name"]) el.setAttribute("aria-label", String(content["name"])); return el;
       }

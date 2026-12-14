@@ -80,7 +80,8 @@ impl Expander {
                 (s.min[Y], s.max[X]) = (px(line), Length { unit: Unit::Percent, value: 1.0 });
             }
             "field" => {
-                let rows = p.content.get("rows").and_then(Value::as_number).unwrap_or(1.0);
+                let secret = p.content.get("secret") == Some(&Value::Bool(true)); // only a field of one line hides its letters
+                let rows = p.content.get("rows").and_then(Value::as_number).filter(|_| !secret).unwrap_or(1.0);
                 s.size = [px(40.0), px(line * rows.max(1.0))];
             }
             "icon" => s.shrink = 0.0,

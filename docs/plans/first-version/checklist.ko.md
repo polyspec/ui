@@ -10,6 +10,6 @@
 | T1.6 | Go가 모든 사례에서 부품을 웹과 같은 조각으로 바꾼다. | `packages/go` | `make test-go` | [o] |
 | T1.7 | Rust가 모든 사례에서 부품을 웹과 같은 조각으로 바꾼다. | `packages/rust` | `make test-rust` | [o] |
 | T1.8 | 같은 시스템 글꼴이면 Go, Rust, 웹의 글자는 폭과 줄이 같다. 각자 글자를 그리는 엔진으로 재고, 검사가 셋을 비교한다. | `docs/spec/text.md`, `packages/` | `make test-text` | [ ] |
-| T1.9 | Go와 Rust가 함수 하나씩으로 조각을 그린다. | `packages/go`, `packages/rust` | `make test-go`, `make test-rust` | [ ] |
-| T1.10 | 무작위 부품 트리의 상자, 줄, 색이 셋 모두에서 같다. | `tests/random` | `make test-random` | [ ] |
+| T1.9 | Go와 Rust가 함수 하나씩으로 조각을 그린다. | `packages/go`, `packages/rust` | `make test-go`, `make test-rust` | [o] |
+| T1.10 | 무작위 부품 트리의 상자, 줄, 색이 셋 모두에서 같다. | `tests/random` | `make test-random` | [o] |
 | T1.11 | 언어마다 라이브러리의 크기를 재고 검사로 지킨다. | `docs/spec/size.md` | `make test-size` | [ ] |

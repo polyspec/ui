@@ -10,6 +10,6 @@
 | T1.6 | Go turns components into the same pieces as the web, for all cases. | `packages/go` | `make test-go` | [o] |
 | T1.7 | Rust turns components into the same pieces as the web, for all cases. | `packages/rust` | `make test-rust` | [o] |
 | T1.8 | With the same system font, the text of Go, of Rust and of the web has the same width and the same lines. Each measures with the engine that draws it, and a check compares them. | `docs/spec/text.md`, `packages/` | `make test-text` | [ ] |
-| T1.9 | Go and Rust draw the pieces with one function each. | `packages/go`, `packages/rust` | `make test-go`, `make test-rust` | [ ] |
-| T1.10 | Random trees of components have the same boxes, lines and colors in all three. | `tests/random` | `make test-random` | [ ] |
+| T1.9 | Go and Rust draw the pieces with one function each. | `packages/go`, `packages/rust` | `make test-go`, `make test-rust` | [o] |
+| T1.10 | Random trees of components have the same boxes, lines and colors in all three. | `tests/random` | `make test-random` | [o] |
 | T1.11 | The size of the library is measured in each language, and a check holds it. | `docs/spec/size.md` | `make test-size` | [ ] |

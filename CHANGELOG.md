@@ -10,3 +10,5 @@
 - A gallery shows every component, and Chrome measures every box on the grid. (T1.5)
 - Go turns components into the same pieces as the web, checked with 572 shared elements (T1.6)
 - Rust turns components into the same pieces as the web, checked with the same elements, and reads numbers exactly (T1.7)
+- Go and Rust draw the pieces on a canvas that an application gives, in the colors and the order of the web (T1.9)
+- Random screens have the same boxes, lines, colors and words in Chrome, Go and Rust (T1.10)

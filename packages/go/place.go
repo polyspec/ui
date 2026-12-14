@@ -37,6 +37,9 @@ func (x *Expander) Place(p *Piece, measure Measure) (*layout.Node, error) {
 		s.Min[layout.Y], s.Max[layout.X] = px(line), layout.Length{Unit: layout.Percent, Value: 1}
 	case "field":
 		rows, _ := p.Content["rows"].(float64)
+		if p.Content["secret"] == true {
+			rows = 1 // only a field of one line hides its letters
+		}
 		s.Size = [2]layout.Length{px(40), px(line * max(1, rows))}
 	case "icon":
 		s.Shrink = 0
