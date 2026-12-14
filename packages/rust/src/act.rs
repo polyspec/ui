@@ -72,7 +72,6 @@ impl Canvas for Finder {
     fn shadow(&mut self, _: Place) {}
     fn fill(&mut self, _: Place, _: Color) {}
     fn border(&mut self, _: Place, _: [f64; 4], _: Color, _: bool) {}
-    fn outline(&mut self, _: Place, _: Color) {}
     fn text(&mut self, _: Place, _: &Words) {}
     fn icon(&mut self, _: Place, _: &str, _: Color, _: bool) {}
     fn image(&mut self, _: Place, _: &str) {}

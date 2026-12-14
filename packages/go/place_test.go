@@ -81,6 +81,14 @@ func placed(mark []any, boxes [][4]float64) any {
 	if mark[0] == "line" {
 		return []any{"fill", []any{b[0], b[1], mark[2], mark[3]}, 0.0, mark[4]}
 	}
+	if mark[0] == "outline" {
+		radius, width := mark[2].(float64), mark[3].(float64)
+		room := width + mark[4].(float64)
+		if radius > 0 {
+			radius += room
+		}
+		return []any{"border", []any{b[0] - room, b[1] - room, b[2] + 2*room, b[3] + 2*room}, radius, []any{width, width, width, width}, mark[5], false}
+	}
 	return append([]any{mark[0], []any{b[0], b[1], b[2], b[3]}}, mark[2:]...)
 }
 
@@ -126,7 +134,6 @@ func (r *recorder) Fill(b Box, c Color) { r.add("fill", at(b), b.Radius, shade(c
 func (r *recorder) Border(b Box, w [4]float64, c Color, dashed bool) {
 	r.add("border", at(b), b.Radius, []any{w[0], w[1], w[2], w[3]}, shade(c), dashed)
 }
-func (r *recorder) Outline(b Box, c Color) { r.add("outline", at(b), b.Radius, 2.0, -1.0, shade(c)) }
 func (r *recorder) Text(b Box, w *Words) {
 	r.add("text", at(b), w.Size, w.Line, w.Align, w.Space, w.Ellipsis, w.Struck, w.Selectable, runs(w))
 }

@@ -85,8 +85,6 @@ pub trait Canvas {
     fn fill(&mut self, place: Place, color: Color);
     /// border draws lines inside the edge of the place: top, right, bottom and left.
     fn border(&mut self, place: Place, widths: [f64; 4], color: Color, dashed: bool);
-    /// outline marks what takes the keys: a line of 2 points whose middle is the edge of the place.
-    fn outline(&mut self, place: Place, color: Color);
     fn text(&mut self, place: Place, words: &Words);
     /// icon draws the icon of that name in one color; a turning one makes a turn every second.
     fn icon(&mut self, place: Place, name: &str, color: Color, turning: bool);
@@ -115,6 +113,17 @@ pub trait View {
     }
     fn scroll(&self, _piece: &Piece) -> (f64, f64) {
         (0.0, 0.0)
+    }
+}
+
+/// The width of the line around what takes the keys. Its middle is the edge of the place.
+const KEY_LINE: f64 = 2.0;
+
+impl Place {
+    /// around is the place with room on each side. Round corners stay round about the same middle, and sharp ones stay sharp.
+    fn around(self, room: f64) -> Place {
+        let radius = if self.radius > 0.0 { self.radius + room } else { 0.0 };
+        Place { x: self.x - room, y: self.y - room, w: self.w + 2.0 * room, h: self.h + 2.0 * room, radius }
     }
 }
 
@@ -332,7 +341,7 @@ impl<'a> Painter<'a> {
         if css.contains_key("outline") {
             let mut mark = self.color(&"focus".into())?;
             mark.a *= 0.5;
-            c.outline(place, mark);
+            c.border(place.around(KEY_LINE / 2.0), [KEY_LINE; 4], mark, false);
         }
         Ok(())
     }

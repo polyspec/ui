@@ -64,7 +64,6 @@ func (f *finder) Clip(box Box, draw func()) {
 func (f *finder) Shadow(Box)                          {}
 func (f *finder) Fill(Box, Color)                     {}
 func (f *finder) Border(Box, [4]float64, Color, bool) {}
-func (f *finder) Outline(Box, Color)                  {}
 func (f *finder) Text(Box, *Words)                    {}
 func (f *finder) Icon(Box, string, Color, bool)       {}
 func (f *finder) Image(Box, string)                   {}

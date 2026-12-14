@@ -53,9 +53,6 @@ impl Canvas for Recorder {
         let widths = list(widths.map(Value::Number));
         self.0.push(list(["border".into(), at(p), Value::Number(p.radius), widths, shade(c), Value::Bool(dashed)]));
     }
-    fn outline(&mut self, p: Place, c: Color) {
-        self.0.push(list(["outline".into(), at(p), Value::Number(p.radius), Value::Number(2.0), Value::Number(-1.0), shade(c)]));
-    }
     fn text(&mut self, p: Place, w: &Words) {
         let flags = [w.ellipsis, w.struck, w.selectable].map(Value::Bool);
         let start = ["text".into(), at(p), Value::Number(w.size), Value::Number(w.line), (&*w.align).into(), (&*w.space).into()];
@@ -139,6 +136,13 @@ fn placed(mark: &Value, boxes: &[Value]) -> Value {
         let corner = own.as_list().unwrap();
         let place = list([corner[0].clone(), corner[1].clone(), items[2].clone(), items[3].clone()]);
         return list(["fill".into(), place, Value::Number(0.0), items[4].clone()]);
+    }
+    if items[0] == "outline".into() {
+        let [radius, width, offset] = [2, 3, 4].map(|k| items[k].as_number().unwrap());
+        let (room, own) = (width + offset, own.as_list().unwrap());
+        let place = list((0..4).map(|k| Value::Number(own[k].as_number().unwrap() + if k < 2 { -room } else { 2.0 * room })));
+        let radius = Value::Number(if radius > 0.0 { radius + room } else { 0.0 });
+        return list(["border".into(), place, radius, list([width; 4].map(Value::Number)), items[5].clone(), Value::Bool(false)]);
     }
     list([items[0].clone(), own.clone()].into_iter().chain(items[2..].iter().cloned()))
 }

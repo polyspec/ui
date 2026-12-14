@@ -69,8 +69,6 @@ type Canvas interface {
 	Fill(box Box, color Color)
 	// Border draws lines inside the edge of the box: top, right, bottom and left.
 	Border(box Box, widths [4]float64, color Color, dashed bool)
-	// Outline marks what takes the keys: a line of 2 points whose middle is the edge of the box.
-	Outline(box Box, color Color)
 	Text(box Box, words *Words)
 	// Icon draws the icon of that name in one color; a turning one makes a turn every second.
 	Icon(box Box, name string, color Color, turning bool)
@@ -96,6 +94,18 @@ var Shadow = struct {
 	Y, Blur float64
 	Color   Color
 }{8, 24, Color{0, 0, 0, 4.0 / 15}}
+
+// keyLine is the width of the line around what takes the keys. Its middle is the edge of the box.
+const keyLine = 2
+
+// around is the box with room on each side. Round corners stay round about the same middle, and sharp ones stay sharp.
+func (b Box) around(room float64) Box {
+	b.X, b.Y, b.W, b.H = b.X-room, b.Y-room, b.W+2*room, b.H+2*room
+	if b.Radius > 0 {
+		b.Radius += room
+	}
+	return b
+}
 
 // look is a piece as it is seen now.
 func (v *View) look(p *Piece) map[string]any {
@@ -265,7 +275,7 @@ func (d *painter) seen(p *Piece, n *layout.Node, css map[string]any, x, y float6
 			return err
 		}
 		mark.A *= 0.5
-		c.Outline(box, mark)
+		c.Border(box.around(keyLine/2), [4]float64{keyLine, keyLine, keyLine, keyLine}, mark, false)
 	}
 	return nil
 }
