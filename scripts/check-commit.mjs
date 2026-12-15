@@ -10,6 +10,8 @@ else {
   else if (!readFileSync("docs/plans/first-version/checklist.md", "utf8").includes(`| ${form[3]} |`)) found.push(`the checklist has no row ${form[3]}`);
 }
 if (blank) found.push("the second line is not empty");
+// A commit names its author only: no trailer of a co-author and no footer of a tool.
+if (/^(Co-Authored-By|Signed-off-by):/im.test(text) || /Generated with/i.test(text)) found.push("the message has a trailer or a footer of a tool");
 body.forEach((line, i) => { if (line.length > 72 && line.includes(" ")) found.push(`line ${i + 3} has ${line.length} characters, at most 72`); });
 for (const line of found) console.error(line);
 if (found.length) process.exitCode = 1;
