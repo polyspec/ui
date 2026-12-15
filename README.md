@@ -4,15 +4,22 @@ One declaration of a screen, drawn the same on the web, in Go and in Rust. Scree
 layout is CSS as Chrome computes it. Each language has its own code: no cgo, no WebAssembly, no JavaScript engine. This is not a project of the
 authors of A2UI.
 
-The library is in its first version: messages and layout work in Go and Rust, components and drawing do not exist yet. The steps are in
-[the plan](docs/plans/first-version/plan.md), the rules in [PRINCIPLES.md](PRINCIPLES.md).
+One declaration is drawn the same in Chrome, in Go and in Rust; Chrome is the truth that the other two follow. How an application adopts
+the kit is in [docs/usage.md](docs/usage.md), the rules in [PRINCIPLES.md](PRINCIPLES.md), the decisions with their dates in
+[docs/decisions.md](docs/decisions.md), and the specifications in [docs/spec](docs/spec/screen.md).
 
 | Part | State |
 | --- | --- |
-| `packages/go`: messages and data to a tree of nodes | works |
-| `packages/rust`: the same, with the same answers | works |
-| `packages/go/layout` and `packages/rust/src/layout`: CSS flex, grid and block boxes to positions and sizes | works |
-| The components of an application, their looks and the size of their text | given by the application, as the framework adapters of A2UI do |
+| Messages: A2UI 1.0 messages and data to a tree of nodes, in Go, Rust and on the web (the official web core) | works |
+| Layout: CSS flex, grid and block boxes to positions and sizes, in Go and Rust, as Chrome lays them out | works |
+| Components: 35 components in `contracts/ui/components.json`, each a tree of pieces with CSS looks and states | works |
+| Tokens: one default theme in `contracts/ui/tokens.json` (colors in light and dark, text, space, lines, corners, icons, motion) | works |
+| Drawing: the web package draws pieces as elements of a document; Go and Rust paint them on a `Canvas` that the application gives | works |
+| Behavior: pointer, wheel and keys do the same in Chrome, Go and Rust (`tests/behavior`) | works |
+| Fonts, the measuring of text, icons and what a `View` shows | given by the application |
+
+`make check` runs the checks of documents, sources and messages; `make test` runs the contract, the gallery in Chrome, the behavior and the
+random screens in the three languages.
 
 - `contracts/a2ui`: schemas, catalogs and cases of the official project, unchanged.
 - `tests/oracle`: runs the official web core and writes its answers to `tests/cases`. Every language reads the same case files.
