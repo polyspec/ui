@@ -8,9 +8,10 @@ import (
 	"github.com/polyspec/ui/packages/go/layout"
 )
 
-// Measure gives the size of a text for a width, and its first baseline. The width is infinite when the text may
-// take all that it wants, and 0 when it must be as narrow as it can. The engine that draws the words measures them.
-type Measure func(words *Words, width float64) (w, h, baseline float64)
+// Measure gives the size of a text for a width, its first baseline and the height of its capitals over that baseline, all
+// as its lines of Words.Line stand. The width is infinite when the text may take all that it wants, and 0 when it must be
+// as narrow as it can. The engine that draws the words measures them.
+type Measure func(words *Words, width float64) (w, h, baseline, capital float64)
 
 // painted are the words of a look that move nothing.
 var painted = map[string]bool{"anchor": true, "animation": true, "background": true, "borderColor": true, "borderRadius": true, "borderStyle": true, "borderWidth": true, "boxShadow": true, "color": true, "cursor": true, "divide": true, "fontFamily": true, "fontWeight": true, "outline": true, "textDecoration": true, "textOverflow": true, "theme": true, "userSelect": true, "whiteSpace": true}
@@ -31,10 +32,20 @@ func (x *Expander) Place(p *Piece, measure Measure) (*layout.Node, error) {
 	case "text":
 		words := x.words(p)
 		n.Measure = func(width float64) (float64, float64, float64) {
-			w, h, baseline := measure(words, width)
-			return math.Ceil(w*64) / 64, h, baseline // the step of a length in browsers; a box that is narrower than its words would cut them
+			w, h, baseline, capital := measure(words, width)
+			if h == 0 {
+				n.Trim = [2]float64{}
+				return math.Ceil(w*64) / 64, 0, 0 // a text without a line has nothing to trim
+			}
+			// Every text is trimmed as CSS text-box: trim-both cap alphabetic trims it: its box starts at the capitals of the
+			// first line and ends at the baseline of the last, so what holds it places the letters, not their lines.
+			lines := max(1, math.Round(h/line))
+			n.Trim = [2]float64{baseline - capital, h - (baseline + (lines-1)*line)}
+			// A length of browsers is a step of 1/64: the width rounds up, as a box that is narrower than its words would cut them, the
+			// trimmed height to the nearest step.
+			return math.Ceil(w*64) / 64, math.Round((h-n.Trim[0]-n.Trim[1])*64) / 64, capital
 		}
-		s.Min[layout.Y], s.Max[layout.X] = px(line), layout.Length{Unit: layout.Percent, Value: 1}
+		s.Max[layout.X] = layout.Length{Unit: layout.Percent, Value: 1}
 	case "field":
 		rows, _ := p.Content["rows"].(float64)
 		if p.Content["secret"] == true {

@@ -3,13 +3,14 @@ use std::rc::Rc;
 use crate::canonical::number;
 use crate::core::Error;
 use crate::expand::{Expander, Piece, wrong};
-use crate::layout::{Length, Node, Style, Unit, X, Y};
+use crate::layout::{Length, Node, Style, Unit, X};
 use crate::paint::Words;
 use crate::value::Value;
 
-/// Measure gives the size of a text for a width, and its first baseline. The width is infinite when the text may
-/// take all that it wants, and 0 when it must be as narrow as it can. The engine that draws the words measures them.
-pub type Measure = Rc<dyn Fn(&Words, f64) -> (f64, f64, f64)>;
+/// Measure gives the size of a text for a width, its first baseline and the height of its capitals over that baseline, all
+/// as its lines of Words::line stand. The width is infinite when the text may take all that it wants, and 0 when it must be
+/// as narrow as it can. The engine that draws the words measures them.
+pub type Measure = Rc<dyn Fn(&Words, f64) -> (f64, f64, f64, f64)>;
 
 /// The words of a look that move nothing.
 const PAINTED: [&str; 19] = [
@@ -68,15 +69,27 @@ impl Expander {
         s.position = "relative".into();
         let line = p.css.get("textStyle").and_then(Value::as_text).map_or(0.0, |step| self.step(step)[1]);
         let mut content: Option<crate::layout::Measure> = None;
+        let trim = Rc::new(std::cell::Cell::new([0.0; 2]));
         match &*p.kind {
             "box" => s.display = "flex".into(),
             "text" => {
-                let (words, measure) = (self.words(p, &p.css), measure.clone());
+                let (words, measure, trim) = (self.words(p, &p.css), measure.clone(), trim.clone());
                 content = Some(Rc::new(move |width| {
-                    let (w, h, baseline) = measure(&words, width);
-                    ((w * 64.0).ceil() / 64.0, h, baseline) // the step of a length in browsers; a box that is narrower than its words would cut them
+                    let (w, h, baseline, capital) = measure(&words, width);
+                    if h == 0.0 {
+                        trim.set([0.0; 2]);
+                        return ((w * 64.0).ceil() / 64.0, 0.0, 0.0); // a text without a line has nothing to trim
+                    }
+                    // Every text is trimmed as CSS text-box: trim-both cap alphabetic trims it: its box starts at the capitals of the
+                    // first line and ends at the baseline of the last, so what holds it places the letters, not their lines.
+                    let lines = (h / line).round().max(1.0);
+                    let cut = [baseline - capital, h - (baseline + (lines - 1.0) * line)];
+                    trim.set(cut);
+                    // A length of browsers is a step of 1/64: the width rounds up, as a box that is narrower than its words would cut them,
+                    // the trimmed height to the nearest step.
+                    ((w * 64.0).ceil() / 64.0, ((h - cut[0] - cut[1]) * 64.0).round() / 64.0, capital)
                 }));
-                (s.min[Y], s.max[X]) = (px(line), Length { unit: Unit::Percent, value: 1.0 });
+                s.max[X] = Length { unit: Unit::Percent, value: 1.0 };
             }
             "field" => {
                 let secret = p.content.get("secret") == Some(&Value::Bool(true)); // only a field of one line hides its letters
@@ -126,6 +139,7 @@ impl Expander {
         let children = p.children.iter().map(|c| self.place(c, measure)).collect::<Result<_, _>>()?;
         let mut n = Node::new(s, children);
         n.measure = content;
+        n.trim = trim;
         Ok(n)
     }
 }

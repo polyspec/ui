@@ -18,6 +18,8 @@ pub struct Node {
     pub style: Style,
     pub children: Vec<Node>,
     pub measure: Option<Measure>,
+    /// What CSS text-box-trim cut from the lines of the content, above and below its box; the cut lines still overflow it.
+    pub trim: Rc<Cell<[f64; 2]>>,
 
     place: Cell<[f64; 4]>,
     /// What was computed since the last change.

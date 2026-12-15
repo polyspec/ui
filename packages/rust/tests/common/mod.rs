@@ -8,7 +8,8 @@ pub fn read(path: &str) -> Value {
     Value::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-/// squares measures the test font. A line breaks at a zero width space, and within a word that is wider than the line.
+/// squares measures the test font. A line breaks at a zero width space, and within a word that is wider than the line. Chrome gives the
+/// whole half of the leading above the line and the rest below it.
 pub fn squares() -> Measure {
     Rc::new(|of: &Words, width| {
         let (size, line) = (of.size, of.line);
@@ -35,6 +36,6 @@ pub fn squares() -> Measure {
             at += w;
             longest = longest.max(at);
         }
-        (longest, lines * line, line)
+        (longest, lines * line, ((line - size) / 2.0).floor() + 0.8 * size, 0.8 * size)
     })
 }

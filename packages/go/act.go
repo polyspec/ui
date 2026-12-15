@@ -84,7 +84,7 @@ func Room(p *Piece, n *layout.Node) (x, y float64) {
 			w, h := c.Width, c.Height
 			if c.Measure != nil && p.Children[i].CSS["overflow"] == nil { // words that find no room go on under their box
 				wide, high, _ := c.Measure(c.Width)
-				w, h = max(w, wide), max(h, high)
+				w, h = max(w, wide), max(h, high)+c.Trim[1] // the lines cut below the box by text-box-trim go on under it too
 			}
 			if edge, ok := p.Children[i].CSS["borderWidth"].([]any); ok && len(edge) == 4 && p.Children[i].CSS["overflow"] == nil { // a border has its own room where the box has none
 				side := func(i int) float64 { v, _ := edge[i].(float64); return v }

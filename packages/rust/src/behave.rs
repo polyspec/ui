@@ -376,6 +376,15 @@ pub(crate) fn reveal(at: f64, size: f64, from: f64, room: f64) -> f64 {
     if (before < 0.0) == (size <= room) { before } else { after }
 }
 
+/// middle is how far a holder scrolls on one axis until a caret is seen: not at all while all of it is seen, else until it stands in the
+/// middle of the holder, as Chrome brings a caret into sight.
+pub(crate) fn middle(at: f64, size: f64, from: f64, room: f64) -> f64 {
+    if at >= from && at + size <= from + room {
+        return 0.0;
+    }
+    at + size / 2.0 - from - room / 2.0
+}
+
 /// steps is how far a key scrolls in x and in y a piece of a height.
 pub(crate) fn steps(key: &str, height: f64, step: f64) -> [f64; 2] {
     match key {

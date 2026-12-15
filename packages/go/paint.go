@@ -69,6 +69,8 @@ type Canvas interface {
 	Fill(box Box, color Color)
 	// Border draws lines inside the edge of the box: top, right, bottom and left.
 	Border(box Box, widths [4]float64, color Color, dashed bool)
+	// Text draws the words in the box of their glyphs, as CSS text-box: trim-both cap alphabetic gives it: the capitals of the
+	// first line touch its top and the baseline of the last line lies on its bottom.
 	Text(box Box, words *Words)
 	// Icon draws the icon of that name in one color; a turning one makes a turn every second.
 	Icon(box Box, name string, color Color, turning bool)

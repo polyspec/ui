@@ -118,13 +118,13 @@ export class Drawer {
       if (piece.piece === "box") own.push(`display:${css["display"] ?? "flex"}`);
       if (piece.piece === "field") own.push("border:0", "padding:0", "outline:0", "background:none", "resize:none", "width:40px");
       if (piece.piece === "text" || piece.piece === "view" || piece.piece === "image" || piece.piece === "icon") own.push("display:block");
-      if (piece.piece === "text") own.push("max-width:100%", "overflow-wrap:anywhere");
+      if (piece.piece === "text") own.push("max-width:100%", "overflow-wrap:anywhere", "text-box:trim-both cap alphabetic"); // a text box holds its letters, not their lines
       if (piece.piece === "icon") own.push("flex-shrink:0");
       if (piece.piece === "icon" || (piece.piece === "text" && css["userSelect"] !== "text")) own.push("pointer-events:none"); // what holds them is pressed
     }
     for (const [word, v] of Object.entries(css)) switch (word) {
       case "display": break;
-      case "textStyle": { const [size, line] = this.tokens.text[String(v)] ?? []; own.push(`font-size:${size}px`, `line-height:${line}px`); if (piece.piece === "text" || piece.piece === "field") own.push(`min-height:${line}px`); if (!("fontFamily" in css)) own.push(`font-family:${this.fonts["sans"]}`); break; }
+      case "textStyle": { const [size, line] = this.tokens.text[String(v)] ?? []; own.push(`font-size:${size}px`, `line-height:${line}px`); if (piece.piece === "field") own.push(`min-height:${line}px`); if (!("fontFamily" in css)) own.push(`font-family:${this.fonts["sans"]}`); break; }
       case "fontFamily": own.push(`font-family:${this.fonts[String(v)]}`); break;
       case "fontWeight": own.push(`font-weight:${this.tokens.weight[String(v)]}`); break;
       case "color": case "background": own.push(`${word}:${this.color(v)}`); break;

@@ -12,7 +12,8 @@ import (
 )
 
 // squares measures the test font, whose letters are squares. A line breaks at a zero width space, and within a word that is wider than the line.
-func squares(of *Words, width float64) (float64, float64, float64) {
+// squares measures the test font Ahem, whose letters are squares of the size, with the ascent and the capitals at 0.8 of it. Chrome gives the whole half of the leading above the line and the rest below it.
+func squares(of *Words, width float64) (float64, float64, float64, float64) {
 	size, line, words := of.Size, of.Line, ""
 	for _, r := range of.Runs {
 		words += r.Text
@@ -39,7 +40,7 @@ func squares(of *Words, width float64) (float64, float64, float64) {
 		at += w
 		longest = max(longest, at)
 	}
-	return longest, lines * line, line
+	return longest, lines * line, math.Floor((line-size)/2) + 0.8*size, 0.8 * size
 }
 
 // show prints every piece of a tree with its box and the one of Chrome.

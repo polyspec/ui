@@ -85,6 +85,8 @@ pub trait Canvas {
     fn fill(&mut self, place: Place, color: Color);
     /// border draws lines inside the edge of the place: top, right, bottom and left.
     fn border(&mut self, place: Place, widths: [f64; 4], color: Color, dashed: bool);
+    /// text draws the words in the place of their glyphs, as CSS text-box: trim-both cap alphabetic gives it: the capitals of the
+    /// first line touch its top and the baseline of the last line lies on its bottom.
     fn text(&mut self, place: Place, words: &Words);
     /// icon draws the icon of that name in one color; a turning one makes a turn every second.
     fn icon(&mut self, place: Place, name: &str, color: Color, turning: bool);

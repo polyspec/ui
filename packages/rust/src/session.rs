@@ -3,8 +3,8 @@ use std::rc::Rc;
 
 use crate::act::{room, scrolls};
 use crate::behave::{
-    Act, Keyed, action, after, before, beside, disabled, drag, dragged, find, first, keyed, layers, leaves, lift, part, pressed, reveal,
-    stands, stepped, steps, takes, written,
+    Act, Keyed, action, after, before, beside, disabled, drag, dragged, find, first, keyed, layers, leaves, lift, middle, part, pressed,
+    reveal, stands, stepped, steps, takes, written,
 };
 use crate::core::Error;
 use crate::expand::{Expander, Piece};
@@ -388,6 +388,20 @@ impl Session {
         self.stand();
     }
 
+    /// caret scrolls what holds the piece with the keys until it is seen, as Chrome brings a caret into sight.
+    fn caret(&mut self) {
+        let Some(i) = self.laid.iter().position(|l| l.name == self.focus) else { return };
+        let mut holder = self.laid[i].holder;
+        while let Some(h) = holder {
+            if scrolls(&self.laid[h].piece) != [false; 2] {
+                let (a, b) = (self.rect(i), self.rect(h));
+                self.go(&self.laid[h].name.clone(), [middle(a.x, a.w, b.x, b.w), middle(a.y, a.h, b.y, b.h)]);
+            }
+            holder = self.laid[h].holder;
+        }
+        self.stand();
+    }
+
     /// give moves the keys. A field of a number writes when they leave it, and shows its value again when its words are none.
     fn give(&mut self, name: &Rc<str>, seen: bool) {
         if *name != self.focus {
@@ -556,6 +570,9 @@ impl Session {
         self.seen |= focus.is_some();
         let known = did.is_some();
         self.run(did.unwrap_or_default());
+        if writes && (key.starts_with("Arrow") || key == "Home" || key == "End") {
+            self.caret(); // a key that moves the caret shows it, as Chrome shows a caret
+        }
         let known = known || (!writes || key.starts_with("Page")) && self.wander(key);
         (std::mem::take(&mut self.acts), known)
     }

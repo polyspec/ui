@@ -10,7 +10,9 @@ type Node struct {
 	Children []*Node
 	// Measure gives the size of the content of a node without children, such as text, for a width. The width is infinite when the
 	// content may take all that it wants, and 0 when it must be as narrow as it can.
-	Measure             func(width float64) (w, h, baseline float64)
+	Measure func(width float64) (w, h, baseline float64)
+	// Trim is what CSS text-box-trim cut from the lines of the content, above and below its box; the cut lines still overflow it.
+	Trim                [2]float64
 	X, Y, Width, Height float64
 
 	known  []answer // what was computed since the last change

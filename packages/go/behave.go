@@ -372,6 +372,15 @@ func reveal(at, size, from, room float64) float64 {
 	return after
 }
 
+// middle is how far a holder scrolls on one axis until a caret is seen: not at all while all of it is seen, else until it stands in the
+// middle of the holder, as Chrome brings a caret into sight.
+func middle(at, size, from, room float64) float64 {
+	if before, after := at-from, at+size-from-room; before >= 0 && after <= 0 {
+		return 0
+	}
+	return at + size/2 - from - room/2
+}
+
 // find is the element at a place of the screen, as a piece names it.
 func find(v any, here, at string) Element {
 	element, ok := v.(map[string]any)

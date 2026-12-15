@@ -607,6 +607,15 @@ func (s *Session) key(key string, shift bool) bool {
 		return true
 	}
 	if p := s.pieces[s.focus]; p != nil && p.Kind == "field" && !strings.HasPrefix(key, "Page") {
+		if strings.HasPrefix(key, "Arrow") || key == "Home" || key == "End" { // a key that moves the caret shows it, as Chrome shows a caret
+			for holder := s.over[p]; holder != nil; holder = s.over[holder] {
+				if across, down := scrolls(holder); across || down {
+					a, b := s.Box(p), s.Box(holder)
+					s.move(s.names[holder], middle(a.X, a.W, b.X, b.W), middle(a.Y, a.H, b.Y, b.H))
+				}
+			}
+			s.place()
+		}
 		return false
 	}
 	return s.wander(key)

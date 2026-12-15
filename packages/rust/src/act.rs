@@ -119,7 +119,7 @@ fn reach(p: &Piece, n: &Node, at: [f64; 2], end: &mut [f64; 2]) {
         let at = [at[0] + x, at[1] + y];
         if let Some(measure) = node.measure.as_ref().filter(|_| overflow(child) == "visible") {
             let (wide, high, _) = measure(w); // words that find no room go on under their box
-            (w, h) = (w.max(wide), h.max(high));
+            (w, h) = (w.max(wide), h.max(high) + node.trim.get()[1]); // the lines cut below the box by text-box-trim go on under it too
         }
         if let Some(edge) = child.css.get("borderWidth").and_then(Value::as_list).filter(|_| overflow(child) == "visible") {
             let side = |i: usize| edge.get(i).and_then(Value::as_number).unwrap_or(0.0); // a border has its own room where the box has none
