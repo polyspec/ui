@@ -44,6 +44,7 @@ export const PARTS = {
   },
   Over: {
     Dialog: [[{ title: "Delete 2 files?", child: text("They go to the trash."), actions: [h("Button", { label: "Cancel" }), h("Button", { label: "Delete", form: "solid", tone: "danger" })] }, null, (c) => h("Frame", { height: 200, child: c })]],
+    Layer: [[{ name: "Done", place: "bottom-end", child: h("Panel", { floating: true, line: "all", corner: "medium", child: h("Row", { padding: [8, 12, 8, 12], children: [text("Saved.")] }) }) }, null, (c) => h("Frame", { height: 80, child: c })], [{ name: "Find", scrim: true, child: h("Panel", { floating: true, line: "all", corner: "large", width: 240, child: h("Column", { padding: [8, 8, 8, 8], children: [text("Find a command")] }) }) }, null, (c) => h("Frame", { height: 80, child: c })]],
     Popover: [[{ name: "Menu", child: h("Column", { gap: 0, children: [h("Item", { title: "Rename", action: go }), h("Item", { title: "Close", action: go })] }) }, null, (c) => h("Frame", { height: 80, child: c })]],
     Tooltip: [[{ text: "Full window", key: "⌘⇧F" }, null, (c) => h("Frame", { height: 32, child: c })]],
     Splitter: [[{}, "drag", (c) => h("Row", { align: "stretch", gap: 0, children: [h("Panel", { ground: "raised", child: text("A", { align: "center" }) }, 1), c, h("Panel", { ground: "raised", child: text("B", { align: "center" }) }, 1)] })]],

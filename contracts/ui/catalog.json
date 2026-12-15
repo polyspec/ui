@@ -1341,6 +1341,52 @@
     "component"
    ]
   },
+  "Layer": {
+   "type": "object",
+   "description": "Stands over the page at a place of it, such as its middle or a corner, and leaves the page as it is.",
+   "properties": {
+    "component": {
+     "const": "Layer"
+    },
+    "child": {
+     "$ref": "common_types.json#/$defs/ComponentId"
+    },
+    "name": {
+     "$ref": "common_types.json#/$defs/DynamicString"
+    },
+    "place": {
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "center",
+        "top",
+        "top-end",
+        "bottom-end"
+       ]
+      },
+      {
+       "$ref": "common_types.json#/$defs/DataBinding"
+      },
+      {
+       "$ref": "common_types.json#/$defs/FunctionCall"
+      }
+     ]
+    },
+    "scrim": {
+     "$ref": "common_types.json#/$defs/DynamicBoolean"
+    },
+    "close": {
+     "$ref": "common_types.json#/$defs/Action"
+    },
+    "weight": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "component"
+   ]
+  },
   "Popover": {
    "type": "object",
    "description": "Stands over the page at the thing that opened it.",
