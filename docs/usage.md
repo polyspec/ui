@@ -22,6 +22,9 @@ The kit knows no application ([PRINCIPLES.md](../PRINCIPLES.md), 8). Every langu
 
 A canvas draws pieces at their boxes: `Shadow`, `Fill`, `Border`, `Text`, `Icon`, `Image`, `Field`, `View` and `Clip`
 (`packages/go/paint.go`, `packages/rust/src/paint.rs`). A box is final when the canvas gets it; the canvas never moves or resizes it.
+`Text` gets the line box of the words: the host lays the lines with its text engine from the top of the box, as the engine lays
+them, with no offset, and computes nothing. `Words.Cut` is how far the line box reaches past the glyph box that layout used; a host
+ignores it. On the web the browser does the same by `text-box: trim-both cap alphabetic`.
 
 ## Theme
 

@@ -22,6 +22,9 @@
 
 캔버스는 조각을 그 상자에 그린다: `Shadow`, `Fill`, `Border`, `Text`, `Icon`, `Image`, `Field`, `View`, `Clip`
 (`packages/go/paint.go`, `packages/rust/src/paint.rs`). 캔버스가 받는 상자는 확정된 것이고, 캔버스는 옮기거나 크기를 바꾸지 않는다.
+`Text`는 글자의 줄 상자를 받는다. 호스트는 글자 엔진으로 상자 위에서부터 엔진이 놓는 그대로 줄을 놓고, 아무것도 계산하지 않는다.
+`Words.Cut`은 줄 상자가 레이아웃이 쓴 글자 상자보다 위아래로 더 나간 만큼이며, 호스트는 무시한다. 웹에서는 브라우저가
+`text-box: trim-both cap alphabetic`으로 같은 일을 한다.
 
 ## 테마
 

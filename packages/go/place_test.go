@@ -135,7 +135,8 @@ func (r *recorder) Fill(b Box, c Color) { r.add("fill", at(b), b.Radius, shade(c
 func (r *recorder) Border(b Box, w [4]float64, c Color, dashed bool) {
 	r.add("border", at(b), b.Radius, []any{w[0], w[1], w[2], w[3]}, shade(c), dashed)
 }
-func (r *recorder) Text(b Box, w *Words) {
+func (r *recorder) Text(b Box, w *Words) { // Chrome gives the box of the glyphs, the line box without its cut
+	b.Y, b.H = b.Y+w.Cut[0], b.H-w.Cut[0]-w.Cut[1]
 	r.add("text", at(b), w.Size, w.Line, w.Align, w.Space, w.Ellipsis, w.Struck, w.Selectable, runs(w))
 }
 func (r *recorder) Icon(b Box, name string, c Color, turning bool) {

@@ -75,6 +75,8 @@ pub struct Words {
     pub selectable: bool,
     /// The font of the lines; a run may have another one.
     pub mono: bool,
+    /// How far the line box reaches past the glyph box, above and below, which layout already used; a host ignores it.
+    pub cut: [f64; 2],
 }
 
 /// A canvas is what the application draws with. Everything is in points, and what comes later is over what came before.
@@ -85,8 +87,8 @@ pub trait Canvas {
     fn fill(&mut self, place: Place, color: Color);
     /// border draws lines inside the edge of the place: top, right, bottom and left.
     fn border(&mut self, place: Place, widths: [f64; 4], color: Color, dashed: bool);
-    /// text draws the words in the place of their glyphs, as CSS text-box: trim-both cap alphabetic gives it: the capitals of the
-    /// first line touch its top and the baseline of the last line lies on its bottom.
+    /// text draws the words in their line box: the host lays the lines with its text engine from the top of the place, as the engine
+    /// lays them, with no offset.
     fn text(&mut self, place: Place, words: &Words);
     /// icon draws the icon of that name in one color; a turning one makes a turn every second.
     fn icon(&mut self, place: Place, name: &str, color: Color, turning: bool);
@@ -211,6 +213,7 @@ impl Expander {
             struck: is("textDecoration", "line-through"),
             selectable: is("userSelect", "text"),
             mono: is("fontFamily", "mono"),
+            cut: [0.0; 2],
         }
     }
 }
@@ -317,7 +320,11 @@ impl<'a> Painter<'a> {
         }
         let content = |name: &str| p.content.get(name).and_then(Value::as_text).map_or("", |s| s);
         match &*p.kind {
-            "text" => c.text(place, &self.words(p, css, color)?),
+            "text" => {
+                let cut = n.trim.get();
+                let words = Words { cut, ..self.words(p, css, color)? };
+                c.text(Place { y: place.y - cut[0], h: place.h + cut[0] + cut[1], ..place }, &words)
+            }
             "field" => c.field(place, p, &self.words(p, css, color)?),
             "icon" => c.icon(place, content("icon"), color, css.contains_key("animation")),
             "image" => c.image(place, content("image")),

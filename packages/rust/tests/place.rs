@@ -54,6 +54,7 @@ impl Canvas for Recorder {
         self.0.push(list(["border".into(), at(p), Value::Number(p.radius), widths, shade(c), Value::Bool(dashed)]));
     }
     fn text(&mut self, p: Place, w: &Words) {
+        let p = Place { y: p.y + w.cut[0], h: p.h - w.cut[0] - w.cut[1], ..p }; // Chrome gives the box of the glyphs, the line box without its cut
         let flags = [w.ellipsis, w.struck, w.selectable].map(Value::Bool);
         let start = ["text".into(), at(p), Value::Number(w.size), Value::Number(w.line), (&*w.align).into(), (&*w.space).into()];
         self.0.push(list(start.into_iter().chain(flags).chain([runs(w)])));
