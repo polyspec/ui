@@ -1279,8 +1279,8 @@
     }
   },
   "Layer": {
-    "about": "Stands over the page at a place of it, such as its middle or a corner, and leaves the page as it is.",
-    "props": {"child": {"type": "child"}, "name": {"type": "text"}, "place": {"type": "choice", "values": ["center", "top", "top-end", "bottom-end"], "default": "center"}, "scrim": {"type": "boolean"}, "close": {"type": "action"}},
+    "about": "Stands over the page at a place of it, such as its middle or a corner, or fills it, and leaves the page as it is.",
+    "props": {"child": {"type": "child"}, "name": {"type": "text"}, "place": {"type": "choice", "values": ["center", "top", "top-end", "bottom-end", "fill"], "default": "center"}, "scrim": {"type": "boolean"}, "close": {"type": "action"}},
     "root": {
       "piece": "box",
       "css": {"position": "absolute", "anchor": "page", "inset": [0, 0, 0, 0], "alignItems": "center", "justifyContent": "center", "padding": [12, 12, 12, 12]},
@@ -1288,6 +1288,7 @@
         {"when": {"place": "top"}, "css": {"alignItems": "flex-start"}},
         {"when": {"place": "top-end"}, "css": {"alignItems": "flex-start", "justifyContent": "flex-end"}},
         {"when": {"place": "bottom-end"}, "css": {"alignItems": "flex-end", "justifyContent": "flex-end"}},
+        {"when": {"place": "fill"}, "css": {"flexDirection": "column", "alignItems": "stretch", "justifyContent": "flex-start"}},
         {"when": {"scrim": true}, "css": {"background": "scrim"}}
       ],
       "escape": {"action": {"prop": "close"}},

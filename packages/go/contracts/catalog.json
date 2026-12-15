@@ -1343,7 +1343,7 @@
   },
   "Layer": {
    "type": "object",
-   "description": "Stands over the page at a place of it, such as its middle or a corner, and leaves the page as it is.",
+   "description": "Stands over the page at a place of it, such as its middle or a corner, or fills it, and leaves the page as it is.",
    "properties": {
     "component": {
      "const": "Layer"
@@ -1362,7 +1362,8 @@
         "center",
         "top",
         "top-end",
-        "bottom-end"
+        "bottom-end",
+        "fill"
        ]
       },
       {
